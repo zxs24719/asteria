@@ -29,9 +29,9 @@ The maturity shown below is the status of the XEP document, not the status of As
 | XEP-0107 | User Mood | Stable | Not implemented. PEP publishing/subscription UI is a later capability. |
 | XEP-0108 | User Activity | Stable | Not implemented. PEP publishing/subscription UI is a later capability. |
 | XEP-0118 | User Tune | Stable | Not implemented. Currently-playing music is a later capability. |
-| XEP-0163 | Personal Eventing Protocol | Informational | No general PEP publishing/subscription interface yet; required by several social/presence features. |
-| XEP-0166 | Jingle | Standards Track | No voice/video workflow. Needs a free-software media backend and platform-specific tests. |
-| XEP-0191 | Blocking Command | Standards Track | Not implemented. |
+| XEP-0163 | Personal Eventing Protocol | Stable | No general PEP publishing/subscription interface yet; required by several social/presence features. |
+| XEP-0166 | Jingle | Stable | No voice/video workflow. Needs a free-software media backend and platform-specific tests. |
+| XEP-0191 | Blocking Command | Stable | Not implemented. |
 | XEP-0308 | Last Message Correction | Stable | Not implemented. |
 | XEP-0333 | Displayed Markers | Stable | Not implemented. Distinct from XEP-0184 delivery receipts. |
 | XEP-0357 | Push Notifications | Deferred | Not implemented. Version 0.4.1 (2020-02-11) warns against production deployment. Track as exploratory interoperability work, not a mature production foundation. |
@@ -40,9 +40,9 @@ The maturity shown below is the status of the XEP document, not the status of As
 | XEP-0373 | OpenPGP for XMPP | Experimental | Not implemented. Optional future encryption interoperability after OMEMO. |
 | XEP-0374 | OpenPGP for XMPP Instant Messaging | Deferred | Not implemented. The documented IM profile does not provide forward secrecy. |
 | XEP-0384 | OMEMO Encryption | Experimental | Not implemented. Highest-priority encryption work; revision 0.9.1 (2026-04-06) must be tracked explicitly. |
-| XEP-0402 | Bookmarks 2 | Standards Track | Not implemented. |
+| XEP-0402 | PEP Native Bookmarks | Stable | Not implemented. |
 | XEP-0444 | Message Reactions | Experimental | Not implemented. |
-| XEP-0461 | Message Replies | Standards Track | Not implemented. |
+| XEP-0461 | Message Replies | Experimental | Not implemented. |
 
 ## Push-notification boundary
 
