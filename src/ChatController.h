@@ -91,7 +91,7 @@ private:
     void setSelectedIsRoom(bool isRoom);
     void setUploading(bool uploading);
     void setUploadProgress(qreal progress);
-    bool sendMessageTo(const QString &peer, bool isRoom, const QString &body);
+    bool sendMessageTo(const QString &peer, bool isRoom, const QString &body, const QString &outOfBandUrl = {});
     void refreshRoster();
     void handleIncomingMessage(const QXmppMessage &message);
     void handleRoomMessage(const QString &roomJid, const QXmppMessage &message);
