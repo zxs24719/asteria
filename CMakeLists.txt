@@ -14,7 +14,7 @@ endif()
 
 option(ASTERIA_REQUIRE_QXMPP "Fail configuration when QXmpp is not found" ON)
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 LinguistTools)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 LinguistTools)
 find_package(PkgConfig QUIET)
 
 # QXmpp installs a pkg-config file. Debian's Qt 6 development package uses
@@ -62,6 +62,7 @@ endif()
 target_link_libraries(AsteriaXMPP PRIVATE
     Qt6::Core
     Qt6::Gui
+    Qt6::Network
     Qt6::Qml
     Qt6::Quick
     Qt6::QuickControls2
