@@ -16,8 +16,15 @@ QString messageIdentityKey(const ChatMessage &message)
     const QString conversation = message.conversationJid.isEmpty()
         ? message.to.section(u'/', 0, 0)
         : message.conversationJid.section(u'/', 0, 0);
-    return conversation + separator
-        + message.from.section(u'/', 0, 0) + separator + message.id;
+    const QString bareSender = message.from.section(u'/', 0, 0);
+    // Inside a MUC, the occupant nickname (resource) identifies the sender.
+    // For direct chats, use the bare JID so another resource of the same
+    // account does not create a second copy of an already seen stanza.
+    const QString sender = !message.conversationJid.isEmpty()
+            && bareSender == conversation && message.from.contains(u'/')
+        ? message.from
+        : bareSender;
+    return conversation + separator + sender + separator + message.id;
 }
 } // namespace
 
