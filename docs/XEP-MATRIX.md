@@ -9,7 +9,7 @@ This is an implementation ledger for Asteria, not a claim of feature parity with
 | RFC 6120 | XMPP core stream, authentication and transport | Delegated to QXmpp; basic sign-in path exists. |
 | RFC 6121 | Instant messaging and presence | Direct text messaging and roster retrieval are wired; presence controls and full state handling remain incomplete. |
 | XEP-0030 | Service Discovery | QXmpp discovery manager registered; no general discovery UI. |
-| XEP-0045 | Multi-User Chat | Basic join-by-JID, room text sending and incoming message display. No room discovery, occupant list, invitations, leave or moderation workflow. |
+| XEP-0045 | Multi-User Chat | Basic join-by-JID, room text sending, incoming message display and leave action. No room discovery, occupant list, invitations or moderation workflow. |
 | XEP-0184 | Message Delivery Receipts | Direct messages request a delivery receipt; the receipt manager updates sent-message delivery status. Not a read receipt. |
 | XEP-0280 | Message Carbons | QXmpp Carbon manager registered; multi-resource behaviour still needs tests. |
 | XEP-0313 | Message Archive Management | User-triggered archive retrieval for the selected JID. The current flow is not paginated and uses QXmpp's legacy signal API. |
