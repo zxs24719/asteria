@@ -2,36 +2,37 @@
 
 **An Almost 100% vibed XMPP client for GNU/Linux, Microsoft Windows, Apple macOS, Android and Huawei HarmonyOS NEXT.**
 
-Asteria is a Qt Quick / C++20 XMPP client project built around QXmpp. Its goal is a friendly, accessible, privacy-respecting client that can follow users across desktop and mobile platforms.
+Asteria is a Qt Quick / C++20 XMPP client built around QXmpp. Its long-term ambition is to become a powerful, accessible and privacy-respecting free-software client that can serve as an alternative to Gajim, Dino, Kaidan, Psi+, Conversations, monocles, Cheogram and other XMPP clients. This is an ambition, not a claim of present-day feature parity.
 
-> **Development status: early preview.** This branch adds usable foundations for direct messaging, delivery receipts, MAM archive retrieval and basic MUC rooms. It is not yet a production-ready replacement for Gajim or Conversations, and does not claim full XEP parity.
+> **Development status: early preview.** The main branch has working foundations for direct text messaging, delivery receipts, basic MAM retrieval, multi-user chat management and HTTP file sharing. It is not yet production-ready and does not provide end-to-end encryption.
 
-## What is implemented
+## Current implementation
 
 - Qt Quick interface with a responsive desktop / narrow-screen layout.
 - British English (en_GB) as the initial UI language.
 - XMPP account sign-in and roster retrieval through QXmpp.
 - Direct text messaging with stable message IDs.
 - XEP-0184 delivery-receipt requests and delivery-state indicators.
-- Basic XEP-0045 group chat: join a room using its JID and nickname, exchange text messages, manage participants, send/receive mediated invitations and browse advertised public room directories.
+- Basic XEP-0045 group chat: join and leave rooms, send and receive group messages, view participants and their roles, change subject/nickname when permitted, remove participants when permitted, send and receive mediated invitations, accept/decline invitations and browse advertised public MUC rooms.
 - On-demand XEP-0313 archive retrieval for the selected conversation.
-- Basic XEP-0363 HTTP file upload and XEP-0066 file sharing, with HTTPS-only downloads, a 256 MiB size cap, progress/cancellation and atomic saving.
+- Basic XEP-0363 HTTP file upload and XEP-0066 file sharing. Incoming HTTPS links can be saved manually with progress, cancellation, a 256 MiB cap and atomic file replacement.
 - Message de-duplication by message ID and chronological insertion of archive results.
-- A Qt Test target for the message model and a Debian Unstable build/test workflow.
+- Qt Test coverage for the message model and a Debian Unstable build/test workflow.
 
 ## Important limitations
 
-Asteria is still an early preview. In particular:
+Asteria is still an early preview:
 
 - **OMEMO is not implemented.** TLS protects the connection to the server; it does not provide end-to-end encryption. Do not use this preview for sensitive conversations.
-- **MAM is basic.** The current query is a one-shot archive fetch. Pagination, date-range controls and full encrypted-archive handling are not implemented.
-- **MUC is basic.** Room join and text send/receive are present; room discovery UI, participants, invitations, leaving a room, room configuration and moderation are not complete.
-- **Carbons are registered through QXmpp**, but a full multi-resource interoperability test suite is still needed.
-- File downloads, voice/video calls, local persistent chat storage, encrypted local database, multiple simultaneous accounts, push notifications and background mobile sessions are not complete. HTTP upload sends XEP-0066 OOB URL metadata alongside a human-readable message and is not end-to-end encrypted.
-- The locale selector contains a broad set of locale identifiers, but that is **not** the same as completed translations. British English is the source language and Simplified Chinese is a partial sample translation. Untranslated strings fall back to English.
+- **MAM is basic.** Archive retrieval is a one-shot query using QXmpp's legacy signal API. Pagination, date-range controls, durable local history and decrypt-aware archive retrieval are not implemented.
+- **MUC is basic rather than complete.** Invitations, public room discovery, participant display and some moderation actions exist. Room bans, complete affiliation management, room configuration and broader interoperability tests remain.
+- **Carbons are registered through QXmpp**, but multi-resource behaviour still needs interoperability testing.
+- **File uploads are not end-to-end encrypted.** The server and anyone with the share link may be able to access an uploaded file. Downloads are manual, HTTPS-only and size-limited; files are never opened automatically.
+- Local persistent/encrypted chat storage, multiple simultaneous accounts, push notifications, background mobile sessions, reactions, location sharing, voice/video calls and account registration are not complete.
+- The locale selector and locale catalogue are not equivalent to 200 completed translations. British English is the source language and Simplified Chinese is a partial sample translation; other strings fall back to English.
 - The code has not been built and tested on all five target platforms. CI currently targets GNU/Linux only. HarmonyOS support depends on the Qt kit and toolchain available for the target release.
 
-See docs/FEATURES.md, docs/XEP-MATRIX.md and docs/BUILDING.md for the exact status.
+See the [Roadmap](docs/ROADMAP.md), [Feature status](docs/FEATURES.md), [XEP matrix](docs/XEP-MATRIX.md), [Notification standards note](docs/NOTIFICATION-STANDARDS.md) and [Building guide](docs/BUILDING.md).
 
 ## Build
 
@@ -43,11 +44,11 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ~~~
 
-See docs/BUILDING.md for GNU/Linux, Windows, macOS, Android and HarmonyOS guidance.
+See [docs/BUILDING.md](docs/BUILDING.md) for GNU/Linux, Windows, macOS, Android and HarmonyOS guidance.
 
 ## Translation
 
-Qt Linguist .ts catalogues are stored in translations/. See translations/README.md for extraction, contribution and review instructions. A locale appearing in the language picker does not imply that a translation exists.
+Qt Linguist .ts catalogues are stored in translations/. See [translations/README.md](translations/README.md) for extraction, contribution and review instructions. A locale appearing in the language picker does not imply that a translation exists.
 
 ## Free-software licensing
 
