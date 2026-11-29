@@ -20,7 +20,7 @@ Legend:
 | Multi-User Chat (XEP-0045) | Implemented (basic) | Join by room JID and nickname, send group-chat text, display incoming room messages and leave the selected room. No room discovery, participant panel, invitations, configuration or moderation UI. |
 | Service discovery (XEP-0030) | Library plumbing | Discovery manager registered as a dependency for MUC. No general discovery browser yet. |
 | OMEMO (XEP-0384) | Not implemented | No Asteria device key management, durable cryptographic store, trust decisions, verification UX or encryption enforcement. Do not treat chats as end-to-end encrypted. |
-| HTTP File Upload (XEP-0363) | Implemented (basic upload) | Select a local file, upload it through the server-advertised HTTP upload service, show progress/cancellation and send the resulting HTTPS URL to the conversation as XEP-0066 out-of-band data. Incoming OOB URLs are also shown in the message body. The user must confirm before upload; the server and anyone with the link may access the file. No download UI, encrypted upload, previews or thumbnail handling yet. |
+| HTTP File Upload (XEP-0363) | Implemented (basic upload) | Select a local file, upload it through the server-advertised HTTP upload service, show progress/cancellation and send the resulting HTTPS URL to the conversation as XEP-0066 out-of-band data. Incoming OOB URLs are shown in the message body and have a manual download action. Downloads require HTTPS, are limited to 256 MiB, show progress/cancellation and are saved atomically to a user-selected path without opening. The user must confirm before upload; the server and anyone with the share link may access the uploaded file. No previews or thumbnail handling yet. |
 | Jingle voice/video | Not implemented | Requires media backend, codec negotiation, permissions and platform-specific testing. |
 | Local persistent history | Not implemented | Message model is memory-only. MAM can be queried on demand when the server supports it. |
 | Multiple accounts | Not implemented | One active account. |
@@ -37,4 +37,5 @@ Legend:
 - The MAM retrieveArchivedMessages() API used here does not decrypt end-to-end encrypted messages. Do not treat its results as OMEMO-aware.
 - Delivery receipts indicate that a client acknowledged delivery. They are not read receipts.
 - HTTP uploads send a copy to the server's upload service. The upload is not end-to-end encrypted; anyone with the resulting link may be able to access it.
+- File downloads are manual, HTTPS-only and size-limited. Files are saved but never automatically opened.
 - Do not use this preview for sensitive conversations until OMEMO, local storage, credential handling and platform-specific security behaviour have been implemented and independently reviewed.

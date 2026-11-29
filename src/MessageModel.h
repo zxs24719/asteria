@@ -15,6 +15,7 @@ struct ChatMessage final {
     bool delivered = false;
     bool archived = false;
     QString conversationJid;
+    QString outOfBandUrl;
 };
 
 class MessageModel final : public QAbstractListModel
@@ -29,7 +30,8 @@ public:
         TimeRole,
         OutgoingRole,
         DeliveredRole,
-        ArchivedRole
+        ArchivedRole,
+        OutOfBandUrlRole
     };
     Q_ENUM(Roles)
 

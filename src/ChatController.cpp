@@ -4,6 +4,12 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QFileInfo>
+#include <QNetworkAccessManager>
+#include <QNetworkCookie>
+#include <QNetworkCookieJar>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QSaveFile>
 #include <QLocale>
 #include <QQmlEngine>
 #include <QUrl>
@@ -25,9 +31,29 @@
 #include <utility>
 #include <variant>
 
+namespace {
+constexpr qint64 MaxDownloadBytes = 256LL * 1024 * 1024;
+
+class NoCookieJar final : public QNetworkCookieJar
+{
+protected:
+    QList<QNetworkCookie> cookiesForUrl(const QUrl &) const override
+    {
+        return {};
+    }
+
+    bool setCookiesFromUrl(const QList<QNetworkCookie> &, const QUrl &) override
+    {
+        return false;
+    }
+};
+}
+
 ChatController::ChatController(QObject *parent)
     : QObject(parent), m_messages(this)
 {
+    m_networkAccessManager = new QNetworkAccessManager(this);
+    m_networkAccessManager->setCookieJar(new NoCookieJar);
 #if ASTERIA_WITH_QXMPP
     m_client = new QXmppClient(this);
     m_rosterManager = m_client->findExtension<QXmppRosterManager>();
@@ -116,6 +142,7 @@ ChatController::ChatController(QObject *parent)
 
 ChatController::~ChatController()
 {
+    cancelFileDownload();
     if (QCoreApplication::instance())
         QCoreApplication::removeTranslator(&m_translator);
 }
@@ -178,6 +205,23 @@ void ChatController::setUploadProgress(qreal progress)
         return;
     m_uploadProgress = bounded;
     emit uploadProgressChanged();
+}
+
+void ChatController::setDownloading(bool downloading)
+{
+    if (m_downloading == downloading)
+        return;
+    m_downloading = downloading;
+    emit downloadingChanged();
+}
+
+void ChatController::setDownloadProgress(qreal progress)
+{
+    const qreal bounded = qBound<qreal>(0.0, progress, 1.0);
+    if (qFuzzyCompare(m_downloadProgress + 1.0, bounded + 1.0))
+        return;
+    m_downloadProgress = bounded;
+    emit downloadProgressChanged();
 }
 
 void ChatController::setSelectedIsRoom(bool isRoom)
@@ -432,25 +476,25 @@ bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QStri
         }
 
         setStatus(tr("Sending message…"));
-        room->sendMessage(std::move(message)).then(this, [this, peer, id, text, sentAt](auto result) {
+        room->sendMessage(std::move(message)).then(this, [this, peer, id, text, sentAt, outOfBandUrl](auto result) {
             if (const auto *error = std::get_if<QXmppError>(&result)) {
                 setStatus(tr("Could not send group message: %1").arg(error->description));
                 return;
             }
             const QString localSender = peer + u'/' + m_roomNicknames.value(peer);
             m_messages.append({localSender, peer, text, id, sentAt,
-                               true, false, false, peer});
+                               true, false, false, peer, outOfBandUrl});
             setStatus(tr("Message sent to room"));
         });
     } else {
         setStatus(tr("Sending message…"));
-        m_client->send(std::move(message)).then(this, [this, peer, id, text, sentAt](auto result) {
+        m_client->send(std::move(message)).then(this, [this, peer, id, text, sentAt, outOfBandUrl](auto result) {
             if (const auto *error = std::get_if<QXmppError>(&result)) {
                 setStatus(tr("Could not send message: %1").arg(error->description));
                 return;
             }
             m_messages.append({m_ownJid, peer, text, id, sentAt,
-                               true, false, false, peer});
+                               true, false, false, peer, outOfBandUrl});
             setStatus(tr("Message sent; awaiting delivery receipt"));
         });
     }
@@ -553,6 +597,159 @@ void ChatController::cancelFileUpload()
 #endif
 }
 
+
+void ChatController::writeDownloadChunk()
+{
+    if (!m_activeDownload || !m_downloadFile || !m_downloadFailureReason.isEmpty())
+        return;
+
+    while (m_activeDownload->bytesAvailable() > 0) {
+        const QByteArray chunk = m_activeDownload->read(64 * 1024);
+        if (chunk.isEmpty())
+            return;
+
+        if (m_downloadedBytes + chunk.size() > MaxDownloadBytes) {
+            m_downloadFailureReason = tr("The file exceeds the 256 MiB download limit");
+            m_activeDownload->abort();
+            return;
+        }
+
+        if (m_downloadFile->write(chunk) != chunk.size()) {
+            m_downloadFailureReason = tr("The downloaded file could not be written");
+            m_activeDownload->abort();
+            return;
+        }
+        m_downloadedBytes += chunk.size();
+    }
+}
+
+void ChatController::downloadFile(const QUrl &remoteUrl, const QUrl &localFileUrl)
+{
+    if (m_downloading) {
+        setStatus(tr("A file download is already in progress"));
+        return;
+    }
+    if (!remoteUrl.isValid()
+        || remoteUrl.scheme().compare(QStringLiteral("https"), Qt::CaseInsensitive) != 0
+        || remoteUrl.host().isEmpty()
+        || !remoteUrl.userInfo().isEmpty()) {
+        setStatus(tr("Only HTTPS file links without embedded credentials can be downloaded"));
+        return;
+    }
+    if (!localFileUrl.isLocalFile() || localFileUrl.toLocalFile().isEmpty()) {
+        setStatus(tr("Choose a local destination for the downloaded file"));
+        return;
+    }
+
+    const QFileInfo destinationInfo(localFileUrl.toLocalFile());
+    if (destinationInfo.fileName().isEmpty()) {
+        setStatus(tr("Choose a filename for the downloaded file"));
+        return;
+    }
+
+    auto saveFile = std::make_unique<QSaveFile>(localFileUrl.toLocalFile());
+    saveFile->setDirectWriteFallback(false);
+    if (!saveFile->open(QIODevice::WriteOnly)) {
+        setStatus(tr("Could not create the destination file: %1").arg(saveFile->errorString()));
+        return;
+    }
+
+    QNetworkRequest request(remoteUrl);
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                         QNetworkRequest::NoLessSafeRedirectPolicy);
+    request.setTransferTimeout(60'000);
+
+    m_downloadFile = std::move(saveFile);
+    m_downloadedBytes = 0;
+    m_downloadFailureReason.clear();
+    setDownloadProgress(0.0);
+    setDownloading(true);
+    setStatus(tr("Downloading file…"));
+
+    m_activeDownload = m_networkAccessManager->get(request);
+    connect(m_activeDownload, &QIODevice::readyRead,
+            this, &ChatController::writeDownloadChunk);
+    connect(m_activeDownload, &QNetworkReply::downloadProgress, this,
+            [this](qint64 received, qint64 total) {
+                if (total > MaxDownloadBytes) {
+                    m_downloadFailureReason = tr("The file exceeds the 256 MiB download limit");
+                    if (m_activeDownload)
+                        m_activeDownload->abort();
+                    return;
+                }
+                if (total > 0)
+                    setDownloadProgress(static_cast<qreal>(received) / static_cast<qreal>(total));
+            });
+    connect(m_activeDownload, &QNetworkReply::metaDataChanged, this, [this] {
+        if (!m_activeDownload)
+            return;
+        const QVariant length = m_activeDownload->header(QNetworkRequest::ContentLengthHeader);
+        if (length.isValid() && length.toLongLong() > MaxDownloadBytes) {
+            m_downloadFailureReason = tr("The file exceeds the 256 MiB download limit");
+            m_activeDownload->abort();
+        }
+    });
+    connect(m_activeDownload, &QNetworkReply::finished, this, [this] {
+        QNetworkReply *reply = m_activeDownload;
+        if (!reply)
+            return;
+
+        writeDownloadChunk();
+        m_activeDownload = nullptr;
+        reply->deleteLater();
+
+        const auto fail = [this](const QString &reason) {
+            if (m_downloadFile)
+                m_downloadFile->cancelWriting();
+            m_downloadFile.reset();
+            m_downloadedBytes = 0;
+            m_downloadFailureReason.clear();
+            setDownloading(false);
+            setDownloadProgress(0.0);
+            setStatus(reason);
+        };
+
+        if (!m_downloadFailureReason.isEmpty()) {
+            const QString reason = m_downloadFailureReason;
+            fail(reason);
+            return;
+        }
+        if (reply->error() != QNetworkReply::NoError) {
+            fail(tr("Download failed: %1").arg(reply->errorString()));
+            return;
+        }
+        const int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (statusCode < 200 || statusCode >= 300) {
+            fail(tr("The file server returned HTTP status %1").arg(statusCode));
+            return;
+        }
+        const QUrl finalUrl = reply->url();
+        if (finalUrl.scheme().compare(QStringLiteral("https"), Qt::CaseInsensitive) != 0
+            || finalUrl.host().isEmpty() || !finalUrl.userInfo().isEmpty()) {
+            fail(tr("The download redirected to an insecure URL"));
+            return;
+        }
+        if (!m_downloadFile || !m_downloadFile->commit()) {
+            fail(tr("Could not save the downloaded file"));
+            return;
+        }
+
+        m_downloadFile.reset();
+        m_downloadedBytes = 0;
+        setDownloading(false);
+        setDownloadProgress(1.0);
+        setStatus(tr("File downloaded successfully"));
+    });
+}
+
+void ChatController::cancelFileDownload()
+{
+    if (!m_activeDownload)
+        return;
+    m_downloadFailureReason = tr("Download cancelled");
+    m_activeDownload->abort();
+}
+
 #if ASTERIA_WITH_QXMPP
 QString messageBodyWithOutOfBandUrl(const QXmppMessage &message)
 {
@@ -580,7 +777,7 @@ void ChatController::appendArchivedMessage(const QXmppMessage &message, const QS
         ? message.stamp() : QDateTime::currentDateTimeUtc();
     m_messages.append({message.from(), message.to(), body, stableId,
                        timestamp, message.from().section(u'/', 0, 0) == m_ownJid,
-                       false, true, peer});
+                       false, true, peer, message.outOfBandUrl()});
 }
 
 void ChatController::handleIncomingMessage(const QXmppMessage &message)
@@ -616,7 +813,8 @@ void ChatController::handleIncomingMessage(const QXmppMessage &message)
     const QDateTime timestamp = message.stamp().isValid()
         ? message.stamp() : QDateTime::currentDateTimeUtc();
     m_messages.append({from, message.to(), body, stableId,
-                       timestamp, outgoing, false, false, conversationJid});
+                       timestamp, outgoing, false, false, conversationJid,
+                       message.outOfBandUrl()});
 }
 #endif
 
@@ -638,7 +836,8 @@ void ChatController::handleRoomMessage(const QString &roomJid, const QXmppMessag
         ? message.stamp() : QDateTime::currentDateTimeUtc();
 
     m_messages.append({message.from(), message.to(), body, stableId,
-                       timestamp, outgoing, false, false, roomJid});
+                       timestamp, outgoing, false, false, roomJid,
+                       message.outOfBandUrl()});
 #else
     Q_UNUSED(roomJid)
     Q_UNUSED(message)

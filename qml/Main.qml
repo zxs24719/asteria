@@ -12,6 +12,7 @@ ApplicationWindow {
     minimumHeight: 520
     property bool compact: width < 760
     property url pendingUploadFile: ""
+    property url pendingDownloadUrl: ""
     visible: true
     title: qsTr("Asteria XMPP")
     color: "#f4f6fb"
@@ -260,6 +261,7 @@ ApplicationWindow {
                         required property bool outgoing
                         required property bool delivered
                         required property bool archived
+                        required property string outOfBandUrl
                         width: messageList.width
                         layoutDirection: outgoing ? Qt.RightToLeft : Qt.LeftToRight
                         spacing: 8
@@ -284,6 +286,15 @@ ApplicationWindow {
                                     font.pixelSize: 14
                                     textFormat: Text.PlainText
                                 }
+                                Button {
+                                    visible: outOfBandUrl.toLowerCase().startsWith("https://")
+                                    text: qsTr("Save file…")
+                                    Layout.alignment: Qt.AlignLeft
+                                    onClicked: {
+                                        window.pendingDownloadUrl = outOfBandUrl
+                                        downloadConfirmDialog.open()
+                                    }
+                                }
                                 Label {
                                     Layout.alignment: Qt.AlignRight
                                     text: time + (outgoing ? (delivered ? "  ✓✓" : "  ✓") : "")
@@ -303,6 +314,19 @@ ApplicationWindow {
                 }
 
                 Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: chat.downloading
+                    ProgressBar {
+                        Layout.fillWidth: true
+                        indeterminate: chat.downloadProgress <= 0
+                        value: chat.downloadProgress
+                    }
+                    Button {
+                        text: qsTr("Cancel download")
+                        onClicked: chat.cancelFileDownload()
+                    }
+                }
                 RowLayout {
                     Layout.fillWidth: true
                     visible: chat.uploading
@@ -448,6 +472,54 @@ ApplicationWindow {
             }
             Label { Layout.fillWidth: true; text: qsTr("Asteria is free software. No password is saved by this prototype."); color: window.muted; wrapMode: Text.WordWrap; font.pixelSize: 10 }
         }
+    }
+
+    Dialog {
+        id: downloadConfirmDialog
+        title: qsTr("Download this file?")
+        modal: true
+        focus: true
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(window.width - 36, 430)
+        standardButtons: Dialog.NoButton
+        background: Rectangle { color: "white"; radius: 18; border.color: "#e7eaf1" }
+        ColumnLayout {
+            width: parent.width
+            spacing: 14
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Only save files from people you trust. Downloads are limited to 256 MiB, use HTTPS and are saved without being opened automatically.")
+                color: window.muted
+                wrapMode: Text.WordWrap
+            }
+            Label {
+                Layout.fillWidth: true
+                text: window.pendingDownloadUrl.toString()
+                color: window.ink
+                elide: Text.ElideMiddle
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Button { text: qsTr("Cancel"); onClicked: downloadConfirmDialog.close() }
+                Button {
+                    text: qsTr("Choose save location")
+                    onClicked: {
+                        downloadConfirmDialog.close()
+                        downloadSaveDialog.open()
+                    }
+                    background: Rectangle { radius: 10; color: window.accent }
+                    contentItem: Label { text: parent.text; color: "white"; horizontalAlignment: Text.AlignHCenter }
+                }
+            }
+        }
+    }
+
+    FileDialog {
+        id: downloadSaveDialog
+        title: qsTr("Save downloaded file")
+        fileMode: FileDialog.SaveFile
+        onAccepted: chat.downloadFile(window.pendingDownloadUrl, selectedFile)
     }
 
     FileDialog {

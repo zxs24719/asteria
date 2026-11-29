@@ -119,4 +119,29 @@
 <context><name>ChatController</name>
 <message><source>The file service returned an insecure link; it was not shared</source><translation>文件服务返回了不安全的链接，因此未分享该文件</translation></message>
 </context>
+
+<context><name>ChatController</name>
+<message><source>A file download is already in progress</source><translation>当前已有文件正在下载</translation></message>
+<message><source>Only HTTPS file links without embedded credentials can be downloaded</source><translation>只能下载 HTTPS 文件链接，链接中不得嵌入身份凭据</translation></message>
+<message><source>Choose a local destination for the downloaded file</source><translation>请选择下载文件的本地保存位置</translation></message>
+<message><source>Choose a filename for the downloaded file</source><translation>请为下载的文件选择文件名</translation></message>
+<message><source>Could not create the destination file: %1</source><translation>无法创建目标文件：%1</translation></message>
+<message><source>The file exceeds the 256 MiB download limit</source><translation>文件超过 256 MiB 下载大小限制</translation></message>
+<message><source>The downloaded file could not be written</source><translation>无法写入下载文件</translation></message>
+<message><source>Downloading file…</source><translation>正在下载文件……</translation></message>
+<message><source>The file server returned HTTP status %1</source><translation>文件服务器返回 HTTP 状态码 %1</translation></message>
+<message><source>Download failed: %1</source><translation>下载失败：%1</translation></message>
+<message><source>The download redirected to an insecure URL</source><translation>下载被重定向到不安全的链接</translation></message>
+<message><source>Could not save the downloaded file</source><translation>无法保存下载文件</translation></message>
+<message><source>File downloaded successfully</source><translation>文件下载成功</translation></message>
+<message><source>Download cancelled</source><translation>下载已取消</translation></message>
+</context>
+<context><name>Main</name>
+<message><source>Save file…</source><translation>保存文件……</translation></message>
+<message><source>Cancel download</source><translation>取消下载</translation></message>
+<message><source>Download this file?</source><translation>下载此文件？</translation></message>
+<message><source>Only save files from people you trust. Downloads are limited to 256 MiB, use HTTPS and are saved without being opened automatically.</source><translation>只保存来自可信联系人的文件。下载大小限制为 256 MiB，必须使用 HTTPS；文件保存后不会自动打开。</translation></message>
+<message><source>Choose save location</source><translation>选择保存位置</translation></message>
+<message><source>Save downloaded file</source><translation>保存下载的文件</translation></message>
+</context>
 </TS>
