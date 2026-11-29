@@ -15,6 +15,7 @@ Asteria is a Qt Quick / C++20 XMPP client project built around QXmpp. Its goal i
 - XEP-0184 delivery-receipt requests and delivery-state indicators.
 - Basic XEP-0045 group chat: join a room using its JID and nickname, then exchange text messages.
 - On-demand XEP-0313 archive retrieval for the selected conversation.
+- Basic XEP-0363 HTTP file upload with progress/cancellation and share-link delivery.
 - Message de-duplication by message ID and chronological insertion of archive results.
 - A Qt Test target for the message model and a Debian Unstable build/test workflow.
 
@@ -26,7 +27,7 @@ Asteria is still an early preview. In particular:
 - **MAM is basic.** The current query is a one-shot archive fetch. Pagination, date-range controls and full encrypted-archive handling are not implemented.
 - **MUC is basic.** Room join and text send/receive are present; room discovery UI, participants, invitations, leaving a room, room configuration and moderation are not complete.
 - **Carbons are registered through QXmpp**, but a full multi-resource interoperability test suite is still needed.
-- File upload/download, voice/video calls, local persistent chat storage, encrypted local database, multiple simultaneous accounts, push notifications and background mobile sessions are not complete.
+- File downloads, voice/video calls, local persistent chat storage, encrypted local database, multiple simultaneous accounts, push notifications and background mobile sessions are not complete. HTTP upload currently shares the resulting HTTPS URL as plain message text and is not end-to-end encrypted.
 - The locale selector contains a broad set of locale identifiers, but that is **not** the same as completed translations. British English is the source language and Simplified Chinese is a partial sample translation. Untranslated strings fall back to English.
 - The code has not been built and tested on all five target platforms. CI currently targets GNU/Linux only. HarmonyOS support depends on the Qt kit and toolchain available for the target release.
 
