@@ -391,10 +391,11 @@ void ChatController::fetchArchivedHistory()
 
 bool ChatController::sendMessage(const QString &body)
 {
-    return sendMessageTo(m_selectedPeer, m_selectedIsRoom, body);
+    return sendMessageTo(m_selectedPeer, m_selectedIsRoom, body, {});
 }
 
-bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QString &body)
+bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QString &body,
+                                   const QString &outOfBandUrl)
 {
     const QString text = body.trimmed();
     if (text.isEmpty() || peer.isEmpty())
@@ -413,6 +414,8 @@ bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QStri
     message.setBody(text);
     message.setId(id);
     message.setOriginId(id);
+    if (!outOfBandUrl.isEmpty())
+        message.setOutOfBandUrl(outOfBandUrl);
     message.setType(isRoom ? QXmppMessage::GroupChat : QXmppMessage::Chat);
     if (!isRoom)
         message.setReceiptRequested(true);
@@ -520,7 +523,7 @@ void ChatController::uploadFile(const QUrl &localFileUrl)
                     }
                     const QString shareMessage = QStringLiteral("%1\n%2")
                         .arg(fileInfo.fileName(), url->toString());
-                    sendMessageTo(peer, isRoom, shareMessage);
+                    sendMessageTo(peer, isRoom, shareMessage, url->toString());
                     return;
                 }
                 if (const auto *error = std::get_if<QXmppError>(&result)) {
@@ -544,9 +547,22 @@ void ChatController::cancelFileUpload()
 }
 
 #if ASTERIA_WITH_QXMPP
+QString messageBodyWithOutOfBandUrl(const QXmppMessage &message)
+{
+    QString body = message.body();
+    const QString url = message.outOfBandUrl();
+    if (!url.isEmpty() && !body.contains(url)) {
+        if (!body.isEmpty())
+            body += u'\n';
+        body += url;
+    }
+    return body;
+}
+
 void ChatController::appendArchivedMessage(const QXmppMessage &message, const QString &peer)
 {
-    if (message.body().isEmpty())
+    const QString body = messageBodyWithOutOfBandUrl(message);
+    if (body.isEmpty())
         return;
 
     const QString stableId = !message.originId().isEmpty()
@@ -555,7 +571,7 @@ void ChatController::appendArchivedMessage(const QXmppMessage &message, const QS
            : (message.stanzaIds().isEmpty() ? QString() : message.stanzaIds().constFirst().id));
     const QDateTime timestamp = message.stamp().isValid()
         ? message.stamp() : QDateTime::currentDateTimeUtc();
-    m_messages.append({message.from(), message.to(), message.body(), stableId,
+    m_messages.append({message.from(), message.to(), body, stableId,
                        timestamp, message.from().section(u'/', 0, 0) == m_ownJid,
                        false, true});
     Q_UNUSED(peer)
@@ -564,7 +580,10 @@ void ChatController::appendArchivedMessage(const QXmppMessage &message, const QS
 void ChatController::handleIncomingMessage(const QXmppMessage &message)
 {
     // Receipt stanzas have no body; the receipt manager consumes them separately.
-    if (!message.receiptId().isEmpty() || message.body().isEmpty())
+    if (!message.receiptId().isEmpty())
+        return;
+    const QString body = messageBodyWithOutOfBandUrl(message);
+    if (body.isEmpty())
         return;
 
     const QString from = message.from();
@@ -587,7 +606,7 @@ void ChatController::handleIncomingMessage(const QXmppMessage &message)
            : (message.stanzaIds().isEmpty() ? QString() : message.stanzaIds().constFirst().id));
     const QDateTime timestamp = message.stamp().isValid()
         ? message.stamp() : QDateTime::currentDateTimeUtc();
-    m_messages.append({from, message.to(), message.body(), stableId,
+    m_messages.append({from, message.to(), body, stableId,
                        timestamp, outgoing, false, false});
 }
 #endif
@@ -596,7 +615,8 @@ void ChatController::handleIncomingMessage(const QXmppMessage &message)
 void ChatController::handleRoomMessage(const QString &roomJid, const QXmppMessage &message)
 {
 #if ASTERIA_WITH_QXMPP
-    if (message.body().isEmpty())
+    const QString body = messageBodyWithOutOfBandUrl(message);
+    if (body.isEmpty())
         return;
 
     const QString nick = message.from().section(u'/', 1, 1);
@@ -608,7 +628,7 @@ void ChatController::handleRoomMessage(const QString &roomJid, const QXmppMessag
     const QDateTime timestamp = message.stamp().isValid()
         ? message.stamp() : QDateTime::currentDateTimeUtc();
 
-    m_messages.append({message.from(), message.to(), message.body(), stableId,
+    m_messages.append({message.from(), message.to(), body, stableId,
                        timestamp, outgoing, false, false});
 #else
     Q_UNUSED(roomJid)
