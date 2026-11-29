@@ -87,4 +87,23 @@
 <message><source>Join</source><translation>加入</translation></message>
 </context>
 
+
+<context><name>ChatController</name>
+<message><source>Connect an XMPP account before uploading a file</source><translation>上传文件前请先连接 XMPP 账户</translation></message>
+<message><source>Select a conversation before uploading a file</source><translation>上传文件前请先选择会话</translation></message>
+<message><source>A file upload is already in progress</source><translation>当前已有文件正在上传</translation></message>
+<message><source>Choose a local file to upload</source><translation>请选择要上传的本地文件</translation></message>
+<message><source>The selected file cannot be read</source><translation>无法读取所选文件</translation></message>
+<message><source>This XMPP server does not advertise HTTP file upload</source><translation>此 XMPP 服务器未声明支持 HTTP 文件上传</translation></message>
+<message><source>The file upload could not be started</source><translation>无法启动文件上传</translation></message>
+<message><source>Uploading %1…</source><translation>正在上传 %1……</translation></message>
+<message><source>File upload failed: %1</source><translation>文件上传失败：%1</translation></message>
+<message><source>File upload was cancelled</source><translation>文件上传已取消</translation></message>
+<message><source>File upload support is unavailable in this build</source><translation>此构建不支持文件上传</translation></message>
+</context>
+<context><name>Main</name>
+<message><source>Cancel upload</source><translation>取消上传</translation></message>
+<message><source>Upload a file</source><translation>上传文件</translation></message>
+<message><source>Choose a file to upload</source><translation>选择要上传的文件</translation></message>
+</context>
 </TS>
