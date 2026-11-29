@@ -19,7 +19,7 @@ find_package(PkgConfig QUIET)
 
 # QXmpp installs a pkg-config file. Debian's Qt 6 development package uses
 # the module name QXmppQt6; other packagers may use a lower-case name.
-# QXmpp 1.15+ is required for the modern Qt 6 manager APIs used here.
+# QXmpp 1.15+ provides the task-based MUC API and current manager interfaces.
 if(PkgConfig_FOUND)
     pkg_check_modules(QXMPP QUIET IMPORTED_TARGET "QXmppQt6>=1.15")
     if(NOT QXMPP_FOUND)
@@ -76,6 +76,11 @@ qt_add_translations(AsteriaXMPP
 if(ANDROID)
     set_property(TARGET AsteriaXMPP PROPERTY QT_ANDROID_PACKAGE_SOURCE_DIR
         "${CMAKE_CURRENT_SOURCE_DIR}/android")
+endif()
+
+include(CTest)
+if(BUILD_TESTING)
+    add_subdirectory(tests)
 endif()
 
 install(TARGETS AsteriaXMPP RUNTIME DESTINATION bin)
