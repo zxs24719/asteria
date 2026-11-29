@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Window
+import QtQuick.Dialogs
 
 ApplicationWindow {
     id: window
@@ -10,6 +11,7 @@ ApplicationWindow {
     minimumWidth: 320
     minimumHeight: 520
     property bool compact: width < 760
+    property url pendingUploadFile: ""
     visible: true
     title: qsTr("Asteria XMPP")
     color: "#f4f6fb"
@@ -303,7 +305,26 @@ ApplicationWindow {
                 Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
                 RowLayout {
                     Layout.fillWidth: true
+                    visible: chat.uploading
+                    ProgressBar {
+                        Layout.fillWidth: true
+                        value: chat.uploadProgress
+                    }
+                    Button {
+                        text: qsTr("Cancel upload")
+                        onClicked: chat.cancelFileUpload()
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
                     visible: chat.selectedPeer.length > 0
+                    ToolButton {
+                        text: "📎"
+                        enabled: chat.connected && !chat.uploading
+                        onClicked: attachmentDialog.open()
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Upload a file")
+                    }
                     TextArea {
                         id: composer
                         Layout.fillWidth: true
@@ -426,6 +447,57 @@ ApplicationWindow {
                 }
             }
             Label { Layout.fillWidth: true; text: qsTr("Asteria is free software. No password is saved by this prototype."); color: window.muted; wrapMode: Text.WordWrap; font.pixelSize: 10 }
+        }
+    }
+
+    FileDialog {
+        id: attachmentDialog
+        title: qsTr("Choose a file to upload")
+        fileMode: FileDialog.OpenFile
+        onAccepted: {
+            window.pendingUploadFile = selectedFile
+            uploadConfirmDialog.open()
+        }
+    }
+
+    Dialog {
+        id: uploadConfirmDialog
+        title: qsTr("Upload this file?")
+        modal: true
+        focus: true
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(window.width - 36, 430)
+        standardButtons: Dialog.NoButton
+        background: Rectangle { color: "white"; radius: 18; border.color: "#e7eaf1" }
+        ColumnLayout {
+            width: parent.width
+            spacing: 14
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("A copy of this file will be uploaded to the XMPP server's HTTP upload service. The server and anyone with the resulting link may be able to access it. This upload is not end-to-end encrypted.")
+                color: window.muted
+                wrapMode: Text.WordWrap
+            }
+            Label {
+                Layout.fillWidth: true
+                text: window.pendingUploadFile.toString().split("/").pop()
+                color: window.ink
+                elide: Text.ElideMiddle
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Button { text: qsTr("Cancel"); onClicked: uploadConfirmDialog.close() }
+                Button {
+                    text: qsTr("Upload")
+                    onClicked: {
+                        uploadConfirmDialog.close()
+                        chat.uploadFile(window.pendingUploadFile)
+                    }
+                    background: Rectangle { radius: 10; color: window.accent }
+                    contentItem: Label { text: parent.text; color: "white"; horizontalAlignment: Text.AlignHCenter }
+                }
+            }
         }
     }
 

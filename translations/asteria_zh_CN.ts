@@ -87,4 +87,36 @@
 <message><source>Join</source><translation>加入</translation></message>
 </context>
 
+
+<context><name>ChatController</name>
+<message><source>Connect an XMPP account before uploading a file</source><translation>上传文件前请先连接 XMPP 账户</translation></message>
+<message><source>Select a conversation before uploading a file</source><translation>上传文件前请先选择会话</translation></message>
+<message><source>A file upload is already in progress</source><translation>当前已有文件正在上传</translation></message>
+<message><source>Choose a local file to upload</source><translation>请选择要上传的本地文件</translation></message>
+<message><source>The selected file cannot be read</source><translation>无法读取所选文件</translation></message>
+<message><source>This XMPP server does not advertise HTTP file upload</source><translation>此 XMPP 服务器未声明支持 HTTP 文件上传</translation></message>
+<message><source>The file upload could not be started</source><translation>无法启动文件上传</translation></message>
+<message><source>Uploading %1…</source><translation>正在上传 %1……</translation></message>
+<message><source>File upload failed: %1</source><translation>文件上传失败：%1</translation></message>
+<message><source>File upload was cancelled</source><translation>文件上传已取消</translation></message>
+<message><source>File upload support is unavailable in this build</source><translation>此构建不支持文件上传</translation></message>
+</context>
+<context><name>Main</name>
+<message><source>Cancel upload</source><translation>取消上传</translation></message>
+<message><source>Upload a file</source><translation>上传文件</translation></message>
+<message><source>Choose a file to upload</source><translation>选择要上传的文件</translation></message>
+</context>
+
+<context><name>ChatController</name>
+<message><source>The account changed during upload; the share link was not sent</source><translation>上传期间账户发生变化，因此未发送分享链接</translation></message>
+</context>
+<context><name>Main</name>
+<message><source>Upload this file?</source><translation>上传此文件？</translation></message>
+<message><source>A copy of this file will be uploaded to the XMPP server's HTTP upload service. The server and anyone with the resulting link may be able to access it. This upload is not end-to-end encrypted.</source><translation>此文件的副本将上传到 XMPP 服务器的 HTTP 上传服务。服务器以及任何获得分享链接的人都可能访问该文件。此次上传不提供端到端加密。</translation></message>
+<message><source>Cancel</source><translation>取消</translation></message>
+<message><source>Upload</source><translation>上传</translation></message>
+</context>
+<context><name>ChatController</name>
+<message><source>The file service returned an insecure link; it was not shared</source><translation>文件服务返回了不安全的链接，因此未分享该文件</translation></message>
+</context>
 </TS>

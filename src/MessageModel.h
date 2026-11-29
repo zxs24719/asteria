@@ -14,6 +14,7 @@ struct ChatMessage final {
     bool outgoing = false;
     bool delivered = false;
     bool archived = false;
+    QString conversationJid;
 };
 
 class MessageModel final : public QAbstractListModel
@@ -40,13 +41,13 @@ public:
 
     void setConversation(const QString &bareJid);
     bool append(ChatMessage message);
-    bool markDelivered(const QString &messageId);
+    bool markDelivered(const QString &peerJid, const QString &messageId);
     void clearAll();
 
 private:
     QVector<int> visibleMessageIndices() const;
 
     QVector<ChatMessage> m_messages;
-    QSet<QString> m_knownIds;
+    QSet<QString> m_knownMessageKeys;
     QString m_conversation;
 };

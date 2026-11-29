@@ -3,8 +3,10 @@
 
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QFileInfo>
 #include <QLocale>
 #include <QQmlEngine>
+#include <QUrl>
 #include <QUuid>
 
 #if ASTERIA_WITH_QXMPP
@@ -12,6 +14,7 @@
 #include <QXmppClient.h>
 #include <QXmppDiscoveryManager.h>
 #include <QXmppError.h>
+#include <QXmppHttpUploadManager.h>
 #include <QXmppMamManager.h>
 #include <QXmppMessage.h>
 #include <QXmppMessageReceiptManager.h>
@@ -35,6 +38,7 @@ ChatController::ChatController(QObject *parent)
     m_mamManager = m_client->addNewExtension<QXmppMamManager>();
     m_receiptManager = m_client->addNewExtension<QXmppMessageReceiptManager>();
     m_mucManager = m_client->addNewExtension<QXmppMucManagerV2>();
+    m_httpUploadManager = m_client->addNewExtension<QXmppHttpUploadManager>();
 
     connect(m_client, &QXmppClient::connected, this, [this] {
         setConnecting(false);
@@ -42,9 +46,14 @@ ChatController::ChatController(QObject *parent)
         setStatus(tr("Connected securely; waiting for roster"));
     });
     connect(m_client, &QXmppClient::disconnected, this, [this] {
+        ++m_sessionGeneration;
         setConnecting(false);
         setConnected(false);
         setHistoryLoading(false);
+        // Keep the upload handle alive until its finished signal confirms
+        // cancellation; its callback owns the final state transition.
+        if (m_activeUpload)
+            m_activeUpload->cancel();
         m_joinedRooms.clear();
         m_roomNicknames.clear();
         setSelectedIsRoom(false);
@@ -65,8 +74,8 @@ ChatController::ChatController(QObject *parent)
 
     if (m_receiptManager) {
         connect(m_receiptManager, &QXmppMessageReceiptManager::messageDelivered,
-                this, [this](const QString &, const QString &id) {
-                    if (m_messages.markDelivered(id))
+                this, [this](const QString &jid, const QString &id) {
+                    if (m_messages.markDelivered(jid, id))
                         setStatus(tr("Message delivered"));
                 });
     }
@@ -153,6 +162,24 @@ void ChatController::setHistoryLoading(bool loading)
     emit historyLoadingChanged();
 }
 
+
+void ChatController::setUploading(bool uploading)
+{
+    if (m_uploading == uploading)
+        return;
+    m_uploading = uploading;
+    emit uploadingChanged();
+}
+
+void ChatController::setUploadProgress(qreal progress)
+{
+    const qreal bounded = qBound<qreal>(0.0, progress, 1.0);
+    if (qFuzzyCompare(m_uploadProgress + 1.0, bounded + 1.0))
+        return;
+    m_uploadProgress = bounded;
+    emit uploadProgressChanged();
+}
+
 void ChatController::setSelectedIsRoom(bool isRoom)
 {
     if (m_selectedIsRoom == isRoom)
@@ -163,6 +190,7 @@ void ChatController::setSelectedIsRoom(bool isRoom)
 
 void ChatController::connectAccount(const QString &jid, const QString &password)
 {
+    ++m_sessionGeneration;
     const QString cleanJid = jid.trimmed();
     if (cleanJid.isEmpty() || password.isEmpty()) {
         setStatus(tr("Enter both a JID and a password"));
@@ -191,6 +219,7 @@ void ChatController::connectAccount(const QString &jid, const QString &password)
 
 void ChatController::disconnectAccount()
 {
+    ++m_sessionGeneration;
 #if ASTERIA_WITH_QXMPP
     if (m_client)
         m_client->disconnectFromServer();
@@ -359,10 +388,17 @@ void ChatController::fetchArchivedHistory()
 #endif
 }
 
+
 bool ChatController::sendMessage(const QString &body)
 {
+    return sendMessageTo(m_selectedPeer, m_selectedIsRoom, body, {});
+}
+
+bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QString &body,
+                                   const QString &outOfBandUrl)
+{
     const QString text = body.trimmed();
-    if (text.isEmpty() || m_selectedPeer.isEmpty())
+    if (text.isEmpty() || peer.isEmpty())
         return false;
 #if ASTERIA_WITH_QXMPP
     if (!m_client || !m_client->isConnected()) {
@@ -370,8 +406,6 @@ bool ChatController::sendMessage(const QString &body)
         return false;
     }
 
-    const QString peer = m_selectedPeer;
-    const bool isRoom = m_selectedIsRoom;
     const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     const QDateTime sentAt = QDateTime::currentDateTimeUtc();
 
@@ -380,6 +414,8 @@ bool ChatController::sendMessage(const QString &body)
     message.setBody(text);
     message.setId(id);
     message.setOriginId(id);
+    if (!outOfBandUrl.isEmpty())
+        message.setOutOfBandUrl(outOfBandUrl);
     message.setType(isRoom ? QXmppMessage::GroupChat : QXmppMessage::Chat);
     if (!isRoom)
         message.setReceiptRequested(true);
@@ -401,7 +437,9 @@ bool ChatController::sendMessage(const QString &body)
                 setStatus(tr("Could not send group message: %1").arg(error->description));
                 return;
             }
-            m_messages.append({m_ownJid, peer, text, id, sentAt, true, false, false});
+            const QString localSender = peer + u'/' + m_roomNicknames.value(peer);
+            m_messages.append({localSender, peer, text, id, sentAt,
+                               true, false, false, peer});
             setStatus(tr("Message sent to room"));
         });
     } else {
@@ -411,21 +449,127 @@ bool ChatController::sendMessage(const QString &body)
                 setStatus(tr("Could not send message: %1").arg(error->description));
                 return;
             }
-            m_messages.append({m_ownJid, peer, text, id, sentAt, true, false, false});
+            m_messages.append({m_ownJid, peer, text, id, sentAt,
+                               true, false, false, peer});
             setStatus(tr("Message sent; awaiting delivery receipt"));
         });
     }
     return true;
 #else
+    Q_UNUSED(isRoom)
     setStatus(tr("XMPP support is unavailable in this build"));
     return false;
 #endif
 }
 
+void ChatController::uploadFile(const QUrl &localFileUrl)
+{
 #if ASTERIA_WITH_QXMPP
+    if (!m_client || !m_client->isConnected() || !m_httpUploadManager) {
+        setStatus(tr("Connect an XMPP account before uploading a file"));
+        return;
+    }
+    if (m_selectedPeer.isEmpty()) {
+        setStatus(tr("Select a conversation before uploading a file"));
+        return;
+    }
+    if (m_uploading) {
+        setStatus(tr("A file upload is already in progress"));
+        return;
+    }
+    if (!localFileUrl.isLocalFile()) {
+        setStatus(tr("Choose a local file to upload"));
+        return;
+    }
+
+    const QFileInfo fileInfo(localFileUrl.toLocalFile());
+    if (!fileInfo.exists() || !fileInfo.isFile() || !fileInfo.isReadable()) {
+        setStatus(tr("The selected file cannot be read"));
+        return;
+    }
+    if (m_httpUploadManager->support() == QXmppHttpUploadManager::Support::Unsupported) {
+        setStatus(tr("This XMPP server does not advertise HTTP file upload"));
+        return;
+    }
+
+    const QString peer = m_selectedPeer;
+    const bool isRoom = m_selectedIsRoom;
+    const QString accountJid = m_ownJid;
+    const quint64 sessionGeneration = m_sessionGeneration;
+    m_activeUpload = m_httpUploadManager->uploadFile(fileInfo);
+    if (!m_activeUpload) {
+        setStatus(tr("The file upload could not be started"));
+        return;
+    }
+
+    setUploadProgress(0.0);
+    setUploading(true);
+    setStatus(tr("Uploading %1…").arg(fileInfo.fileName()));
+
+    connect(m_activeUpload.get(), &QXmppHttpUpload::progressChanged,
+            this, [this] {
+                if (m_activeUpload)
+                    setUploadProgress(m_activeUpload->progress());
+            });
+    connect(m_activeUpload.get(), &QXmppHttpUpload::finished,
+            this, [this, peer, isRoom, accountJid, sessionGeneration, fileInfo](const QXmppHttpUpload::Result &result) {
+                const auto completedUpload = m_activeUpload;
+                m_activeUpload.reset();
+                setUploading(false);
+                setUploadProgress(0.0);
+                Q_UNUSED(completedUpload)
+
+                if (const auto *url = std::get_if<QUrl>(&result)) {
+                    if (sessionGeneration != m_sessionGeneration || accountJid != m_ownJid) {
+                        setStatus(tr("The account changed during upload; the share link was not sent"));
+                        return;
+                    }
+                    if (url->scheme().compare(QStringLiteral("https"), Qt::CaseInsensitive) != 0) {
+                        setStatus(tr("The file service returned an insecure link; it was not shared"));
+                        return;
+                    }
+                    const QString shareMessage = QStringLiteral("%1\n%2")
+                        .arg(fileInfo.fileName(), url->toString());
+                    sendMessageTo(peer, isRoom, shareMessage, url->toString());
+                    return;
+                }
+                if (const auto *error = std::get_if<QXmppError>(&result)) {
+                    setStatus(tr("File upload failed: %1").arg(error->description));
+                    return;
+                }
+                setStatus(tr("File upload was cancelled"));
+            });
+#else
+    Q_UNUSED(localFileUrl)
+    setStatus(tr("File upload support is unavailable in this build"));
+#endif
+}
+
+void ChatController::cancelFileUpload()
+{
+#if ASTERIA_WITH_QXMPP
+    if (m_activeUpload)
+        m_activeUpload->cancel();
+#endif
+}
+
+#if ASTERIA_WITH_QXMPP
+QString messageBodyWithOutOfBandUrl(const QXmppMessage &message)
+{
+    QString body = message.body();
+    const QString url = message.outOfBandUrl();
+    if (!url.isEmpty() && !body.contains(url)) {
+        if (!body.isEmpty())
+            body += u'\n';
+        body += url;
+    }
+    return body;
+}
+
 void ChatController::appendArchivedMessage(const QXmppMessage &message, const QString &peer)
 {
-    if (message.body().isEmpty())
+    const QString body = messageBodyWithOutOfBandUrl(message);
+    if (body.isEmpty())
         return;
 
     const QString stableId = !message.originId().isEmpty()
@@ -434,21 +578,26 @@ void ChatController::appendArchivedMessage(const QXmppMessage &message, const QS
            : (message.stanzaIds().isEmpty() ? QString() : message.stanzaIds().constFirst().id));
     const QDateTime timestamp = message.stamp().isValid()
         ? message.stamp() : QDateTime::currentDateTimeUtc();
-    m_messages.append({message.from(), message.to(), message.body(), stableId,
+    m_messages.append({message.from(), message.to(), body, stableId,
                        timestamp, message.from().section(u'/', 0, 0) == m_ownJid,
-                       false, true});
-    Q_UNUSED(peer)
+                       false, true, peer});
 }
 
 void ChatController::handleIncomingMessage(const QXmppMessage &message)
 {
     // Receipt stanzas have no body; the receipt manager consumes them separately.
-    if (!message.receiptId().isEmpty() || message.body().isEmpty())
+    if (!message.receiptId().isEmpty())
+        return;
+    const QString body = messageBodyWithOutOfBandUrl(message);
+    if (body.isEmpty())
         return;
 
     const QString from = message.from();
     const QString bareFrom = from.section(u'/', 0, 0);
     const bool isRoomMessage = message.type() == QXmppMessage::GroupChat;
+    const QString conversationJid = isRoomMessage
+        ? bareFrom
+        : (bareFrom == m_ownJid ? message.to().section(u'/', 0, 0) : bareFrom);
     const QString nick = from.section(u'/', 1, 1);
     const bool outgoing = isRoomMessage
         ? (!nick.isEmpty() && m_roomNicknames.value(bareFrom) == nick)
@@ -466,8 +615,8 @@ void ChatController::handleIncomingMessage(const QXmppMessage &message)
            : (message.stanzaIds().isEmpty() ? QString() : message.stanzaIds().constFirst().id));
     const QDateTime timestamp = message.stamp().isValid()
         ? message.stamp() : QDateTime::currentDateTimeUtc();
-    m_messages.append({from, message.to(), message.body(), stableId,
-                       timestamp, outgoing, false, false});
+    m_messages.append({from, message.to(), body, stableId,
+                       timestamp, outgoing, false, false, conversationJid});
 }
 #endif
 
@@ -475,7 +624,8 @@ void ChatController::handleIncomingMessage(const QXmppMessage &message)
 void ChatController::handleRoomMessage(const QString &roomJid, const QXmppMessage &message)
 {
 #if ASTERIA_WITH_QXMPP
-    if (message.body().isEmpty())
+    const QString body = messageBodyWithOutOfBandUrl(message);
+    if (body.isEmpty())
         return;
 
     const QString nick = message.from().section(u'/', 1, 1);
@@ -487,8 +637,8 @@ void ChatController::handleRoomMessage(const QString &roomJid, const QXmppMessag
     const QDateTime timestamp = message.stamp().isValid()
         ? message.stamp() : QDateTime::currentDateTimeUtc();
 
-    m_messages.append({message.from(), message.to(), message.body(), stableId,
-                       timestamp, outgoing, false, false});
+    m_messages.append({message.from(), message.to(), body, stableId,
+                       timestamp, outgoing, false, false, roomJid});
 #else
     Q_UNUSED(roomJid)
     Q_UNUSED(message)

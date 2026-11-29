@@ -4,6 +4,30 @@
 #include <iterator>
 #include <utility>
 
+namespace {
+QString messageIdentityKey(const ChatMessage &message)
+{
+    if (message.id.isEmpty())
+        return {};
+
+    // XMPP stanza IDs are not globally unique. Scope de-duplication to the
+    // conversation and sender so MUC echoes can match optimistic local sends.
+    constexpr QChar separator(0x1f);
+    const QString conversation = message.conversationJid.isEmpty()
+        ? message.to.section(u'/', 0, 0)
+        : message.conversationJid.section(u'/', 0, 0);
+    const QString bareSender = message.from.section(u'/', 0, 0);
+    // Inside a MUC, the occupant nickname (resource) identifies the sender.
+    // For direct chats, use the bare JID so another resource of the same
+    // account does not create a second copy of an already seen stanza.
+    const QString sender = !message.conversationJid.isEmpty()
+            && bareSender == conversation && message.from.contains(u'/')
+        ? message.from
+        : bareSender;
+    return conversation + separator + sender + separator + message.id;
+}
+} // namespace
+
 MessageModel::MessageModel(QObject *parent)
     : QAbstractListModel(parent)
 {
@@ -16,8 +40,10 @@ QVector<int> MessageModel::visibleMessageIndices() const
     for (qsizetype i = 0; i < m_messages.size(); ++i) {
         const auto &message = m_messages.at(i);
         if (m_conversation.isEmpty()
-            || message.from.section(u'/', 0, 0) == m_conversation
-            || message.to.section(u'/', 0, 0) == m_conversation) {
+            || (!message.conversationJid.isEmpty()
+                ? message.conversationJid.section(u'/', 0, 0) == m_conversation
+                : (message.from.section(u'/', 0, 0) == m_conversation
+                   || message.to.section(u'/', 0, 0) == m_conversation))) {
             indices.append(static_cast<int>(i));
         }
     }
@@ -77,7 +103,8 @@ void MessageModel::setConversation(const QString &bareJid)
 
 bool MessageModel::append(ChatMessage message)
 {
-    if (!message.id.isEmpty() && m_knownIds.contains(message.id))
+    const QString identity = messageIdentityKey(message);
+    if (!identity.isEmpty() && m_knownMessageKeys.contains(identity))
         return false;
 
     if (!message.timestamp.isValid())
@@ -95,8 +122,10 @@ bool MessageModel::append(ChatMessage message)
 
     const auto belongsToConversation = [this](const ChatMessage &candidate) {
         return m_conversation.isEmpty()
-            || candidate.from.section(u'/', 0, 0) == m_conversation
-            || candidate.to.section(u'/', 0, 0) == m_conversation;
+            || (!candidate.conversationJid.isEmpty()
+                ? candidate.conversationJid.section(u'/', 0, 0) == m_conversation
+                : (candidate.from.section(u'/', 0, 0) == m_conversation
+                   || candidate.to.section(u'/', 0, 0) == m_conversation));
     };
     const bool visible = belongsToConversation(message);
 
@@ -109,8 +138,8 @@ bool MessageModel::append(ChatMessage message)
         beginInsertRows({}, visibleRow, visibleRow);
     }
 
-    if (!message.id.isEmpty())
-        m_knownIds.insert(message.id);
+    if (!identity.isEmpty())
+        m_knownMessageKeys.insert(identity);
     m_messages.insert(insertionPoint, std::move(message));
 
     if (visible)
@@ -118,14 +147,16 @@ bool MessageModel::append(ChatMessage message)
     return true;
 }
 
-bool MessageModel::markDelivered(const QString &messageId)
+bool MessageModel::markDelivered(const QString &peerJid, const QString &messageId)
 {
-    if (messageId.isEmpty())
+    const QString barePeer = peerJid.section(u'/', 0, 0);
+    if (barePeer.isEmpty() || messageId.isEmpty())
         return false;
 
     for (qsizetype i = 0; i < m_messages.size(); ++i) {
         auto &message = m_messages[i];
-        if (message.id != messageId || message.delivered)
+        if (message.id != messageId || message.delivered || !message.outgoing
+            || message.to.section(u'/', 0, 0) != barePeer)
             continue;
         message.delivered = true;
         const auto visible = visibleMessageIndices();
@@ -144,6 +175,6 @@ void MessageModel::clearAll()
 {
     beginResetModel();
     m_messages.clear();
-    m_knownIds.clear();
+    m_knownMessageKeys.clear();
     endResetModel();
 }

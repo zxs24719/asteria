@@ -13,11 +13,13 @@ This is an implementation ledger for Asteria, not a claim of feature parity with
 | XEP-0184 | Message Delivery Receipts | Direct messages request a delivery receipt; the receipt manager updates sent-message delivery status. Not a read receipt. |
 | XEP-0280 | Message Carbons | QXmpp Carbon manager registered; multi-resource behaviour still needs tests. |
 | XEP-0313 | Message Archive Management | User-triggered archive retrieval for the selected JID. The current flow is not paginated and uses QXmpp's legacy signal API. |
-| XEP-0359 | Unique and Stable Stanza IDs | Outgoing messages set an origin ID; message IDs are used to de-duplicate incoming and archived entries when supplied. Partial integration; full stanza-ID authority and forwarding semantics are not implemented. |
+| XEP-0359 | Unique and Stable Stanza IDs | Outgoing messages set an origin ID; de-duplication is scoped to the normalised sender/recipient pair and delivery receipts are matched to the peer JID. Full stanza-ID authority and forwarding semantics are not implemented. |
+| XEP-0066 | Out of Band Data | Basic outbound file links include OOB URL metadata; incoming OOB URLs are appended to the displayed message text. No automatic download or safe-preview flow yet. |
+| XEP-0363 | HTTP File Upload | Basic upload from a local file picker through the server-advertised upload service; progress and cancellation are surfaced, and the resulting HTTPS URL is sent as a chat message. Downloads, inline file-share metadata, previews and end-to-end encrypted upload are not implemented. |
 
 ## Known library capabilities not yet exposed as complete Asteria workflows
 
-QXmpp exposes APIs for additional features, including (depending on the exact QXmpp version) OMEMO 2 and trust management (XEP-0384 family), HTTP File Upload (XEP-0363), message reactions (XEP-0444), chat markers (XEP-0333), corrections (XEP-0308), replies (XEP-0461), blocking (XEP-0191), bookmarks (XEP-0402), PubSub (XEP-0060), Jingle (XEP-0166), SOCKS5/IBB file transfer (XEP-0065 / XEP-0047) and MIX (XEP-0369).
+QXmpp exposes APIs for additional features, including (depending on the exact QXmpp version) OMEMO 2 and trust management (XEP-0384 family), message reactions (XEP-0444), chat markers (XEP-0333), corrections (XEP-0308), replies (XEP-0461), blocking (XEP-0191), bookmarks (XEP-0402), PubSub (XEP-0060), Jingle (XEP-0166), SOCKS5/IBB file transfer (XEP-0065 / XEP-0047) and MIX (XEP-0369).
 
 These are **not complete features in Asteria** merely because QXmpp has corresponding classes. Each requires actual registration, data handling, persistence where required, a user-facing workflow, error handling, security and privacy review, and interoperability tests.
 

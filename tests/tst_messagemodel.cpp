@@ -74,6 +74,67 @@ private slots:
                  QStringLiteral("Live message"));
     }
 
+
+    void scopesIdentifiersAndReceiptsToTheConversation()
+    {
+        MessageModel model;
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        QVERIFY(model.append({QStringLiteral("alice@example.org"),
+                              QStringLiteral("bob@example.org"),
+                              QStringLiteral("Message to Bob"),
+                              QStringLiteral("same-stanza-id"),
+                              now, true, false, false}));
+        QVERIFY(model.append({QStringLiteral("alice@example.org"),
+                              QStringLiteral("carol@example.org"),
+                              QStringLiteral("Message to Carol"),
+                              QStringLiteral("same-stanza-id"),
+                              now, true, false, false}));
+        QCOMPARE(model.rowCount(), 2);
+
+        QVERIFY(model.markDelivered(QStringLiteral("carol@example.org"),
+                                    QStringLiteral("same-stanza-id")));
+        QCOMPARE(model.data(model.index(0, 0), MessageModel::DeliveredRole).toBool(), false);
+        QCOMPARE(model.data(model.index(1, 0), MessageModel::DeliveredRole).toBool(), true);
+
+        QVERIFY(!model.markDelivered(QStringLiteral("dave@example.org"),
+                                     QStringLiteral("same-stanza-id")));
+    }
+
+
+    void deduplicatesRoomEchoAgainstOptimisticOutgoingMessage()
+    {
+        MessageModel model;
+        model.setConversation(QStringLiteral("room@conference.example.org"));
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+
+        QVERIFY(model.append({QStringLiteral("room@conference.example.org/alice"),
+                              QStringLiteral("room@conference.example.org"),
+                              QStringLiteral("A group message"),
+                              QStringLiteral("room-message-1"),
+                              now, true, false, false,
+                              QStringLiteral("room@conference.example.org")}));
+
+        // The MUC server echoes the stanza from the occupant JID to the
+        // user's bare JID. The conversation identity remains the room JID.
+        QVERIFY(!model.append({QStringLiteral("room@conference.example.org/alice"),
+                               QStringLiteral("alice@example.org"),
+                               QStringLiteral("A group message"),
+                               QStringLiteral("room-message-1"),
+                               now, true, false, false,
+                               QStringLiteral("room@conference.example.org")}));
+        QCOMPARE(model.rowCount(), 1);
+
+        // Another room occupant is a different sender even though the bare
+        // room JID is the same and the stanza ID happens to collide.
+        QVERIFY(model.append({QStringLiteral("room@conference.example.org/bob"),
+                              QStringLiteral("alice@example.org"),
+                              QStringLiteral("A different occupant message"),
+                              QStringLiteral("room-message-1"),
+                              now, false, false, false,
+                              QStringLiteral("room@conference.example.org")}));
+        QCOMPARE(model.rowCount(), 2);
+    }
+
     void deliveryReceiptUpdatesOnlyTheMatchingMessage()
     {
         MessageModel model;
@@ -85,10 +146,10 @@ private slots:
                               QDateTime::currentDateTimeUtc(),
                               true, false, false}));
 
-        QVERIFY(!model.markDelivered(QStringLiteral("unknown")));
-        QVERIFY(model.markDelivered(QStringLiteral("receipt-1")));
+        QVERIFY(!model.markDelivered(QStringLiteral("bob@example.org"), QStringLiteral("unknown")));
+        QVERIFY(model.markDelivered(QStringLiteral("bob@example.org"), QStringLiteral("receipt-1")));
         QVERIFY(model.data(model.index(0, 0), MessageModel::DeliveredRole).toBool());
-        QVERIFY(!model.markDelivered(QStringLiteral("receipt-1")));
+        QVERIFY(!model.markDelivered(QStringLiteral("bob@example.org"), QStringLiteral("receipt-1")));
     }
 };
 
