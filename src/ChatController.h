@@ -120,5 +120,6 @@ private:
     bool m_historyLoading = false;
     bool m_selectedIsRoom = false;
     bool m_uploading = false;
+    quint64 m_sessionGeneration = 0;
     qreal m_uploadProgress = 0.0;
 };
