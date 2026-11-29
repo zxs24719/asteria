@@ -4,6 +4,20 @@
 #include <iterator>
 #include <utility>
 
+namespace {
+QString messageIdentityKey(const ChatMessage &message)
+{
+    if (message.id.isEmpty())
+        return {};
+
+    // XMPP stanza IDs are not globally unique. Scope de-duplication to the
+    // normalised sender/recipient pair so unrelated conversations cannot clash.
+    constexpr QChar separator(0x1f);
+    return message.from.section(u'/', 0, 0) + separator
+        + message.to.section(u'/', 0, 0) + separator + message.id;
+}
+} // namespace
+
 MessageModel::MessageModel(QObject *parent)
     : QAbstractListModel(parent)
 {
@@ -77,7 +91,8 @@ void MessageModel::setConversation(const QString &bareJid)
 
 bool MessageModel::append(ChatMessage message)
 {
-    if (!message.id.isEmpty() && m_knownIds.contains(message.id))
+    const QString identity = messageIdentityKey(message);
+    if (!identity.isEmpty() && m_knownMessageKeys.contains(identity))
         return false;
 
     if (!message.timestamp.isValid())
@@ -109,8 +124,8 @@ bool MessageModel::append(ChatMessage message)
         beginInsertRows({}, visibleRow, visibleRow);
     }
 
-    if (!message.id.isEmpty())
-        m_knownIds.insert(message.id);
+    if (!identity.isEmpty())
+        m_knownMessageKeys.insert(identity);
     m_messages.insert(insertionPoint, std::move(message));
 
     if (visible)
@@ -118,14 +133,16 @@ bool MessageModel::append(ChatMessage message)
     return true;
 }
 
-bool MessageModel::markDelivered(const QString &messageId)
+bool MessageModel::markDelivered(const QString &peerJid, const QString &messageId)
 {
-    if (messageId.isEmpty())
+    const QString barePeer = peerJid.section(u'/', 0, 0);
+    if (barePeer.isEmpty() || messageId.isEmpty())
         return false;
 
     for (qsizetype i = 0; i < m_messages.size(); ++i) {
         auto &message = m_messages[i];
-        if (message.id != messageId || message.delivered)
+        if (message.id != messageId || message.delivered || !message.outgoing
+            || message.to.section(u'/', 0, 0) != barePeer)
             continue;
         message.delivered = true;
         const auto visible = visibleMessageIndices();
@@ -144,6 +161,6 @@ void MessageModel::clearAll()
 {
     beginResetModel();
     m_messages.clear();
-    m_knownIds.clear();
+    m_knownMessageKeys.clear();
     endResetModel();
 }
