@@ -82,7 +82,7 @@ Notifications must be dependable, privacy-conscious and honest about whether the
 
 **Exit criteria:** desktop notifications are tested on GNU/Linux, Windows and macOS; duplicate and stale notifications are handled; users can disable background activity and remove all push registrations.
 
-Mobile notification-provider choices are deliberately not specified in this XEP roadmap. See [Notification standards and platform boundary](NOTIFICATION-STANDARDS.md). No UnifiedPush or vendor-specific HarmonyOS integration is being treated as an XEP milestone.
+Mobile notification-provider choices are deliberately not specified in this XEP roadmap because no corresponding XMPP-standard binding has been identified. See [Notification standards and platform boundary](NOTIFICATION-STANDARDS.md).
 
 ## Priority 3: account registration
 
