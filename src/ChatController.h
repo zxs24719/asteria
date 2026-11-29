@@ -79,6 +79,7 @@ private:
     void setSelectedIsRoom(bool isRoom);
     void refreshRoster();
     void handleIncomingMessage(const QXmppMessage &message);
+    void handleRoomMessage(const QString &roomJid, const QXmppMessage &message);
     void appendArchivedMessage(const QXmppMessage &message, const QString &peer);
 
     QXmppClient *m_client = nullptr;
