@@ -7,9 +7,13 @@
 #include <QSet>
 #include <QStringList>
 #include <QTranslator>
+#include <memory>
 #include <QVariantList>
 
 class QQmlEngine;
+class QUrl;
+class QXmppHttpUpload;
+class QXmppHttpUploadManager;
 class QXmppClient;
 class QXmppMessage;
 class QXmppMamManager;
@@ -24,6 +28,8 @@ class ChatController final : public QObject
     Q_PROPERTY(bool connecting READ connecting NOTIFY connectingChanged)
     Q_PROPERTY(bool historyLoading READ historyLoading NOTIFY historyLoadingChanged)
     Q_PROPERTY(bool selectedIsRoom READ selectedIsRoom NOTIFY selectedIsRoomChanged)
+    Q_PROPERTY(bool uploading READ uploading NOTIFY uploadingChanged)
+    Q_PROPERTY(qreal uploadProgress READ uploadProgress NOTIFY uploadProgressChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString ownJid READ ownJid NOTIFY ownJidChanged)
     Q_PROPERTY(QString selectedPeer READ selectedPeer NOTIFY selectedPeerChanged)
@@ -40,6 +46,8 @@ public:
     bool connecting() const { return m_connecting; }
     bool historyLoading() const { return m_historyLoading; }
     bool selectedIsRoom() const { return m_selectedIsRoom; }
+    bool uploading() const { return m_uploading; }
+    qreal uploadProgress() const { return m_uploadProgress; }
     QString status() const { return m_status; }
     QString ownJid() const { return m_ownJid; }
     QString selectedPeer() const { return m_selectedPeer; }
@@ -58,6 +66,8 @@ public:
     Q_INVOKABLE void leaveSelectedRoom();
     Q_INVOKABLE void fetchArchivedHistory();
     Q_INVOKABLE bool sendMessage(const QString &body);
+    Q_INVOKABLE void uploadFile(const QUrl &localFileUrl);
+    Q_INVOKABLE void cancelFileUpload();
     Q_INVOKABLE void setLanguage(const QString &localeCode);
 
 signals:
@@ -65,6 +75,8 @@ signals:
     void connectingChanged();
     void historyLoadingChanged();
     void selectedIsRoomChanged();
+    void uploadingChanged();
+    void uploadProgressChanged();
     void statusChanged();
     void ownJidChanged();
     void selectedPeerChanged();
@@ -77,6 +89,9 @@ private:
     void setConnecting(bool connecting);
     void setHistoryLoading(bool loading);
     void setSelectedIsRoom(bool isRoom);
+    void setUploading(bool uploading);
+    void setUploadProgress(qreal progress);
+    bool sendMessageTo(const QString &peer, bool isRoom, const QString &body);
     void refreshRoster();
     void handleIncomingMessage(const QXmppMessage &message);
     void handleRoomMessage(const QString &roomJid, const QXmppMessage &message);
@@ -87,6 +102,8 @@ private:
     QXmppMamManager *m_mamManager = nullptr;
     QXmppMessageReceiptManager *m_receiptManager = nullptr;
     QXmppMucManagerV2 *m_mucManager = nullptr;
+    QXmppHttpUploadManager *m_httpUploadManager = nullptr;
+    std::shared_ptr<QXmppHttpUpload> m_activeUpload;
     MessageModel m_messages;
     QString m_status = QStringLiteral("Not connected");
     QString m_ownJid;
@@ -102,4 +119,6 @@ private:
     bool m_connecting = false;
     bool m_historyLoading = false;
     bool m_selectedIsRoom = false;
+    bool m_uploading = false;
+    qreal m_uploadProgress = 0.0;
 };
