@@ -22,6 +22,7 @@
 #include <QXmppError.h>
 #include <QXmppHttpUploadManager.h>
 #include <QXmppMamManager.h>
+#include <QXmppResultSet.h>
 #include <QXmppMessage.h>
 #include <QXmppMessageReceiptManager.h>
 #include <QXmppMucManagerV2.h>
@@ -81,6 +82,11 @@ ChatController::ChatController(QObject *parent)
         // cancellation; its callback owns the final state transition.
         if (m_activeUpload)
             m_activeUpload->cancel();
+        ++m_historyRequestSerial;
+        m_archiveBeforeCursor.clear();
+        m_archiveHasMoreByPeer.clear();
+        setHistoryHasMore(false);
+        setHistoryLoading(false);
         m_joinedRooms.clear();
         m_roomNicknames.clear();
         m_pendingRoomPasswords.clear();
@@ -162,22 +168,6 @@ ChatController::ChatController(QObject *parent)
                 });
     }
 
-    if (m_mamManager) {
-        connect(m_mamManager, &QXmppMamManager::archivedMessageReceived,
-                this, [this](const QString &queryId, const QXmppMessage &message) {
-                    if (queryId == m_historyQueryId)
-                        appendArchivedMessage(message, m_selectedPeer);
-                });
-        connect(m_mamManager, &QXmppMamManager::resultsRecieved, this,
-                [this](const QString &queryId, const auto &, bool complete) {
-                    if (queryId != m_historyQueryId)
-                        return;
-                    setHistoryLoading(false);
-                    setStatus(complete ? tr("Archive history loaded")
-                                       : tr("Archive history loaded; more messages may be available"));
-                });
-    }
-
     if (m_rosterManager) {
         connect(m_rosterManager, &QXmppRosterManager::rosterReceived,
                 this, &ChatController::refreshRoster);
@@ -243,6 +233,14 @@ void ChatController::setHistoryLoading(bool loading)
         return;
     m_historyLoading = loading;
     emit historyLoadingChanged();
+}
+
+void ChatController::setHistoryHasMore(bool hasMore)
+{
+    if (m_historyHasMore == hasMore)
+        return;
+    m_historyHasMore = hasMore;
+    emit historyHasMoreChanged();
 }
 
 
@@ -329,9 +327,14 @@ void ChatController::connectAccount(const QString &jid, const QString &password)
 
     m_ownJid = cleanJid.section(u'/', 0, 0);
     emit ownJidChanged();
+    ++m_historyRequestSerial;
     m_contacts.clear();
     m_joinedRooms.clear();
     m_roomNicknames.clear();
+    m_archiveBeforeCursor.clear();
+    m_archiveHasMoreByPeer.clear();
+    setHistoryHasMore(false);
+    setHistoryLoading(false);
     m_messages.clearAll();
     emit contactsChanged();
     setConnecting(true);
@@ -383,11 +386,13 @@ void ChatController::selectContact(const QString &jid)
         return;
 
     if (m_selectedPeer != bareJid) {
+        ++m_historyRequestSerial;
+        setHistoryLoading(false);
         m_selectedPeer = bareJid;
         m_messages.setConversation(m_selectedPeer);
-        m_historyQueryId.clear();
         emit selectedPeerChanged();
     }
+    setHistoryHasMore(m_archiveHasMoreByPeer.value(bareJid, false));
     setSelectedIsRoom(m_joinedRooms.contains(bareJid));
 }
 
@@ -790,7 +795,9 @@ void ChatController::leaveSelectedRoom()
         // was pending. Only clear the selection if this room is still selected.
         if (m_selectedPeer == roomJid) {
             m_selectedPeer.clear();
-            m_historyQueryId.clear();
+            ++m_historyRequestSerial;
+            setHistoryLoading(false);
+            setHistoryHasMore(false);
             m_messages.setConversation(QString());
             emit selectedPeerChanged();
             setSelectedIsRoom(false);
@@ -809,17 +816,100 @@ void ChatController::fetchArchivedHistory()
         setStatus(tr("Select a conversation while connected to load archive history"));
         return;
     }
-    setHistoryLoading(true);
-    m_historyQueryId = m_mamManager->retrieveArchivedMessages(
-        QString(), QString(), m_selectedPeer);
-    if (m_historyQueryId.isEmpty()) {
-        setHistoryLoading(false);
-        setStatus(tr("The server did not start an archive query"));
+    if (m_historyLoading)
         return;
-    }
-    setStatus(tr("Loading archive history…"));
+
+    const QString peer = m_selectedPeer;
+    m_archiveBeforeCursor.remove(peer);
+    m_archiveHasMoreByPeer.remove(peer);
+    setHistoryHasMore(false);
+    retrieveArchivePage(peer, QString());
 #else
     setStatus(tr("Archive support is unavailable in this build"));
+#endif
+}
+
+void ChatController::loadOlderHistory()
+{
+#if ASTERIA_WITH_QXMPP
+    if (!m_connected || !m_mamManager || m_selectedPeer.isEmpty()
+        || !m_archiveHasMoreByPeer.value(m_selectedPeer, false)) {
+        setStatus(tr("There are no older archived messages to load"));
+        return;
+    }
+    if (m_historyLoading)
+        return;
+
+    const QString peer = m_selectedPeer;
+    const QString cursor = m_archiveBeforeCursor.value(peer);
+    if (cursor.isEmpty()) {
+        setHistoryHasMore(false);
+        m_archiveHasMoreByPeer.insert(peer, false);
+        return;
+    }
+    retrieveArchivePage(peer, cursor);
+#else
+    setStatus(tr("Archive support is unavailable in this build"));
+#endif
+}
+
+void ChatController::retrieveArchivePage(const QString &peer, const QString &beforeCursor)
+{
+#if ASTERIA_WITH_QXMPP
+    if (!m_connected || !m_mamManager || peer.isEmpty() || m_historyLoading)
+        return;
+
+    QXmppResultSetQuery page;
+    page.setMax(50);
+    page.setBefore(beforeCursor);
+
+    const quint64 requestSerial = ++m_historyRequestSerial;
+    const quint64 sessionGeneration = m_sessionGeneration;
+    setHistoryLoading(true);
+    setStatus(beforeCursor.isEmpty()
+                  ? tr("Loading recent archive messages…")
+                  : tr("Loading older archive messages…"));
+
+    m_mamManager->retrieveMessages(QString(), QString(), peer,
+                                   QDateTime(), QDateTime(), page)
+        .then(this, [this, peer, beforeCursor, requestSerial, sessionGeneration](auto result) {
+            // Ignore a late response after the user changes account or conversation.
+            if (sessionGeneration != m_sessionGeneration
+                || requestSerial != m_historyRequestSerial)
+                return;
+
+            if (const auto *retrieved =
+                    std::get_if<QXmppMamManager::RetrievedMessages>(&result)) {
+                for (const auto &message : retrieved->messages)
+                    appendArchivedMessage(message, peer);
+
+                const QXmppResultSetReply pageInfo = retrieved->result.resultSetReply();
+                const QString firstId = pageInfo.first();
+                const bool cursorAdvanced = !firstId.isEmpty() && firstId != beforeCursor;
+                const bool hasMore = !retrieved->result.complete() && cursorAdvanced;
+
+                if (hasMore)
+                    m_archiveBeforeCursor.insert(peer, firstId);
+                else
+                    m_archiveBeforeCursor.remove(peer);
+                m_archiveHasMoreByPeer.insert(peer, hasMore);
+
+                setHistoryLoading(false);
+                setHistoryHasMore(hasMore);
+                setStatus(hasMore
+                              ? tr("Archive page loaded; older messages are available")
+                              : tr("Archive history is up to date"));
+            } else if (const auto *error = std::get_if<QXmppError>(&result)) {
+                setHistoryLoading(false);
+                setStatus(tr("Could not load archive history: %1").arg(error->description));
+            } else {
+                setHistoryLoading(false);
+                setStatus(tr("Could not load archive history: unexpected response"));
+            }
+        });
+#else
+    Q_UNUSED(peer)
+    Q_UNUSED(beforeCursor)
 #endif
 }
 
