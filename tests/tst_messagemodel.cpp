@@ -74,6 +74,32 @@ private slots:
                  QStringLiteral("Live message"));
     }
 
+
+    void scopesIdentifiersAndReceiptsToTheConversation()
+    {
+        MessageModel model;
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        QVERIFY(model.append({QStringLiteral("alice@example.org"),
+                              QStringLiteral("bob@example.org"),
+                              QStringLiteral("Message to Bob"),
+                              QStringLiteral("same-stanza-id"),
+                              now, true, false, false}));
+        QVERIFY(model.append({QStringLiteral("alice@example.org"),
+                              QStringLiteral("carol@example.org"),
+                              QStringLiteral("Message to Carol"),
+                              QStringLiteral("same-stanza-id"),
+                              now, true, false, false}));
+        QCOMPARE(model.rowCount(), 2);
+
+        QVERIFY(model.markDelivered(QStringLiteral("carol@example.org"),
+                                    QStringLiteral("same-stanza-id")));
+        QCOMPARE(model.data(model.index(0, 0), MessageModel::DeliveredRole).toBool(), false);
+        QCOMPARE(model.data(model.index(1, 0), MessageModel::DeliveredRole).toBool(), true);
+
+        QVERIFY(!model.markDelivered(QStringLiteral("dave@example.org"),
+                                     QStringLiteral("same-stanza-id")));
+    }
+
     void deliveryReceiptUpdatesOnlyTheMatchingMessage()
     {
         MessageModel model;
@@ -85,8 +111,8 @@ private slots:
                               QDateTime::currentDateTimeUtc(),
                               true, false, false}));
 
-        QVERIFY(!model.markDelivered(QStringLiteral("unknown")));
-        QVERIFY(model.markDelivered(QStringLiteral("receipt-1")));
+        QVERIFY(!model.markDelivered(QStringLiteral("bob@example.org"), QStringLiteral("unknown")));
+        QVERIFY(model.markDelivered(QStringLiteral("bob@example.org"), QStringLiteral("receipt-1")));
         QVERIFY(model.data(model.index(0, 0), MessageModel::DeliveredRole).toBool());
         QVERIFY(!model.markDelivered(QStringLiteral("receipt-1")));
     }
