@@ -437,9 +437,7 @@ bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QStri
                 setStatus(tr("Could not send group message: %1").arg(error->description));
                 return;
             }
-            const QString localSender = isRoom
-                ? peer + u'/' + m_roomNicknames.value(peer)
-                : m_ownJid;
+            const QString localSender = peer + u'/' + m_roomNicknames.value(peer);
             m_messages.append({localSender, peer, text, id, sentAt,
                                true, false, false, peer});
             setStatus(tr("Message sent to room"));
