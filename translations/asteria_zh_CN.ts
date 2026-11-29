@@ -64,6 +64,8 @@
 <message><source>Not connected</source><translation>未连接</translation></message>
 <message><source>The group chat is no longer joined</source><translation>当前已不在该群聊中</translation></message>
 <message><source>Could not send group message: %1</source><translation>无法发送群聊消息：%1</translation></message>
+<message><source>Message sent to room</source><translation>群聊消息已发送</translation></message>
+<message><source>Message sent; awaiting delivery receipt</source><translation>消息已发送，正在等待送达回执</translation></message>
 <message><source>The message could not be queued for sending</source><translation>消息无法加入发送队列</translation></message>
 <message><source>XMPP support is unavailable in this build</source><translation>此构建不提供 XMPP 支持</translation></message>
 <message><source>No complete translation is bundled for %1; using English UI text</source><translation>尚未内置 %1 的完整翻译，将使用英语界面文本</translation></message>
