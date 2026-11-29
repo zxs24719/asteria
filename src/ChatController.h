@@ -22,6 +22,7 @@ class QXmppMessage;
 class QXmppMamManager;
 class QXmppMessageReceiptManager;
 class QXmppMucManagerV2;
+class QXmppDiscoveryManager;
 class QXmppRosterManager;
 
 class ChatController final : public QObject
@@ -36,6 +37,9 @@ class ChatController final : public QObject
     Q_PROPERTY(QString roomNickname READ roomNickname NOTIFY roomDetailsChanged)
     Q_PROPERTY(bool canChangeRoomSubject READ canChangeRoomSubject NOTIFY roomDetailsChanged)
     Q_PROPERTY(bool canSetRoomRoles READ canSetRoomRoles NOTIFY roomDetailsChanged)
+    Q_PROPERTY(QVariantList roomInvitations READ roomInvitations NOTIFY roomInvitationsChanged)
+    Q_PROPERTY(QStringList mucServices READ mucServices NOTIFY mucDirectoryChanged)
+    Q_PROPERTY(QVariantList discoveredRooms READ discoveredRooms NOTIFY mucDirectoryChanged)
     Q_PROPERTY(bool uploading READ uploading NOTIFY uploadingChanged)
     Q_PROPERTY(qreal uploadProgress READ uploadProgress NOTIFY uploadProgressChanged)
     Q_PROPERTY(bool downloading READ downloading NOTIFY downloadingChanged)
@@ -61,6 +65,9 @@ public:
     QString roomNickname() const { return m_roomNickname; }
     bool canChangeRoomSubject() const { return m_canChangeRoomSubject; }
     bool canSetRoomRoles() const { return m_canSetRoomRoles; }
+    QVariantList roomInvitations() const { return m_roomInvitations; }
+    QStringList mucServices() const { return m_mucServices; }
+    QVariantList discoveredRooms() const { return m_discoveredRooms; }
     bool uploading() const { return m_uploading; }
     qreal uploadProgress() const { return m_uploadProgress; }
     bool downloading() const { return m_downloading; }
@@ -85,6 +92,11 @@ public:
     Q_INVOKABLE void setRoomSubject(const QString &subject);
     Q_INVOKABLE void setRoomNickname(const QString &nickname);
     Q_INVOKABLE void kickRoomParticipant(const QString &nickname);
+    Q_INVOKABLE void inviteRoomParticipant(const QString &jid, const QString &reason);
+    Q_INVOKABLE void acceptRoomInvitation(const QString &roomJid);
+    Q_INVOKABLE void declineRoomInvitation(const QString &roomJid);
+    Q_INVOKABLE void refreshMucServices();
+    Q_INVOKABLE void discoverRooms(const QString &serviceJid);
     Q_INVOKABLE void fetchArchivedHistory();
     Q_INVOKABLE bool sendMessage(const QString &body);
     Q_INVOKABLE void uploadFile(const QUrl &localFileUrl);
@@ -100,6 +112,8 @@ signals:
     void selectedIsRoomChanged();
     void roomParticipantsChanged();
     void roomDetailsChanged();
+    void roomInvitationsChanged();
+    void mucDirectoryChanged();
     void uploadingChanged();
     void uploadProgressChanged();
     void downloadingChanged();
@@ -135,6 +149,7 @@ private:
     QXmppMamManager *m_mamManager = nullptr;
     QXmppMessageReceiptManager *m_receiptManager = nullptr;
     QXmppMucManagerV2 *m_mucManager = nullptr;
+    QXmppDiscoveryManager *m_discoveryManager = nullptr;
     QXmppHttpUploadManager *m_httpUploadManager = nullptr;
     QNetworkAccessManager *m_networkAccessManager = nullptr;
     QNetworkReply *m_activeDownload = nullptr;
@@ -148,6 +163,11 @@ private:
     QString m_selectedPeer;
     QStringList m_contacts;
     QVariantList m_roomParticipants;
+    QVariantList m_roomInvitations;
+    QStringList m_mucServices;
+    QVariantList m_discoveredRooms;
+    QHash<QString, QString> m_pendingRoomPasswords;
+    QHash<QString, QString> m_pendingRoomInviters;
     QString m_roomSubject;
     QString m_roomNickname;
     QSet<QString> m_joinedRooms;
