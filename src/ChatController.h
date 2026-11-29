@@ -31,6 +31,11 @@ class ChatController final : public QObject
     Q_PROPERTY(bool connecting READ connecting NOTIFY connectingChanged)
     Q_PROPERTY(bool historyLoading READ historyLoading NOTIFY historyLoadingChanged)
     Q_PROPERTY(bool selectedIsRoom READ selectedIsRoom NOTIFY selectedIsRoomChanged)
+    Q_PROPERTY(QVariantList roomParticipants READ roomParticipants NOTIFY roomParticipantsChanged)
+    Q_PROPERTY(QString roomSubject READ roomSubject NOTIFY roomDetailsChanged)
+    Q_PROPERTY(QString roomNickname READ roomNickname NOTIFY roomDetailsChanged)
+    Q_PROPERTY(bool canChangeRoomSubject READ canChangeRoomSubject NOTIFY roomDetailsChanged)
+    Q_PROPERTY(bool canSetRoomRoles READ canSetRoomRoles NOTIFY roomDetailsChanged)
     Q_PROPERTY(bool uploading READ uploading NOTIFY uploadingChanged)
     Q_PROPERTY(qreal uploadProgress READ uploadProgress NOTIFY uploadProgressChanged)
     Q_PROPERTY(bool downloading READ downloading NOTIFY downloadingChanged)
@@ -51,6 +56,11 @@ public:
     bool connecting() const { return m_connecting; }
     bool historyLoading() const { return m_historyLoading; }
     bool selectedIsRoom() const { return m_selectedIsRoom; }
+    QVariantList roomParticipants() const { return m_roomParticipants; }
+    QString roomSubject() const { return m_roomSubject; }
+    QString roomNickname() const { return m_roomNickname; }
+    bool canChangeRoomSubject() const { return m_canChangeRoomSubject; }
+    bool canSetRoomRoles() const { return m_canSetRoomRoles; }
     bool uploading() const { return m_uploading; }
     qreal uploadProgress() const { return m_uploadProgress; }
     bool downloading() const { return m_downloading; }
@@ -71,6 +81,10 @@ public:
     Q_INVOKABLE void startChat(const QString &jid);
     Q_INVOKABLE void joinRoom(const QString &roomJid, const QString &nickname);
     Q_INVOKABLE void leaveSelectedRoom();
+    Q_INVOKABLE void refreshRoomState();
+    Q_INVOKABLE void setRoomSubject(const QString &subject);
+    Q_INVOKABLE void setRoomNickname(const QString &nickname);
+    Q_INVOKABLE void kickRoomParticipant(const QString &nickname);
     Q_INVOKABLE void fetchArchivedHistory();
     Q_INVOKABLE bool sendMessage(const QString &body);
     Q_INVOKABLE void uploadFile(const QUrl &localFileUrl);
@@ -84,6 +98,8 @@ signals:
     void connectingChanged();
     void historyLoadingChanged();
     void selectedIsRoomChanged();
+    void roomParticipantsChanged();
+    void roomDetailsChanged();
     void uploadingChanged();
     void uploadProgressChanged();
     void downloadingChanged();
@@ -100,6 +116,9 @@ private:
     void setConnecting(bool connecting);
     void setHistoryLoading(bool loading);
     void setSelectedIsRoom(bool isRoom);
+    void setRoomParticipants(QVariantList participants);
+    void setRoomDetails(const QString &subject, const QString &nickname,
+                       bool canChangeSubject, bool canSetRoles);
     void setUploading(bool uploading);
     void setUploadProgress(qreal progress);
     void setDownloading(bool downloading);
@@ -128,6 +147,9 @@ private:
     QString m_ownJid;
     QString m_selectedPeer;
     QStringList m_contacts;
+    QVariantList m_roomParticipants;
+    QString m_roomSubject;
+    QString m_roomNickname;
     QSet<QString> m_joinedRooms;
     QHash<QString, QString> m_roomNicknames;
     QString m_historyQueryId;
@@ -138,6 +160,8 @@ private:
     bool m_connecting = false;
     bool m_historyLoading = false;
     bool m_selectedIsRoom = false;
+    bool m_canChangeRoomSubject = false;
+    bool m_canSetRoomRoles = false;
     bool m_uploading = false;
     bool m_downloading = false;
     quint64 m_sessionGeneration = 0;
