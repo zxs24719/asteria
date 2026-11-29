@@ -13,6 +13,7 @@ ApplicationWindow {
     property bool compact: width < 760
     property url pendingUploadFile: ""
     property url pendingDownloadUrl: ""
+    property string pendingKickNickname: ""
     visible: true
     title: qsTr("Asteria XMPP")
     color: "#f4f6fb"
@@ -206,6 +207,16 @@ ApplicationWindow {
                         }
                     }
                     Item { Layout.fillWidth: true }
+                    ToolButton {
+                        visible: chat.selectedIsRoom
+                        text: "⚙"
+                        onClicked: {
+                            chat.refreshRoomState()
+                            roomManagementDialog.open()
+                        }
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Manage group chat")
+                    }
                     ToolButton {
                         visible: chat.selectedIsRoom
                         text: "↪"
@@ -471,6 +482,152 @@ ApplicationWindow {
                 }
             }
             Label { Layout.fillWidth: true; text: qsTr("Asteria is free software. No password is saved by this prototype."); color: window.muted; wrapMode: Text.WordWrap; font.pixelSize: 10 }
+        }
+    }
+
+    Dialog {
+        id: roomManagementDialog
+        title: qsTr("Group chat management")
+        modal: true
+        focus: true
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(window.width - 36, 520)
+        height: Math.min(window.height - 48, 650)
+        standardButtons: Dialog.NoButton
+        onOpened: {
+            chat.refreshRoomState()
+            roomSubjectField.text = chat.roomSubject
+            roomNicknameField.text = chat.roomNickname
+        }
+        background: Rectangle { color: "white"; radius: 18; border.color: "#e7eaf1" }
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 18
+            spacing: 12
+            Label {
+                Layout.fillWidth: true
+                text: chat.selectedPeer
+                color: window.muted
+                elide: Text.ElideMiddle
+            }
+            Label { text: qsTr("Room subject"); color: window.ink; font.bold: true }
+            RowLayout {
+                Layout.fillWidth: true
+                TextField {
+                    id: roomSubjectField
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Room subject")
+                    selectByMouse: true
+                }
+                Button {
+                    text: qsTr("Save")
+                    enabled: chat.connected && chat.canChangeRoomSubject
+                    onClicked: chat.setRoomSubject(roomSubjectField.text)
+                }
+            }
+            Label { text: qsTr("Your nickname"); color: window.ink; font.bold: true }
+            RowLayout {
+                Layout.fillWidth: true
+                TextField {
+                    id: roomNicknameField
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Nickname")
+                    selectByMouse: true
+                }
+                Button {
+                    text: qsTr("Change")
+                    enabled: chat.connected && roomNicknameField.text.trim().length > 0
+                    onClicked: chat.setRoomNickname(roomNicknameField.text)
+                }
+            }
+            Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+            RowLayout {
+                Layout.fillWidth: true
+                Label { text: qsTr("Participants"); color: window.ink; font.bold: true }
+                Item { Layout.fillWidth: true }
+                Label { text: chat.roomParticipants.length; color: window.muted }
+            }
+            ListView {
+                id: roomParticipantList
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 4
+                model: chat.roomParticipants
+                delegate: RowLayout {
+                    required property string nickname
+                    required property string jid
+                    required property string role
+                    required property string affiliation
+                    width: ListView.view.width
+                    spacing: 8
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        Label {
+                            Layout.fillWidth: true
+                            text: nickname
+                            color: window.ink
+                            elide: Text.ElideRight
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: (jid.length ? jid + " · " : "") + role + " · " + affiliation
+                            color: window.muted
+                            font.pixelSize: 10
+                            elide: Text.ElideRight
+                        }
+                    }
+                    ToolButton {
+                        visible: chat.canSetRoomRoles && nickname !== chat.roomNickname
+                        text: "−"
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Remove participant")
+                        onClicked: {
+                            window.pendingKickNickname = nickname
+                            kickConfirmDialog.open()
+                        }
+                    }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Button { text: qsTr("Close"); onClicked: roomManagementDialog.close() }
+            }
+        }
+    }
+
+    Dialog {
+        id: kickConfirmDialog
+        title: qsTr("Remove participant?")
+        modal: true
+        focus: true
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(window.width - 36, 390)
+        standardButtons: Dialog.NoButton
+        background: Rectangle { color: "white"; radius: 18; border.color: "#e7eaf1" }
+        ColumnLayout {
+            width: parent.width
+            spacing: 12
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Remove %1 from this room? They may be able to join again unless the room has a separate ban.").arg(window.pendingKickNickname)
+                color: window.muted
+                wrapMode: Text.WordWrap
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Button { text: qsTr("Cancel"); onClicked: kickConfirmDialog.close() }
+                Button {
+                    text: qsTr("Remove")
+                    onClicked: {
+                        chat.kickRoomParticipant(window.pendingKickNickname)
+                        kickConfirmDialog.close()
+                    }
+                }
+            }
         }
     }
 
