@@ -2,7 +2,9 @@
 
 #include "MessageModel.h"
 
+#include <QHash>
 #include <QObject>
+#include <QSet>
 #include <QStringList>
 #include <QTranslator>
 #include <QVariantList>
@@ -10,6 +12,9 @@
 class QQmlEngine;
 class QXmppClient;
 class QXmppMessage;
+class QXmppMamManager;
+class QXmppMessageReceiptManager;
+class QXmppMucManagerV2;
 class QXmppRosterManager;
 
 class ChatController final : public QObject
@@ -17,6 +22,8 @@ class ChatController final : public QObject
     Q_OBJECT
     Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
     Q_PROPERTY(bool connecting READ connecting NOTIFY connectingChanged)
+    Q_PROPERTY(bool historyLoading READ historyLoading NOTIFY historyLoadingChanged)
+    Q_PROPERTY(bool selectedIsRoom READ selectedIsRoom NOTIFY selectedIsRoomChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString ownJid READ ownJid NOTIFY ownJidChanged)
     Q_PROPERTY(QString selectedPeer READ selectedPeer NOTIFY selectedPeerChanged)
@@ -31,6 +38,8 @@ public:
 
     bool connected() const { return m_connected; }
     bool connecting() const { return m_connecting; }
+    bool historyLoading() const { return m_historyLoading; }
+    bool selectedIsRoom() const { return m_selectedIsRoom; }
     QString status() const { return m_status; }
     QString ownJid() const { return m_ownJid; }
     QString selectedPeer() const { return m_selectedPeer; }
@@ -45,12 +54,16 @@ public:
     Q_INVOKABLE void disconnectAccount();
     Q_INVOKABLE void selectContact(const QString &jid);
     Q_INVOKABLE void startChat(const QString &jid);
+    Q_INVOKABLE void joinRoom(const QString &roomJid, const QString &nickname);
+    Q_INVOKABLE void fetchArchivedHistory();
     Q_INVOKABLE bool sendMessage(const QString &body);
     Q_INVOKABLE void setLanguage(const QString &localeCode);
 
 signals:
     void connectedChanged();
     void connectingChanged();
+    void historyLoadingChanged();
+    void selectedIsRoomChanged();
     void statusChanged();
     void ownJidChanged();
     void selectedPeerChanged();
@@ -61,19 +74,29 @@ private:
     void setStatus(const QString &status);
     void setConnected(bool connected);
     void setConnecting(bool connecting);
+    void setHistoryLoading(bool loading);
+    void setSelectedIsRoom(bool isRoom);
     void refreshRoster();
     void handleIncomingMessage(const QXmppMessage &message);
+    void appendArchivedMessage(const QXmppMessage &message, const QString &peer);
 
     QXmppClient *m_client = nullptr;
     QXmppRosterManager *m_rosterManager = nullptr;
+    QXmppMamManager *m_mamManager = nullptr;
+    QXmppMessageReceiptManager *m_receiptManager = nullptr;
+    QXmppMucManagerV2 *m_mucManager = nullptr;
     MessageModel m_messages;
     QString m_status = QStringLiteral("Not connected");
     QString m_ownJid;
     QString m_selectedPeer;
     QStringList m_contacts;
+    QSet<QString> m_joinedRooms;
+    QHash<QString, QString> m_roomNicknames;
     QString m_language = QStringLiteral("en_GB");
     QTranslator m_translator;
     QQmlEngine *m_engine = nullptr;
     bool m_connected = false;
     bool m_connecting = false;
+    bool m_historyLoading = false;
+    bool m_selectedIsRoom = false;
 };
