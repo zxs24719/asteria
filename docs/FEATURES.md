@@ -17,7 +17,7 @@ Legend:
 | Delivery receipts (XEP-0184) | Implemented (basic) | Direct messages request receipts; received receipts update the local delivery indicator. This means delivered to a client, not read by a person. |
 | Message Carbons (XEP-0280) | Library plumbing | QXmpp Carbon manager is registered. Multi-resource behaviour still needs interoperability tests. |
 | Message Archive Management (XEP-0313) | Implemented (basic) | User-triggered archive query for the selected JID; no pagination controls, date filters or persistent local cache yet. QXmpp's legacy signal API is used and does not decrypt E2EE messages. |
-| Multi-User Chat (XEP-0045) | Implemented (basic) | Join by room JID and nickname, send group-chat text and display incoming room messages. No room discovery, participant panel, invitation, leave, configuration or moderation UI. |
+| Multi-User Chat (XEP-0045) | Implemented (basic) | Join by room JID and nickname, send group-chat text, display incoming room messages and leave the selected room. No room discovery, participant panel, invitations, configuration or moderation UI. |
 | Service discovery (XEP-0030) | Library plumbing | Discovery manager registered as a dependency for MUC. No general discovery browser yet. |
 | OMEMO (XEP-0384) | Not implemented | No Asteria device key management, durable cryptographic store, trust decisions, verification UX or encryption enforcement. Do not treat chats as end-to-end encrypted. |
 | HTTP File Upload (XEP-0363) / file sharing | Not implemented in UI | Needs upload, download, MIME/type validation, path safety, permissions, progress and error handling. |
