@@ -8,6 +8,7 @@
 #include <QStringList>
 #include <QTranslator>
 #include <memory>
+#include <QProperty>
 #include <QVariantList>
 
 class QQmlEngine;
@@ -143,6 +144,9 @@ private:
     void handleIncomingMessage(const QXmppMessage &message);
     void handleRoomMessage(const QString &roomJid, const QXmppMessage &message);
     void appendArchivedMessage(const QXmppMessage &message, const QString &peer);
+    void joinRoomInternal(const QString &roomJid, const QString &nickname,
+                          const QString &password);
+    void removeRoomInvitation(const QString &roomJid);
 
     QXmppClient *m_client = nullptr;
     QXmppRosterManager *m_rosterManager = nullptr;
@@ -168,6 +172,7 @@ private:
     QVariantList m_discoveredRooms;
     QHash<QString, QString> m_pendingRoomPasswords;
     QHash<QString, QString> m_pendingRoomInviters;
+    QPropertyNotifier m_mucServicesNotifier;
     QString m_roomSubject;
     QString m_roomNickname;
     QSet<QString> m_joinedRooms;
