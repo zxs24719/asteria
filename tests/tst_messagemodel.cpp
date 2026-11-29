@@ -100,6 +100,31 @@ private slots:
                                      QStringLiteral("same-stanza-id")));
     }
 
+
+    void deduplicatesRoomEchoAgainstOptimisticOutgoingMessage()
+    {
+        MessageModel model;
+        model.setConversation(QStringLiteral("room@conference.example.org"));
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+
+        QVERIFY(model.append({QStringLiteral("room@conference.example.org/alice"),
+                              QStringLiteral("room@conference.example.org"),
+                              QStringLiteral("A group message"),
+                              QStringLiteral("room-message-1"),
+                              now, true, false, false,
+                              QStringLiteral("room@conference.example.org")}));
+
+        // The MUC server echoes the stanza from the occupant JID to the
+        // user's bare JID. The conversation identity remains the room JID.
+        QVERIFY(!model.append({QStringLiteral("room@conference.example.org/alice"),
+                               QStringLiteral("alice@example.org"),
+                               QStringLiteral("A group message"),
+                               QStringLiteral("room-message-1"),
+                               now, true, false, false,
+                               QStringLiteral("room@conference.example.org")}));
+        QCOMPARE(model.rowCount(), 1);
+    }
+
     void deliveryReceiptUpdatesOnlyTheMatchingMessage()
     {
         MessageModel model;
