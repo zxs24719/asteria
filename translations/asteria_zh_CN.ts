@@ -176,4 +176,40 @@
 <message><source>Remove</source><translation>移除</translation></message>
 <message><source>Close</source><translation>关闭</translation></message>
 </context>
+<context><name>ChatController</name>
+<message><source>Updated invitation to %1</source><translation>已更新来自 %1 的邀请</translation></message>
+<message><source>New group chat invitation from %1</source><translation>收到来自 %1 的群聊邀请</translation></message>
+<message><source>Enter a valid invitee JID</source><translation>请输入有效的受邀者 JID</translation></message>
+<message><source>Inviting %1…</source><translation>正在邀请 %1……</translation></message>
+<message><source>Could not invite %1: %2</source><translation>无法邀请 %1：%2</translation></message>
+<message><source>Invitation sent to %1</source><translation>已向 %1 发送邀请</translation></message>
+<message><source>This room invitation is no longer available</source><translation>此群聊邀请已失效</translation></message>
+<message><source>Invitation declined</source><translation>已拒绝邀请</translation></message>
+<message><source>Declining invitation to %1…</source><translation>正在拒绝加入 %1 的邀请……</translation></message>
+<message><source>Could not decline invitation: %1</source><translation>无法拒绝邀请：%1</translation></message>
+<message><source>Choose a valid group chat service</source><translation>请选择有效的群聊服务</translation></message>
+<message><source>Connect an XMPP account before discovering rooms</source><translation>发现聊天室前请先连接 XMPP 账户</translation></message>
+<message><source>Discovering rooms on %1…</source><translation>正在查询 %1 上的聊天室……</translation></message>
+<message><source>Found %1 rooms on %2</source><translation>在 %2 上找到 %1 个聊天室</translation></message>
+<message><source>Could not discover rooms: %1</source><translation>无法发现聊天室：%1</translation></message>
+<message><source>Could not discover rooms: unexpected response</source><translation>发现聊天室失败：服务器返回了意外响应</translation></message>
+</context>
+<context><name>Main</name>
+<message><source>Invite someone</source><translation>邀请成员</translation></message>
+<message><source>person@example.org</source><translation>person@example.org</translation></message>
+<message><source>Invite</source><translation>邀请</translation></message>
+<message><source>Optional invitation message</source><translation>可选的邀请说明</translation></message>
+<message><source>Browse group chat services and rooms…</source><translation>浏览群聊服务和聊天室……</translation></message>
+<message><source>Discover group chat rooms</source><translation>发现群聊</translation></message>
+<message><source>Select a MUC service to query its public room directory. Servers may hide rooms or refuse directory requests.</source><translation>选择一个 MUC 服务以查询其公开聊天室目录。服务器可能隐藏聊天室，或拒绝目录查询。</translation></message>
+<message><source>Group chat services</source><translation>群聊服务</translation></message>
+<message><source>Browse</source><translation>浏览</translation></message>
+<message><source>No MUC service has been advertised yet.</source><translation>服务器尚未公布 MUC 服务。</translation></message>
+<message><source>Public rooms</source><translation>公开聊天室</translation></message>
+<message><source>Group chat invitation</source><translation>群聊邀请</translation></message>
+<message><source>%1 invited you to %2</source><translation>%1 邀请你加入 %2</translation></message>
+<message><source>Nickname to use in this room</source><translation>在此聊天室使用的昵称</translation></message>
+<message><source>Decline</source><translation>拒绝</translation></message>
+<message><source>Accept invitation</source><translation>接受邀请</translation></message>
+</context>
 </TS>
