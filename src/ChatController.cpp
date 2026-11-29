@@ -476,7 +476,7 @@ bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QStri
         }
 
         setStatus(tr("Sending message…"));
-        room->sendMessage(std::move(message)).then(this, [this, peer, id, text, sentAt](auto result) {
+        room->sendMessage(std::move(message)).then(this, [this, peer, id, text, sentAt, outOfBandUrl](auto result) {
             if (const auto *error = std::get_if<QXmppError>(&result)) {
                 setStatus(tr("Could not send group message: %1").arg(error->description));
                 return;
@@ -488,7 +488,7 @@ bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QStri
         });
     } else {
         setStatus(tr("Sending message…"));
-        m_client->send(std::move(message)).then(this, [this, peer, id, text, sentAt](auto result) {
+        m_client->send(std::move(message)).then(this, [this, peer, id, text, sentAt, outOfBandUrl](auto result) {
             if (const auto *error = std::get_if<QXmppError>(&result)) {
                 setStatus(tr("Could not send message: %1").arg(error->description));
                 return;
