@@ -1,0 +1,143 @@
+# Asteria Roadmap
+
+**Last reviewed: 2026-11-29**
+
+Asteria's long-term goal is to become a capable, privacy-respecting, free-software XMPP client across GNU/Linux, Microsoft Windows, Apple macOS, Android and Huawei HarmonyOS NEXT. The ambition is broad enough to make Asteria a practical alternative to clients such as Gajim, Dino, Kaidan, Psi+, Conversations, monocles and Cheogram. This is a direction, not a claim that Asteria currently matches their feature sets.
+
+The roadmap is ordered by the priorities set for the project. It is milestone-based rather than date-based: a phase advances when its exit criteria are met, not because a calendar date has passed.
+
+## Roadmap at a glance
+
+```mermaid
+flowchart TD
+    A["Current preview foundation<br/>Qt Quick + QXmpp<br/>basic DM, MUC, file sharing"] --> P1["P1 · Secure one-to-one messaging"]
+    P1 --> DM["Reliable text chat<br/>presence, multi-resource, local history,<br/>MAM/RSM pagination and recovery"]
+    DM --> OM["OMEMO 2<br/>durable key/session storage,<br/>device lists, trust and verification"]
+    OM --> P2["P2 · Reliable notifications"]
+    P2 --> PUSH["XEP-0357 interoperability study<br/>Deferred: exploratory until the standard<br/>and deployment ecosystem mature"]
+    PUSH --> DESK["Desktop background sessions<br/>native OS notifications, reconnect,<br/>privacy controls and delivery tests"]
+    DESK --> P3["P3 · Account registration"]
+    P3 --> REG["XEP-0077 in-band registration<br/>server discovery, forms, errors<br/>and account lifecycle"]
+    REG --> EXPAND["Broader XMPP client capabilities"]
+    EXPAND --> CHAT["Messaging UX<br/>reactions, replies, corrections,<br/>displayed markers and blocking"]
+    EXPAND --> SOCIAL["Presence and social features<br/>location, mood, activity, avatars<br/>and currently-playing music"]
+    EXPAND --> GROUP["Advanced group communication<br/>MUC administration, MIX,<br/>bookmarks and moderation"]
+    EXPAND --> MEDIA["Files and real-time media<br/>richer file sharing, Jingle,<br/>voice and video"]
+    EXPAND --> CRYPTO["Additional encryption interoperability<br/>OpenPGP profiles and legacy OTR study"]
+    CHAT --> QUALITY["Cross-platform parity, accessibility,<br/>localisation and interoperability"]
+    SOCIAL --> QUALITY
+    GROUP --> QUALITY
+    MEDIA --> QUALITY
+    CRYPTO --> QUALITY
+```
+
+## Priority 1: dependable one-to-one text messaging and OMEMO
+
+This is the first release-quality gate. Sending a message is already possible, but the current preview is not yet a secure everyday messenger.
+
+### 1A. Finish the direct-message foundation
+
+- Robust incoming/outgoing message state, reconnect handling, server errors, offline delivery and duplicate suppression.
+- Presence and contact state, including subscription workflows and resource-aware multi-device behaviour.
+- Message Carbons (XEP-0280) interoperability, delivery receipts (XEP-0184), displayed markers (XEP-0333), chat states (XEP-0085), corrections (XEP-0308) and replies where applicable.
+- Persistent local conversation history with safe database migrations, backup/export and explicit retention controls.
+- Replace the current one-shot legacy MAM retrieval with paginated, cancellable XEP-0313 retrieval using XEP-0059 Result Set Management. Encrypted archive retrieval must use the modern decrypt-aware API.
+- A clear, accessible conversation UI with keyboard navigation, RTL validation, message search and useful empty/error/loading states.
+
+**Exit criteria:** normal direct conversations survive application restarts; reconnect and multi-resource behaviour are tested; MAM can retrieve multiple pages without duplicates; at least two independent XMPP server implementations are covered by interoperability tests.
+
+### 1B. Implement OMEMO 2 as a real end-to-end encryption system
+
+OMEMO is the primary encryption priority. Implement the current XEP-0384 profile rather than presenting TLS as end-to-end security.
+
+- Enable and integrate QXmpp's OMEMO implementation and its required trust manager.
+- Build durable OMEMO and trust storage. Private identity keys, signed pre-keys, one-time pre-keys, sessions and trust decisions must not be written as plaintext.
+- Protect the storage key with an appropriate platform credential facility. If secure key storage is unavailable or locked, fail closed; never silently fall back to plaintext.
+- Device-list discovery, device labels, session creation, stale-device handling and multi-device encryption.
+- A comprehensible device and trust UI: show new or changed devices, let users verify fingerprints/identities through supported mechanisms, and distinguish undecided, trusted, distrusted and authenticated keys.
+- Make encryption state visible per conversation and message. Do not silently downgrade an encrypted conversation to plaintext. Explain when a recipient device cannot be reached or trusted.
+- Test encrypted direct messages, multiple devices, session resets, device removal, reconnects, archived messages and mixed-capability contacts.
+
+**Exit criteria:** encrypted direct messages work across independent implementations; persistent keys and trust decisions survive restart; device changes are visible; failure paths do not silently send plaintext; security review and regression tests pass. No E2EE claim is made before this gate is met.
+
+**Standards note:** XEP-0384 is currently Experimental (version 0.9.1, 2026-04-06). Track the profile revision explicitly and re-check compatibility before each release.
+
+## Priority 2: reliable notifications
+
+Notifications must be dependable, privacy-conscious and honest about whether the app is connected. This is a separate system from message encryption and should not weaken the first priority.
+
+### 2A. XMPP push interoperability
+
+- Track XEP-0357 support discovery, enabling/disabling, notification filtering, per-device registration state and safe removal of stale registrations.
+- Avoid leaking message bodies, sender identities, group names or sensitive metadata in notification payloads unless the user explicitly chooses that policy.
+- Test service discovery, reconnects, multiple devices, account removal and notification disablement against real server implementations.
+- Treat the current XEP-0357 document as exploratory only while it remains Deferred. Do not describe it as a production-ready stable standard.
+
+### 2B. Desktop background operation
+
+- A user-controlled background session that remains connected when the main window is closed or hidden.
+- Native desktop notification integration, per-account controls, quiet hours, notification grouping and privacy modes.
+- Reliable reconnect, network-change handling, suspend/resume behaviour and bounded resource use.
+- A visible indicator and a simple way to pause or fully exit background operation.
+
+**Exit criteria:** desktop notifications are tested on GNU/Linux, Windows and macOS; duplicate and stale notifications are handled; users can disable background activity and remove all push registrations.
+
+Mobile notification-provider choices are deliberately not specified in this XEP roadmap. See [Notification standards and platform boundary](NOTIFICATION-STANDARDS.md). No UnifiedPush or vendor-specific HarmonyOS integration is being treated as an XEP milestone.
+
+## Priority 3: account registration
+
+Implement account creation as an optional workflow, respecting the server operator's policy.
+
+- XEP-0077 In-Band Registration: discover whether registration is offered before presenting the form.
+- Render server-provided registration fields and data forms instead of assuming every server asks for the same username/password fields.
+- Handle CAPTCHA or other registration challenges where the server supports the relevant extension.
+- Give clear outcomes for closed registration, duplicate names, invalid fields, rate limits, server errors and interrupted registration.
+- Provide password change and account removal only when the server advertises and permits those operations.
+- Never imply that Asteria can create an account on a server that has disabled public registration.
+
+**Exit criteria:** registration works against multiple independent servers, including servers that deny public registration and servers that request additional fields.
+
+## Broader XMPP capability programme
+
+Once the three priorities above have release-quality implementations, expand capability by capability. The following list is a target portfolio, not a promise that every extension is already implemented or equally mature.
+
+| Capability area | Target protocols and features | Notes |
+|---|---|---|
+| Message interaction | XEP-0444 reactions, XEP-0308 corrections, XEP-0333 displayed markers, XEP-0461 replies, XEP-0382 spoilers, XEP-0191 blocking | Negotiate support and preserve behaviour with clients that do not implement each feature. |
+| Presence and social data | XEP-0163 PEP, XEP-0107 mood, XEP-0108 activity, XEP-0118 tune, XEP-0084 avatars | Users decide what is published and to whom. |
+| Location | XEP-0080 user location | Explicit per-share consent, precision controls, expiry and a clear stop-sharing action are required. |
+| Files | XEP-0363 HTTP upload, XEP-0066 OOB data and appropriate file-sharing profiles | Add richer metadata, previews and safe handling without implying that server-mediated uploads are E2EE. |
+| Group communication | XEP-0045 advanced MUC administration, XEP-0402 bookmarks, XEP-0369 MIX | Roles, affiliations, configuration, moderation and migration need careful UX. |
+| Real-time media | XEP-0166 Jingle and supported transport/media profiles | Requires a maintainable free-software media backend, codec policy, permissions and platform testing. |
+| Additional encryption | XEP-0373/XEP-0374 OpenPGP profiles; OTR compatibility research | These standards have maturity and security limitations described in the XEP matrix. OMEMO remains the first encryption priority. |
+| Service and account management | XEP-0030 discovery, XEP-0077 registration, PubSub and bookmarks | Expose useful, permission-aware user workflows instead of a raw protocol browser. |
+
+## Cross-platform and product-quality work
+
+These requirements apply throughout the roadmap, not just at the end:
+
+- Build and test on GNU/Linux, Microsoft Windows, Apple macOS, Android and HarmonyOS NEXT. A Debian-only green build is not evidence of five-platform compatibility.
+- Keep the Qt Quick/C++ core portable. Isolate platform-specific code behind small, optional adapters; proprietary SDKs must not become mandatory dependencies of the free-software core.
+- Test accessibility, keyboard navigation, screen readers, high-contrast modes, touch layouts, RTL scripts and low-bandwidth/restricted-network conditions.
+- Keep British English (en_GB) as the default source language. Build a real translation workflow targeting at least 200 language/locales, with reviewed translations, plural rules, fallback behaviour and RTL checks. A locale identifier in a selector is not a translation.
+- Provide import/export, interoperable data formats, migration paths and clear diagnostics.
+- Maintain protocol interoperability tests and publish an accurate XEP support matrix. Compare with Gajim, Dino, Kaidan, Psi+, Conversations, monocles and Cheogram by named feature and tested version; do not claim generic feature parity.
+
+## Definition of done
+
+A feature is not complete merely because a QXmpp manager exists or a stanza can be sent.
+
+1. The XEP revision, status, dependencies and interoperability expectations are recorded.
+2. Capability discovery and negotiation are correct.
+3. The complete user workflow exists, including permissions, errors, cancellation and accessibility.
+4. Automated tests cover parsing, state transitions and failure cases.
+5. Interoperability is tested against at least two independent implementations where practical.
+6. Security and privacy implications are documented and reviewed.
+7. Relevant target platforms build and pass tests.
+8. README, feature status and XEP matrix describe the shipped behaviour accurately.
+
+## Current baseline
+
+As of 2026-11-29, the main branch has a usable preview foundation: direct text messaging, roster retrieval, delivery receipts, basic MAM retrieval, MUC join/leave and room management, mediated MUC invitations and public MUC room discovery, plus basic XEP-0363 upload and bounded HTTPS file download.
+
+OMEMO, persistent local history, paginated/decrypt-aware MAM, account registration, push notification delivery, multi-account support, voice/video and five-platform CI are not complete. Consult [Feature status](FEATURES.md) and the [XEP matrix](XEP-MATRIX.md) for the implementation ledger.
