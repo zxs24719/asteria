@@ -79,10 +79,11 @@ ChatController::ChatController(QObject *parent)
                 });
         connect(m_mamManager, &QXmppMamManager::resultsRecieved, this,
                 [this](const QString &queryId, const auto &, bool complete) {
-                    if (queryId == m_historyQueryId && complete) {
-                        setHistoryLoading(false);
-                        setStatus(tr("Archive history loaded"));
-                    }
+                    if (queryId != m_historyQueryId)
+                        return;
+                    setHistoryLoading(false);
+                    setStatus(complete ? tr("Archive history loaded")
+                                       : tr("Archive history loaded; more messages may be available"));
                 });
     }
 
