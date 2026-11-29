@@ -524,6 +524,10 @@ void ChatController::uploadFile(const QUrl &localFileUrl)
                         setStatus(tr("The account changed during upload; the share link was not sent"));
                         return;
                     }
+                    if (url->scheme().compare(QStringLiteral("https"), Qt::CaseInsensitive) != 0) {
+                        setStatus(tr("The file service returned an insecure link; it was not shared"));
+                        return;
+                    }
                     const QString shareMessage = QStringLiteral("%1\n%2")
                         .arg(fileInfo.fileName(), url->toString());
                     sendMessageTo(peer, isRoom, shareMessage, url->toString());
