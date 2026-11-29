@@ -46,6 +46,7 @@ ChatController::ChatController(QObject *parent)
         setStatus(tr("Connected securely; waiting for roster"));
     });
     connect(m_client, &QXmppClient::disconnected, this, [this] {
+        ++m_sessionGeneration;
         setConnecting(false);
         setConnected(false);
         setHistoryLoading(false);
@@ -189,6 +190,7 @@ void ChatController::setSelectedIsRoom(bool isRoom)
 
 void ChatController::connectAccount(const QString &jid, const QString &password)
 {
+    ++m_sessionGeneration;
     const QString cleanJid = jid.trimmed();
     if (cleanJid.isEmpty() || password.isEmpty()) {
         setStatus(tr("Enter both a JID and a password"));
@@ -217,6 +219,7 @@ void ChatController::connectAccount(const QString &jid, const QString &password)
 
 void ChatController::disconnectAccount()
 {
+    ++m_sessionGeneration;
 #if ASTERIA_WITH_QXMPP
     if (m_client)
         m_client->disconnectFromServer();
@@ -485,6 +488,8 @@ void ChatController::uploadFile(const QUrl &localFileUrl)
 
     const QString peer = m_selectedPeer;
     const bool isRoom = m_selectedIsRoom;
+    const QString accountJid = m_ownJid;
+    const quint64 sessionGeneration = m_sessionGeneration;
     m_activeUpload = m_httpUploadManager->uploadFile(fileInfo);
     if (!m_activeUpload) {
         setStatus(tr("The file upload could not be started"));
@@ -501,7 +506,7 @@ void ChatController::uploadFile(const QUrl &localFileUrl)
                     setUploadProgress(m_activeUpload->progress());
             });
     connect(m_activeUpload.get(), &QXmppHttpUpload::finished,
-            this, [this, peer, isRoom, fileInfo](const QXmppHttpUpload::Result &result) {
+            this, [this, peer, isRoom, accountJid, sessionGeneration, fileInfo](const QXmppHttpUpload::Result &result) {
                 const auto completedUpload = m_activeUpload;
                 m_activeUpload.reset();
                 setUploading(false);
@@ -509,6 +514,10 @@ void ChatController::uploadFile(const QUrl &localFileUrl)
                 Q_UNUSED(completedUpload)
 
                 if (const auto *url = std::get_if<QUrl>(&result)) {
+                    if (sessionGeneration != m_sessionGeneration || accountJid != m_ownJid) {
+                        setStatus(tr("The account changed during upload; the share link was not sent"));
+                        return;
+                    }
                     const QString shareMessage = QStringLiteral("%1\n%2")
                         .arg(fileInfo.fileName(), url->toString());
                     sendMessageTo(peer, isRoom, shareMessage);
