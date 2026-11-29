@@ -96,6 +96,29 @@ ChatController::ChatController(QObject *parent)
     if (m_mucManager) {
         connect(m_mucManager, &QXmppMucManagerV2::messageReceived,
                 this, &ChatController::handleRoomMessage);
+        connect(m_mucManager, &QXmppMucManagerV2::participantJoined,
+                this, [this](const QString &roomJid, const QXmppMucParticipant &) {
+                    if (roomJid == m_selectedPeer)
+                        refreshRoomState();
+                });
+        connect(m_mucManager, &QXmppMucManagerV2::participantLeft,
+                this, [this](const QString &roomJid, const QXmppMucParticipant &,
+                             QXmpp::Muc::LeaveReason) {
+                    if (roomJid == m_selectedPeer)
+                        refreshRoomState();
+                });
+        connect(m_mucManager, &QXmppMucManagerV2::removedFromRoom,
+                this, [this](const QString &roomJid, QXmpp::Muc::LeaveReason,
+                             const std::optional<QXmpp::Muc::Destroy> &) {
+                    m_joinedRooms.remove(roomJid);
+                    m_roomNicknames.remove(roomJid);
+                    if (roomJid == m_selectedPeer) {
+                        setSelectedIsRoom(false);
+                        setRoomParticipants({});
+                        setRoomDetails({}, {}, false, false);
+                    }
+                    emit contactsChanged();
+                });
     }
 
     if (m_receiptManager) {
@@ -226,10 +249,37 @@ void ChatController::setDownloadProgress(qreal progress)
 
 void ChatController::setSelectedIsRoom(bool isRoom)
 {
-    if (m_selectedIsRoom == isRoom)
+    if (m_selectedIsRoom != isRoom) {
+        m_selectedIsRoom = isRoom;
+        emit selectedIsRoomChanged();
+    }
+    if (!isRoom) {
+        setRoomParticipants({});
+        setRoomDetails({}, {}, false, false);
+    } else {
+        refreshRoomState();
+    }
+}
+
+void ChatController::setRoomParticipants(QVariantList participants)
+{
+    if (m_roomParticipants == participants)
         return;
-    m_selectedIsRoom = isRoom;
-    emit selectedIsRoomChanged();
+    m_roomParticipants = std::move(participants);
+    emit roomParticipantsChanged();
+}
+
+void ChatController::setRoomDetails(const QString &subject, const QString &nickname,
+                                    bool canChangeSubject, bool canSetRoles)
+{
+    if (m_roomSubject == subject && m_roomNickname == nickname
+        && m_canChangeRoomSubject == canChangeSubject && m_canSetRoomRoles == canSetRoles)
+        return;
+    m_roomSubject = subject;
+    m_roomNickname = nickname;
+    m_canChangeRoomSubject = canChangeSubject;
+    m_canSetRoomRoles = canSetRoles;
+    emit roomDetailsChanged();
 }
 
 void ChatController::connectAccount(const QString &jid, const QString &password)
@@ -308,6 +358,59 @@ void ChatController::selectContact(const QString &jid)
     setSelectedIsRoom(m_joinedRooms.contains(bareJid));
 }
 
+void ChatController::refreshRoomState()
+{
+#if ASTERIA_WITH_QXMPP
+    if (!m_selectedIsRoom || !m_mucManager || !m_client || !m_client->isConnected()) {
+        setRoomParticipants({});
+        setRoomDetails({}, {}, false, false);
+        return;
+    }
+
+    auto room = m_mucManager->findRoom(m_selectedPeer);
+    if (!room || !room->joined().value()) {
+        setRoomParticipants({});
+        setRoomDetails({}, {}, false, false);
+        return;
+    }
+
+    QVariantList participants;
+    const auto participantHandles = room->participants();
+    participants.reserve(participantHandles.size());
+    for (const auto &participant : participantHandles) {
+        QString role;
+        switch (participant.role().value()) {
+        case QXmpp::Muc::Role::None: role = tr("None"); break;
+        case QXmpp::Muc::Role::Visitor: role = tr("Visitor"); break;
+        case QXmpp::Muc::Role::Participant: role = tr("Participant"); break;
+        case QXmpp::Muc::Role::Moderator: role = tr("Moderator"); break;
+        }
+        QString affiliation;
+        switch (participant.affiliation().value()) {
+        case QXmpp::Muc::Affiliation::Outcast: affiliation = tr("Outcast"); break;
+        case QXmpp::Muc::Affiliation::None: affiliation = tr("None"); break;
+        case QXmpp::Muc::Affiliation::Member: affiliation = tr("Member"); break;
+        case QXmpp::Muc::Affiliation::Admin: affiliation = tr("Admin"); break;
+        case QXmpp::Muc::Affiliation::Owner: affiliation = tr("Owner"); break;
+        }
+        participants.append(QVariantMap {
+            {QStringLiteral("nickname"), participant.nickname().value()},
+            {QStringLiteral("jid"), participant.jid().value()},
+            {QStringLiteral("role"), role},
+            {QStringLiteral("affiliation"), affiliation},
+            {QStringLiteral("occupantId"), participant.occupantId()}
+        });
+    }
+
+    setRoomParticipants(std::move(participants));
+    setRoomDetails(room->subject().value(), room->nickname().value(),
+                   room->canChangeSubject().value(), room->canSetRoles().value());
+#else
+    setRoomParticipants({});
+    setRoomDetails({}, {}, false, false);
+#endif
+}
+
 void ChatController::startChat(const QString &jid)
 {
     const QString bareJid = jid.trimmed().section(u'/', 0, 0);
@@ -367,6 +470,119 @@ void ChatController::joinRoom(const QString &roomJid, const QString &nickname)
 #endif
 }
 
+
+
+void ChatController::setRoomSubject(const QString &subject)
+{
+#if ASTERIA_WITH_QXMPP
+    if (!m_selectedIsRoom || !m_mucManager || !m_client || !m_client->isConnected()) {
+        setStatus(tr("Select a joined group chat first"));
+        return;
+    }
+    auto room = m_mucManager->findRoom(m_selectedPeer);
+    if (!room || !room->joined().value() || !room->canChangeSubject().value()) {
+        setStatus(tr("You do not have permission to change this room's subject"));
+        return;
+    }
+
+    const QString roomJid = m_selectedPeer;
+    setStatus(tr("Updating room subject…"));
+    room->setSubject(subject.trimmed()).then(this, [this, roomJid](auto result) {
+        if (const auto *error = std::get_if<QXmppError>(&result)) {
+            setStatus(tr("Could not update room subject: %1").arg(error->description));
+            return;
+        }
+        if (m_selectedPeer == roomJid)
+            refreshRoomState();
+        setStatus(tr("Room subject updated"));
+    });
+#else
+    Q_UNUSED(subject)
+    setStatus(tr("QXmpp support is unavailable in this build"));
+#endif
+}
+
+void ChatController::setRoomNickname(const QString &nickname)
+{
+    const QString cleanNickname = nickname.trimmed();
+    if (cleanNickname.isEmpty()) {
+        setStatus(tr("Enter a nickname"));
+        return;
+    }
+#if ASTERIA_WITH_QXMPP
+    if (!m_selectedIsRoom || !m_mucManager || !m_client || !m_client->isConnected()) {
+        setStatus(tr("Select a joined group chat first"));
+        return;
+    }
+    auto room = m_mucManager->findRoom(m_selectedPeer);
+    if (!room || !room->joined().value()) {
+        setStatus(tr("The group chat is no longer joined"));
+        return;
+    }
+
+    const QString roomJid = m_selectedPeer;
+    setStatus(tr("Changing room nickname…"));
+    room->setNickname(cleanNickname).then(this, [this, roomJid, cleanNickname](auto result) {
+        if (const auto *error = std::get_if<QXmppError>(&result)) {
+            setStatus(tr("Could not change nickname: %1").arg(error->description));
+            return;
+        }
+        m_roomNicknames.insert(roomJid, cleanNickname);
+        if (m_selectedPeer == roomJid)
+            refreshRoomState();
+        setStatus(tr("Room nickname changed"));
+    });
+#else
+    Q_UNUSED(cleanNickname)
+    setStatus(tr("QXmpp support is unavailable in this build"));
+#endif
+}
+
+void ChatController::kickRoomParticipant(const QString &nickname)
+{
+#if ASTERIA_WITH_QXMPP
+    if (!m_selectedIsRoom || !m_mucManager || !m_client || !m_client->isConnected()) {
+        setStatus(tr("Select a joined group chat first"));
+        return;
+    }
+    auto room = m_mucManager->findRoom(m_selectedPeer);
+    if (!room || !room->joined().value() || !room->canSetRoles().value()) {
+        setStatus(tr("You do not have permission to remove room participants"));
+        return;
+    }
+
+    const QString cleanNickname = nickname.trimmed();
+    const auto participants = room->participants();
+    const auto it = std::find_if(participants.cbegin(), participants.cend(),
+                                 [&cleanNickname](const QXmppMucParticipant &participant) {
+        return participant.nickname().value() == cleanNickname;
+    });
+    if (it == participants.cend()) {
+        setStatus(tr("That participant is no longer in the room"));
+        return;
+    }
+    if (cleanNickname == room->nickname().value()) {
+        setStatus(tr("You cannot remove yourself with this action"));
+        return;
+    }
+
+    const QString roomJid = m_selectedPeer;
+    setStatus(tr("Removing %1 from the room…").arg(cleanNickname));
+    room->setRole(*it, QXmpp::Muc::Role::None, tr("Removed by a room moderator"))
+        .then(this, [this, roomJid, cleanNickname](auto result) {
+            if (const auto *error = std::get_if<QXmppError>(&result)) {
+                setStatus(tr("Could not remove participant: %1").arg(error->description));
+                return;
+            }
+            if (m_selectedPeer == roomJid)
+                refreshRoomState();
+            setStatus(tr("Removed %1 from the room").arg(cleanNickname));
+        });
+#else
+    Q_UNUSED(nickname)
+    setStatus(tr("QXmpp support is unavailable in this build"));
+#endif
+}
 
 void ChatController::leaveSelectedRoom()
 {

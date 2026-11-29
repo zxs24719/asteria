@@ -144,4 +144,36 @@
 <message><source>Choose save location</source><translation>选择保存位置</translation></message>
 <message><source>Save downloaded file</source><translation>保存下载的文件</translation></message>
 </context>
+<context><name>ChatController</name>
+<message><source>You do not have permission to change this room's subject</source><translation>你没有修改此聊天室主题的权限</translation></message>
+<message><source>Select a joined group chat first</source><translation>请先选择已加入的群聊</translation></message>
+<message><source>Updating room subject…</source><translation>正在更新聊天室主题……</translation></message>
+<message><source>Could not update room subject: %1</source><translation>无法更新聊天室主题：%1</translation></message>
+<message><source>Room subject updated</source><translation>聊天室主题已更新</translation></message>
+<message><source>Enter a nickname</source><translation>请输入昵称</translation></message>
+<message><source>Changing room nickname…</source><translation>正在修改聊天室昵称……</translation></message>
+<message><source>Could not change nickname: %1</source><translation>无法修改昵称：%1</translation></message>
+<message><source>Room nickname changed</source><translation>聊天室昵称已修改</translation></message>
+<message><source>You do not have permission to remove room participants</source><translation>你没有移除聊天室成员的权限</translation></message>
+<message><source>That participant is no longer in the room</source><translation>该成员已不在聊天室中</translation></message>
+<message><source>You cannot remove yourself with this action</source><translation>不能通过此操作移除自己</translation></message>
+<message><source>Removing %1 from the room…</source><translation>正在将 %1 移出聊天室……</translation></message>
+<message><source>Could not remove participant: %1</source><translation>无法移除成员：%1</translation></message>
+<message><source>Removed %1 from the room</source><translation>已将 %1 移出聊天室</translation></message>
+<message><source>You do not have permission to change this room's subject</source><translation>你没有修改此聊天室主题的权限</translation></message>
+</context>
+<context><name>Main</name>
+<message><source>Manage group chat</source><translation>管理群聊</translation></message>
+<message><source>Group chat management</source><translation>群聊管理</translation></message>
+<message><source>Room subject</source><translation>聊天室主题</translation></message>
+<message><source>Save</source><translation>保存</translation></message>
+<message><source>Your nickname</source><translation>你的昵称</translation></message>
+<message><source>Change</source><translation>修改</translation></message>
+<message><source>Participants</source><translation>成员</translation></message>
+<message><source>Remove participant</source><translation>移除成员</translation></message>
+<message><source>Remove participant?</source><translation>移除成员？</translation></message>
+<message><source>Remove %1 from this room? They may be able to join again unless the room has a separate ban.</source><translation>确定将 %1 移出聊天室吗？除非另行封禁，否则对方可能再次加入。</translation></message>
+<message><source>Remove</source><translation>移除</translation></message>
+<message><source>Close</source><translation>关闭</translation></message>
+</context>
 </TS>
