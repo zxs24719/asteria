@@ -1,28 +1,39 @@
 # Feature status
 
-Legend: **Implemented** means wired into this prototype's UI and backend. **Library plumbing** means a QXmpp extension is registered or available, but Asteria does not yet expose the complete workflow. **Not implemented** means it is not currently part of the shipped app.
+This file describes the Asteria application workflows in this branch. A QXmpp class being available or registered does not by itself mean that the corresponding feature is complete.
 
-| Area | Status in 0.1.0 | Notes |
+Legend:
+- **Implemented (basic)**: an application path is wired and has a minimal user workflow.
+- **Library plumbing**: a QXmpp extension is registered or the library has an API, but Asteria does not yet expose or verify the full workflow.
+- **Not implemented**: no usable application workflow is shipped.
+
+| Area | Status | Notes |
 |---|---|---|
-| XMPP connection, SASL/TLS stream, reconnect behaviour | Library-provided | QXmpp owns the connection/session stack; no custom security downgrade is introduced. |
-| Account login | Implemented | JID + password; no account vault or password persistence. |
-| Roster retrieval | Implemented | Initial roster and add/change/remove updates. |
-| Direct text messages | Implemented | Send/receive; in-memory view only. No on-disk chat history yet. |
-| Message carbons (XEP-0280) | Library plumbing | QXmpp Carbon manager is registered. |
-| Message Archive Management (XEP-0313) | Library plumbing | QXmpp MAM manager is registered; archive search, paging and history UI are not yet exposed. |
-| Multi-User Chat (XEP-0045) | Library plumbing | QXmpp MUC v2 manager is registered; room discovery, join/leave, moderation and room UI are not yet implemented. |
-| OMEMO end-to-end encryption | Not implemented | No verified OMEMO storage, trust UI, device list or encryption enforcement. Do not treat conversations as end-to-end encrypted. |
-| File upload / file transfer | Not implemented in UI | Needs transfer, upload, download, MIME validation, progress and storage handling. |
-| Voice/video calling | Not implemented | Requires Jingle and media backends plus permissions and codecs. |
-| Blocking, bookmarks, vCards, PEP, reactions, edits, replies, corrections, markers, receipts | Not implemented in UI | Some related APIs exist in QXmpp; protocol availability is not the same as a finished user workflow. |
-| Local database, encrypted local history, multi-account | Not implemented | Current message model is memory-only and one account at a time. |
+| XMPP stream, SASL and TLS | QXmpp-provided | Connection uses QXmpp. Certificate validation is not intentionally disabled. |
+| Account sign-in | Implemented (basic) | One account at a time; credentials are passed to QXmpp and are not written to settings by this prototype. |
+| Roster retrieval | Implemented (basic) | Initial roster and add/change/remove updates. |
+| Direct text chat | Implemented (basic) | Send/receive. Chat history remains in memory except when fetched from server MAM. |
+| Stable message identifiers | Implemented (basic) | Outgoing messages receive IDs and Origin IDs; IDs are used for de-duplication where available. |
+| Delivery receipts (XEP-0184) | Implemented (basic) | Direct messages request receipts; received receipts update the local delivery indicator. This means delivered to a client, not read by a person. |
+| Message Carbons (XEP-0280) | Library plumbing | QXmpp Carbon manager is registered. Multi-resource behaviour still needs interoperability tests. |
+| Message Archive Management (XEP-0313) | Implemented (basic) | User-triggered archive query for the selected JID; no pagination controls, date filters or persistent local cache yet. QXmpp's legacy signal API is used and does not decrypt E2EE messages. |
+| Multi-User Chat (XEP-0045) | Implemented (basic) | Join by room JID and nickname, send group-chat text, display incoming room messages and leave the selected room. No room discovery, participant panel, invitations, configuration or moderation UI. |
+| Service discovery (XEP-0030) | Library plumbing | Discovery manager registered as a dependency for MUC. No general discovery browser yet. |
+| OMEMO (XEP-0384) | Not implemented | No Asteria device key management, durable cryptographic store, trust decisions, verification UX or encryption enforcement. Do not treat chats as end-to-end encrypted. |
+| HTTP File Upload (XEP-0363) / file sharing | Not implemented in UI | Needs upload, download, MIME/type validation, path safety, permissions, progress and error handling. |
+| Jingle voice/video | Not implemented | Requires media backend, codec negotiation, permissions and platform-specific testing. |
+| Local persistent history | Not implemented | Message model is memory-only. MAM can be queried on demand when the server supports it. |
+| Multiple accounts | Not implemented | One active account. |
 | Push notifications / background mobile sessions | Not implemented | Requires platform-specific integration and testing. |
-| Accessibility, RTL, keyboard navigation | Early stage | Needs formal accessibility and right-to-left review. |
+| Accessibility, full RTL review and keyboard navigation | Early stage | QML includes basic layout mirroring; formal audits and platform accessibility testing remain. |
+| Translations | Partial | British English is the source language; Simplified Chinese is a partial sample catalogue. Other locale IDs fall back to English until reviewed translations are contributed. |
 
 ## Security notes
 
-- The code does not call `setIgnoreSslErrors(true)`.
-- Credentials are not written to settings or disk by this prototype.
-- `sendPacket()` is used for direct messages rather than the convenience `sendMessage()` helper; see QXmpp's API notes on carbons/MAM.
-- No OMEMO indicator is shown, because no end-to-end encryption is currently implemented. TLS to the server is not end-to-end encryption.
-- Do not use this prototype for sensitive conversations until the security model, storage, encryption and device trust workflows have been implemented and audited.
+- The code does not call setIgnoreSslErrors(true).
+- The prototype does not persist account passwords.
+- TLS secures the client-to-server transport but is not end-to-end encryption.
+- OMEMO is not implemented and no encrypted status is shown.
+- The MAM retrieveArchivedMessages() API used here does not decrypt end-to-end encrypted messages. Do not treat its results as OMEMO-aware.
+- Delivery receipts indicate that a client acknowledged delivery. They are not read receipts.
+- Do not use this preview for sensitive conversations until OMEMO, local storage, credential handling and platform-specific security behaviour have been implemented and independently reviewed.

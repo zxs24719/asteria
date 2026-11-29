@@ -5,15 +5,22 @@
 #include <QDateTime>
 #include <QLocale>
 #include <QQmlEngine>
+#include <QUuid>
 
 #if ASTERIA_WITH_QXMPP
-#include <QXmppClient.h>
-#include <QXmppMessage.h>
-#include <QXmppRosterManager.h>
 #include <QXmppCarbonManagerV2.h>
+#include <QXmppClient.h>
+#include <QXmppDiscoveryManager.h>
+#include <QXmppError.h>
 #include <QXmppMamManager.h>
+#include <QXmppMessage.h>
+#include <QXmppMessageReceiptManager.h>
 #include <QXmppMucManagerV2.h>
+#include <QXmppRosterManager.h>
 #endif
+
+#include <utility>
+#include <variant>
 
 ChatController::ChatController(QObject *parent)
     : QObject(parent), m_messages(this)
@@ -22,30 +29,64 @@ ChatController::ChatController(QObject *parent)
     m_client = new QXmppClient(this);
     m_rosterManager = m_client->findExtension<QXmppRosterManager>();
 
-    // These managers provide protocol plumbing. Asteria's current UI exposes
-    // direct chat and roster operations; MAM and MUC user workflows are still
-    // being implemented and are not advertised as complete features.
+    // MUC v2 relies on service discovery, so register discovery first.
+    m_client->addNewExtension<QXmppDiscoveryManager>();
     m_client->addNewExtension<QXmppCarbonManagerV2>();
-    m_client->addNewExtension<QXmppMamManager>();
-    m_client->addNewExtension<QXmppMucManagerV2>();
+    m_mamManager = m_client->addNewExtension<QXmppMamManager>();
+    m_receiptManager = m_client->addNewExtension<QXmppMessageReceiptManager>();
+    m_mucManager = m_client->addNewExtension<QXmppMucManagerV2>();
 
     connect(m_client, &QXmppClient::connected, this, [this] {
         setConnecting(false);
         setConnected(true);
-        setStatus(QStringLiteral("Connected securely; waiting for roster"));
+        setStatus(tr("Connected securely; waiting for roster"));
     });
     connect(m_client, &QXmppClient::disconnected, this, [this] {
         setConnecting(false);
         setConnected(false);
-        setStatus(QStringLiteral("Disconnected"));
+        setHistoryLoading(false);
+        m_joinedRooms.clear();
+        m_roomNicknames.clear();
+        setSelectedIsRoom(false);
+        setStatus(tr("Disconnected"));
     });
     connect(m_client, &QXmppClient::error, this, [this](QXmppClient::Error error) {
         setConnecting(false);
         setConnected(false);
-        setStatus(QStringLiteral("XMPP connection error (%1)").arg(static_cast<int>(error)));
+        setHistoryLoading(false);
+        setStatus(tr("XMPP connection error (%1)").arg(static_cast<int>(error)));
     });
     connect(m_client, &QXmppClient::messageReceived,
             this, &ChatController::handleIncomingMessage);
+    if (m_mucManager) {
+        connect(m_mucManager, &QXmppMucManagerV2::messageReceived,
+                this, &ChatController::handleRoomMessage);
+    }
+
+    if (m_receiptManager) {
+        connect(m_receiptManager, &QXmppMessageReceiptManager::messageDelivered,
+                this, [this](const QString &, const QString &id) {
+                    if (m_messages.markDelivered(id))
+                        setStatus(tr("Message delivered"));
+                });
+    }
+
+    if (m_mamManager) {
+        connect(m_mamManager, &QXmppMamManager::archivedMessageReceived,
+                this, [this](const QString &queryId, const QXmppMessage &message) {
+                    if (queryId == m_historyQueryId)
+                        appendArchivedMessage(message, m_selectedPeer);
+                });
+        connect(m_mamManager, &QXmppMamManager::resultsRecieved, this,
+                [this](const QString &queryId, const auto &, bool complete) {
+                    if (queryId != m_historyQueryId)
+                        return;
+                    setHistoryLoading(false);
+                    setStatus(complete ? tr("Archive history loaded")
+                                       : tr("Archive history loaded; more messages may be available"));
+                });
+    }
+
     if (m_rosterManager) {
         connect(m_rosterManager, &QXmppRosterManager::rosterReceived,
                 this, &ChatController::refreshRoster);
@@ -56,13 +97,12 @@ ChatController::ChatController(QObject *parent)
         connect(m_rosterManager, &QXmppRosterManager::itemChanged,
                 this, [this](const QString &) { refreshRoster(); });
     } else {
-        setStatus(QStringLiteral("QXmpp did not provide a roster manager"));
+        setStatus(tr("QXmpp did not provide a roster manager"));
     }
 #else
-    setStatus(QStringLiteral("Built without QXmpp support"));
+    setStatus(tr("Built without QXmpp support"));
 #endif
-
-    // Deliberately keep en_GB as the initial UI language, independent of the OS locale.
+    // en_GB is deliberately the initial language, independent of the OS locale.
 }
 
 ChatController::~ChatController()
@@ -105,11 +145,27 @@ void ChatController::setConnecting(bool connecting)
     emit connectingChanged();
 }
 
+void ChatController::setHistoryLoading(bool loading)
+{
+    if (m_historyLoading == loading)
+        return;
+    m_historyLoading = loading;
+    emit historyLoadingChanged();
+}
+
+void ChatController::setSelectedIsRoom(bool isRoom)
+{
+    if (m_selectedIsRoom == isRoom)
+        return;
+    m_selectedIsRoom = isRoom;
+    emit selectedIsRoomChanged();
+}
+
 void ChatController::connectAccount(const QString &jid, const QString &password)
 {
     const QString cleanJid = jid.trimmed();
     if (cleanJid.isEmpty() || password.isEmpty()) {
-        setStatus(QStringLiteral("Enter both a JID and a password"));
+        setStatus(tr("Enter both a JID and a password"));
         return;
     }
 #if ASTERIA_WITH_QXMPP
@@ -119,14 +175,17 @@ void ChatController::connectAccount(const QString &jid, const QString &password)
     m_ownJid = cleanJid.section(u'/', 0, 0);
     emit ownJidChanged();
     m_contacts.clear();
+    m_joinedRooms.clear();
+    m_roomNicknames.clear();
+    m_messages.clearAll();
     emit contactsChanged();
     setConnecting(true);
     setConnected(false);
-    setStatus(QStringLiteral("Connecting to %1…").arg(m_ownJid));
+    setStatus(tr("Connecting to %1…").arg(m_ownJid));
     m_client->connectToServer(cleanJid, password);
 #else
     Q_UNUSED(password)
-    setStatus(QStringLiteral("QXmpp was not found at build time. Install QXmpp and rebuild."));
+    setStatus(tr("QXmpp was not found at build time. Install QXmpp and rebuild."));
 #endif
 }
 
@@ -143,32 +202,44 @@ void ChatController::refreshRoster()
 #if ASTERIA_WITH_QXMPP
     if (!m_rosterManager || !m_rosterManager->isRosterReceived())
         return;
-    const QStringList fresh = m_rosterManager->getRosterBareJids();
-    if (m_contacts != fresh) {
-        m_contacts = fresh;
+
+    QStringList merged = m_rosterManager->getRosterBareJids();
+    for (const QString &room : m_joinedRooms) {
+        if (!merged.contains(room))
+            merged.append(room);
+    }
+    merged.sort(Qt::CaseInsensitive);
+
+    if (m_contacts != merged) {
+        m_contacts = merged;
         emit contactsChanged();
     }
     if (m_selectedPeer.isEmpty() && !m_contacts.isEmpty())
         selectContact(m_contacts.constFirst());
-    setStatus(QStringLiteral("Connected · %1 contacts").arg(m_contacts.size()));
+    setStatus(tr("Connected · %1 contacts").arg(m_contacts.size()));
 #endif
 }
 
 void ChatController::selectContact(const QString &jid)
 {
     const QString bareJid = jid.trimmed().section(u'/', 0, 0);
-    if (bareJid.isEmpty() || m_selectedPeer == bareJid)
+    if (bareJid.isEmpty())
         return;
-    m_selectedPeer = bareJid;
-    m_messages.setConversation(m_selectedPeer);
-    emit selectedPeerChanged();
+
+    if (m_selectedPeer != bareJid) {
+        m_selectedPeer = bareJid;
+        m_messages.setConversation(m_selectedPeer);
+        m_historyQueryId.clear();
+        emit selectedPeerChanged();
+    }
+    setSelectedIsRoom(m_joinedRooms.contains(bareJid));
 }
 
 void ChatController::startChat(const QString &jid)
 {
     const QString bareJid = jid.trimmed().section(u'/', 0, 0);
     if (bareJid.isEmpty() || !bareJid.contains(u'@')) {
-        setStatus(QStringLiteral("Enter a valid JID, for example alice@example.org"));
+        setStatus(tr("Enter a valid JID, for example alice@example.org"));
         return;
     }
     if (!m_contacts.contains(bareJid)) {
@@ -179,6 +250,115 @@ void ChatController::startChat(const QString &jid)
     selectContact(bareJid);
 }
 
+void ChatController::joinRoom(const QString &roomJid, const QString &nickname)
+{
+    const QString cleanRoom = roomJid.trimmed().section(u'/', 0, 0);
+    const QString cleanNickname = nickname.trimmed();
+    if (!cleanRoom.contains(u'@') || cleanNickname.isEmpty()) {
+        setStatus(tr("Enter a room JID and a nickname"));
+        return;
+    }
+#if ASTERIA_WITH_QXMPP
+    if (!m_client || !m_client->isConnected() || !m_mucManager) {
+        setStatus(tr("Connect an XMPP account before joining a room"));
+        return;
+    }
+
+    setStatus(tr("Joining %1…").arg(cleanRoom));
+    m_mucManager->joinRoom(cleanRoom, cleanNickname).then(
+        this, [this, cleanRoom, cleanNickname](auto result) {
+            if (const auto *room = std::get_if<QXmppMucRoomV2>(&result)) {
+                Q_UNUSED(room)
+            } else if (const auto *error = std::get_if<QXmppError>(&result)) {
+                setStatus(tr("Could not join room: %1").arg(error->description));
+                return;
+            } else {
+                setStatus(tr("Could not join room: unexpected response"));
+                return;
+            }
+
+            m_joinedRooms.insert(cleanRoom);
+            m_roomNicknames.insert(cleanRoom, cleanNickname);
+            if (!m_contacts.contains(cleanRoom)) {
+                m_contacts.append(cleanRoom);
+                m_contacts.sort(Qt::CaseInsensitive);
+                emit contactsChanged();
+            }
+            selectContact(cleanRoom);
+            setStatus(tr("Joined group chat %1").arg(cleanRoom));
+            fetchArchivedHistory();
+        });
+#else
+    Q_UNUSED(cleanNickname)
+    setStatus(tr("QXmpp support is unavailable in this build"));
+#endif
+}
+
+
+void ChatController::leaveSelectedRoom()
+{
+#if ASTERIA_WITH_QXMPP
+    if (!m_selectedIsRoom || !m_mucManager || !m_client || !m_client->isConnected()) {
+        setStatus(tr("No active group chat is selected"));
+        return;
+    }
+
+    const QString roomJid = m_selectedPeer;
+    auto room = m_mucManager->findRoom(roomJid);
+    if (!room || !room->joined().value()) {
+        setStatus(tr("The group chat is no longer joined"));
+        return;
+    }
+
+    setStatus(tr("Leaving %1…").arg(roomJid));
+    room->leave().then(this, [this, roomJid](auto result) {
+        if (const auto *error = std::get_if<QXmppError>(&result)) {
+            setStatus(tr("Could not leave group chat: %1").arg(error->description));
+            return;
+        }
+
+        m_joinedRooms.remove(roomJid);
+        m_roomNicknames.remove(roomJid);
+        m_contacts.removeAll(roomJid);
+        emit contactsChanged();
+
+        // The user may have switched conversations while the leave request
+        // was pending. Only clear the selection if this room is still selected.
+        if (m_selectedPeer == roomJid) {
+            m_selectedPeer.clear();
+            m_historyQueryId.clear();
+            m_messages.setConversation(QString());
+            emit selectedPeerChanged();
+            setSelectedIsRoom(false);
+        }
+        setStatus(tr("Left group chat %1").arg(roomJid));
+    });
+#else
+    setStatus(tr("XMPP support is unavailable in this build"));
+#endif
+}
+
+void ChatController::fetchArchivedHistory()
+{
+#if ASTERIA_WITH_QXMPP
+    if (!m_connected || !m_mamManager || m_selectedPeer.isEmpty()) {
+        setStatus(tr("Select a conversation while connected to load archive history"));
+        return;
+    }
+    setHistoryLoading(true);
+    m_historyQueryId = m_mamManager->retrieveArchivedMessages(
+        QString(), QString(), m_selectedPeer);
+    if (m_historyQueryId.isEmpty()) {
+        setHistoryLoading(false);
+        setStatus(tr("The server did not start an archive query"));
+        return;
+    }
+    setStatus(tr("Loading archive history…"));
+#else
+    setStatus(tr("Archive support is unavailable in this build"));
+#endif
+}
+
 bool ChatController::sendMessage(const QString &body)
 {
     const QString text = body.trimmed();
@@ -186,45 +366,135 @@ bool ChatController::sendMessage(const QString &body)
         return false;
 #if ASTERIA_WITH_QXMPP
     if (!m_client || !m_client->isConnected()) {
-        setStatus(QStringLiteral("Not connected"));
+        setStatus(tr("Not connected"));
         return false;
     }
+
+    const QString peer = m_selectedPeer;
+    const bool isRoom = m_selectedIsRoom;
+    const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    const QDateTime sentAt = QDateTime::currentDateTimeUtc();
+
     QXmppMessage message;
-    message.setTo(m_selectedPeer);
+    message.setTo(peer);
     message.setBody(text);
-    message.setType(QXmppMessage::Chat);
-    if (!m_client->sendPacket(message)) {
-        setStatus(QStringLiteral("The message could not be queued for sending"));
-        return false;
+    message.setId(id);
+    message.setOriginId(id);
+    message.setType(isRoom ? QXmppMessage::GroupChat : QXmppMessage::Chat);
+    if (!isRoom)
+        message.setReceiptRequested(true);
+
+    if (isRoom) {
+        if (!m_mucManager) {
+            setStatus(tr("The group chat is no longer joined"));
+            return false;
+        }
+        auto room = m_mucManager->findRoom(peer);
+        if (!room || !room->joined().value()) {
+            setStatus(tr("The group chat is no longer joined"));
+            return false;
+        }
+
+        setStatus(tr("Sending message…"));
+        room->sendMessage(std::move(message)).then(this, [this, peer, id, text, sentAt](auto result) {
+            if (const auto *error = std::get_if<QXmppError>(&result)) {
+                setStatus(tr("Could not send group message: %1").arg(error->description));
+                return;
+            }
+            m_messages.append({m_ownJid, peer, text, id, sentAt, true, false, false});
+            setStatus(tr("Message sent to room"));
+        });
+    } else {
+        setStatus(tr("Sending message…"));
+        m_client->send(std::move(message)).then(this, [this, peer, id, text, sentAt](auto result) {
+            if (const auto *error = std::get_if<QXmppError>(&result)) {
+                setStatus(tr("Could not send message: %1").arg(error->description));
+                return;
+            }
+            m_messages.append({m_ownJid, peer, text, id, sentAt, true, false, false});
+            setStatus(tr("Message sent; awaiting delivery receipt"));
+        });
     }
-    m_messages.append({m_ownJid, m_selectedPeer, text, QDateTime::currentDateTimeUtc(), true});
     return true;
 #else
-    setStatus(QStringLiteral("XMPP support is unavailable in this build"));
+    setStatus(tr("XMPP support is unavailable in this build"));
     return false;
 #endif
 }
 
 #if ASTERIA_WITH_QXMPP
-void ChatController::handleIncomingMessage(const QXmppMessage &message)
+void ChatController::appendArchivedMessage(const QXmppMessage &message, const QString &peer)
 {
     if (message.body().isEmpty())
         return;
 
+    const QString stableId = !message.originId().isEmpty()
+        ? message.originId()
+        : (!message.id().isEmpty() ? message.id()
+           : (message.stanzaIds().isEmpty() ? QString() : message.stanzaIds().constFirst().id));
+    const QDateTime timestamp = message.stamp().isValid()
+        ? message.stamp() : QDateTime::currentDateTimeUtc();
+    m_messages.append({message.from(), message.to(), message.body(), stableId,
+                       timestamp, message.from().section(u'/', 0, 0) == m_ownJid,
+                       false, true});
+    Q_UNUSED(peer)
+}
+
+void ChatController::handleIncomingMessage(const QXmppMessage &message)
+{
+    // Receipt stanzas have no body; the receipt manager consumes them separately.
+    if (!message.receiptId().isEmpty() || message.body().isEmpty())
+        return;
+
     const QString from = message.from();
-    const QString to = message.to();
-    const bool outgoing = from.section(u'/', 0, 0) == m_ownJid;
-    if (!outgoing && !from.isEmpty()) {
-        const QString bareFrom = from.section(u'/', 0, 0);
-        if (!m_contacts.contains(bareFrom)) {
-            m_contacts.append(bareFrom);
-            m_contacts.sort(Qt::CaseInsensitive);
-            emit contactsChanged();
-        }
+    const QString bareFrom = from.section(u'/', 0, 0);
+    const bool isRoomMessage = message.type() == QXmppMessage::GroupChat;
+    const QString nick = from.section(u'/', 1, 1);
+    const bool outgoing = isRoomMessage
+        ? (!nick.isEmpty() && m_roomNicknames.value(bareFrom) == nick)
+        : (bareFrom == m_ownJid);
+
+    if (!bareFrom.isEmpty() && !m_contacts.contains(bareFrom)) {
+        m_contacts.append(bareFrom);
+        m_contacts.sort(Qt::CaseInsensitive);
+        emit contactsChanged();
     }
-    m_messages.append({from, to, message.body(), QDateTime::currentDateTimeUtc(), outgoing});
+
+    const QString stableId = !message.originId().isEmpty()
+        ? message.originId()
+        : (!message.id().isEmpty() ? message.id()
+           : (message.stanzaIds().isEmpty() ? QString() : message.stanzaIds().constFirst().id));
+    const QDateTime timestamp = message.stamp().isValid()
+        ? message.stamp() : QDateTime::currentDateTimeUtc();
+    m_messages.append({from, message.to(), message.body(), stableId,
+                       timestamp, outgoing, false, false});
 }
 #endif
+
+
+void ChatController::handleRoomMessage(const QString &roomJid, const QXmppMessage &message)
+{
+#if ASTERIA_WITH_QXMPP
+    if (message.body().isEmpty())
+        return;
+
+    const QString nick = message.from().section(u'/', 1, 1);
+    const bool outgoing = !nick.isEmpty() && m_roomNicknames.value(roomJid) == nick;
+    const QString stableId = !message.originId().isEmpty()
+        ? message.originId()
+        : (!message.id().isEmpty() ? message.id()
+           : (message.stanzaIds().isEmpty() ? QString() : message.stanzaIds().constFirst().id));
+    const QDateTime timestamp = message.stamp().isValid()
+        ? message.stamp() : QDateTime::currentDateTimeUtc();
+
+    m_messages.append({message.from(), message.to(), message.body(), stableId,
+                       timestamp, outgoing, false, false});
+#else
+    Q_UNUSED(roomJid)
+    Q_UNUSED(message)
+#endif
+}
+
 
 void ChatController::setLanguage(const QString &localeCode)
 {
@@ -247,7 +517,7 @@ void ChatController::setLanguage(const QString &localeCode)
         if (m_translator.load(path))
             QCoreApplication::installTranslator(&m_translator);
         else
-            setStatus(QStringLiteral("No complete translation is bundled for %1; using English UI text").arg(localeCode));
+            setStatus(tr("No complete translation is bundled for %1; using English UI text").arg(localeCode));
     }
 
     if (m_engine)

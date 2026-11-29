@@ -1,5 +1,7 @@
 #include "MessageModel.h"
 
+#include <algorithm>
+#include <iterator>
 #include <utility>
 
 MessageModel::MessageModel(QObject *parent)
@@ -41,8 +43,11 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
     case FromRole: return message.from;
     case ToRole: return message.to;
     case BodyRole: return message.body;
+    case IdRole: return message.id;
     case TimeRole: return message.timestamp.toLocalTime().toString(QStringLiteral("HH:mm"));
     case OutgoingRole: return message.outgoing;
+    case DeliveredRole: return message.delivered;
+    case ArchivedRole: return message.archived;
     default: return {};
     }
 }
@@ -53,8 +58,11 @@ QHash<int, QByteArray> MessageModel::roleNames() const
         {FromRole, "from"},
         {ToRole, "to"},
         {BodyRole, "body"},
+        {IdRole, "messageId"},
         {TimeRole, "time"},
-        {OutgoingRole, "outgoing"}
+        {OutgoingRole, "outgoing"},
+        {DeliveredRole, "delivered"},
+        {ArchivedRole, "archived"}
     };
 }
 
@@ -67,22 +75,75 @@ void MessageModel::setConversation(const QString &bareJid)
     endResetModel();
 }
 
-void MessageModel::append(ChatMessage message)
+bool MessageModel::append(ChatMessage message)
 {
-    const bool visible = m_conversation.isEmpty()
-        || message.from.section(u'/', 0, 0) == m_conversation
-        || message.to.section(u'/', 0, 0) == m_conversation;
-    const int row = visible ? rowCount() : -1;
-    if (visible)
-        beginInsertRows({}, row, row);
-    m_messages.append(std::move(message));
+    if (!message.id.isEmpty() && m_knownIds.contains(message.id))
+        return false;
+
+    if (!message.timestamp.isValid())
+        message.timestamp = QDateTime::currentDateTimeUtc();
+
+    // MAM results can arrive after newer live messages. Keep the backing
+    // collection ordered so archive entries appear in the correct position.
+    const auto insertionPoint = std::upper_bound(
+        m_messages.begin(), m_messages.end(), message.timestamp,
+        [](const QDateTime &timestamp, const ChatMessage &existing) {
+            return timestamp < existing.timestamp;
+        });
+    const int backingRow = static_cast<int>(
+        std::distance(m_messages.begin(), insertionPoint));
+
+    const auto belongsToConversation = [this](const ChatMessage &candidate) {
+        return m_conversation.isEmpty()
+            || candidate.from.section(u'/', 0, 0) == m_conversation
+            || candidate.to.section(u'/', 0, 0) == m_conversation;
+    };
+    const bool visible = belongsToConversation(message);
+
+    int visibleRow = 0;
+    if (visible) {
+        for (int i = 0; i < backingRow; ++i) {
+            if (belongsToConversation(m_messages.at(i)))
+                ++visibleRow;
+        }
+        beginInsertRows({}, visibleRow, visibleRow);
+    }
+
+    if (!message.id.isEmpty())
+        m_knownIds.insert(message.id);
+    m_messages.insert(insertionPoint, std::move(message));
+
     if (visible)
         endInsertRows();
+    return true;
+}
+
+bool MessageModel::markDelivered(const QString &messageId)
+{
+    if (messageId.isEmpty())
+        return false;
+
+    for (qsizetype i = 0; i < m_messages.size(); ++i) {
+        auto &message = m_messages[i];
+        if (message.id != messageId || message.delivered)
+            continue;
+        message.delivered = true;
+        const auto visible = visibleMessageIndices();
+        const auto it = std::find(visible.cbegin(), visible.cend(), static_cast<int>(i));
+        if (it != visible.cend()) {
+            const int row = static_cast<int>(std::distance(visible.cbegin(), it));
+            const auto modelIndex = index(row, 0);
+            emit dataChanged(modelIndex, modelIndex, {DeliveredRole});
+        }
+        return true;
+    }
+    return false;
 }
 
 void MessageModel::clearAll()
 {
     beginResetModel();
     m_messages.clear();
+    m_knownIds.clear();
     endResetModel();
 }

@@ -2,14 +2,18 @@
 
 #include <QAbstractListModel>
 #include <QDateTime>
+#include <QSet>
 #include <QVector>
 
 struct ChatMessage final {
     QString from;
     QString to;
     QString body;
+    QString id;
     QDateTime timestamp;
     bool outgoing = false;
+    bool delivered = false;
+    bool archived = false;
 };
 
 class MessageModel final : public QAbstractListModel
@@ -20,8 +24,11 @@ public:
         FromRole = Qt::UserRole + 1,
         ToRole,
         BodyRole,
+        IdRole,
         TimeRole,
-        OutgoingRole
+        OutgoingRole,
+        DeliveredRole,
+        ArchivedRole
     };
     Q_ENUM(Roles)
 
@@ -32,12 +39,14 @@ public:
     QHash<int, QByteArray> roleNames() const override;
 
     void setConversation(const QString &bareJid);
-    void append(ChatMessage message);
+    bool append(ChatMessage message);
+    bool markDelivered(const QString &messageId);
     void clearAll();
 
 private:
     QVector<int> visibleMessageIndices() const;
 
     QVector<ChatMessage> m_messages;
+    QSet<QString> m_knownIds;
     QString m_conversation;
 };
