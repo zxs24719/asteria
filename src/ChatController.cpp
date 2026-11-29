@@ -49,11 +49,10 @@ ChatController::ChatController(QObject *parent)
         setConnecting(false);
         setConnected(false);
         setHistoryLoading(false);
+        // Keep the upload handle alive until its finished signal confirms
+        // cancellation; its callback owns the final state transition.
         if (m_activeUpload)
             m_activeUpload->cancel();
-        setUploading(false);
-        setUploadProgress(0.0);
-        m_activeUpload.reset();
         m_joinedRooms.clear();
         m_roomNicknames.clear();
         setSelectedIsRoom(false);
@@ -507,6 +506,7 @@ void ChatController::uploadFile(const QUrl &localFileUrl)
                 m_activeUpload.reset();
                 setUploading(false);
                 setUploadProgress(0.0);
+                Q_UNUSED(completedUpload)
 
                 if (const auto *url = std::get_if<QUrl>(&result)) {
                     const QString shareMessage = QStringLiteral("%1\n%2")
@@ -519,7 +519,6 @@ void ChatController::uploadFile(const QUrl &localFileUrl)
                     return;
                 }
                 setStatus(tr("File upload was cancelled"));
-                Q_UNUSED(completedUpload)
             });
 #else
     Q_UNUSED(localFileUrl)
