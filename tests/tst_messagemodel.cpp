@@ -75,6 +75,51 @@ private slots:
     }
 
 
+    void mergesArchivePagesChronologicallyAndDeduplicatesOverlap()
+    {
+        MessageModel model;
+        model.setConversation(QStringLiteral("alice@example.org"));
+        const QDateTime older(QDate(2026, 11, 28), QTime(9, 0), Qt::UTC);
+        const QDateTime middle(QDate(2026, 11, 28), QTime(10, 0), Qt::UTC);
+        const QDateTime newer(QDate(2026, 11, 28), QTime(11, 0), Qt::UTC);
+
+        // First page: the most recent messages.
+        QVERIFY(model.append({QStringLiteral("bob@example.org"),
+                              QStringLiteral("alice@example.org"),
+                              QStringLiteral("Middle page item"),
+                              QStringLiteral("archive-middle"),
+                              middle, false, false, true,
+                              QStringLiteral("alice@example.org")}));
+        QVERIFY(model.append({QStringLiteral("bob@example.org"),
+                              QStringLiteral("alice@example.org"),
+                              QStringLiteral("Newest page item"),
+                              QStringLiteral("archive-newest"),
+                              newer, false, false, true,
+                              QStringLiteral("alice@example.org")}));
+
+        // The next (older) page may overlap a boundary item on some servers.
+        QVERIFY(model.append({QStringLiteral("bob@example.org"),
+                              QStringLiteral("alice@example.org"),
+                              QStringLiteral("Oldest page item"),
+                              QStringLiteral("archive-oldest"),
+                              older, false, false, true,
+                              QStringLiteral("alice@example.org")}));
+        QVERIFY(!model.append({QStringLiteral("bob@example.org"),
+                               QStringLiteral("alice@example.org"),
+                               QStringLiteral("Duplicate boundary item"),
+                               QStringLiteral("archive-middle"),
+                               middle, false, false, true,
+                               QStringLiteral("alice@example.org")}));
+
+        QCOMPARE(model.rowCount(), 3);
+        QCOMPARE(model.data(model.index(0, 0), MessageModel::BodyRole).toString(),
+                 QStringLiteral("Oldest page item"));
+        QCOMPARE(model.data(model.index(1, 0), MessageModel::BodyRole).toString(),
+                 QStringLiteral("Middle page item"));
+        QCOMPARE(model.data(model.index(2, 0), MessageModel::BodyRole).toString(),
+                 QStringLiteral("Newest page item"));
+    }
+
     void scopesIdentifiersAndReceiptsToTheConversation()
     {
         MessageModel model;
