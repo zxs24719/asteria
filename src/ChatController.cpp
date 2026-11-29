@@ -5,6 +5,8 @@
 #include <QDateTime>
 #include <QFileInfo>
 #include <QNetworkAccessManager>
+#include <QNetworkCookie>
+#include <QNetworkCookieJar>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QSaveFile>
@@ -31,12 +33,27 @@
 
 namespace {
 constexpr qint64 MaxDownloadBytes = 256LL * 1024 * 1024;
+
+class NoCookieJar final : public QNetworkCookieJar
+{
+protected:
+    QList<QNetworkCookie> cookiesForUrl(const QUrl &) const override
+    {
+        return {};
+    }
+
+    bool setCookiesFromUrl(const QList<QNetworkCookie> &, const QUrl &) override
+    {
+        return false;
+    }
+};
 }
 
 ChatController::ChatController(QObject *parent)
     : QObject(parent), m_messages(this)
 {
     m_networkAccessManager = new QNetworkAccessManager(this);
+    m_networkAccessManager->setCookieJar(new NoCookieJar);
 #if ASTERIA_WITH_QXMPP
     m_client = new QXmppClient(this);
     m_rosterManager = m_client->findExtension<QXmppRosterManager>();
@@ -706,7 +723,9 @@ void ChatController::downloadFile(const QUrl &remoteUrl, const QUrl &localFileUr
             fail(tr("The file server returned HTTP status %1").arg(statusCode));
             return;
         }
-        if (reply->url().scheme().compare(QStringLiteral("https"), Qt::CaseInsensitive) != 0) {
+        const QUrl finalUrl = reply->url();
+        if (finalUrl.scheme().compare(QStringLiteral("https"), Qt::CaseInsensitive) != 0
+            || finalUrl.host().isEmpty() || !finalUrl.userInfo().isEmpty()) {
             fail(tr("The download redirected to an insecure URL"));
             return;
         }
