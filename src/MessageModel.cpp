@@ -80,15 +80,39 @@ bool MessageModel::append(ChatMessage message)
     if (!message.id.isEmpty() && m_knownIds.contains(message.id))
         return false;
 
-    const bool visible = m_conversation.isEmpty()
-        || message.from.section(u'/', 0, 0) == m_conversation
-        || message.to.section(u'/', 0, 0) == m_conversation;
-    const int row = visible ? rowCount() : -1;
-    if (visible)
-        beginInsertRows({}, row, row);
+    if (!message.timestamp.isValid())
+        message.timestamp = QDateTime::currentDateTimeUtc();
+
+    // MAM results can arrive after newer live messages. Keep the backing
+    // collection ordered so archive entries appear in the correct position.
+    const auto insertionPoint = std::upper_bound(
+        m_messages.begin(), m_messages.end(), message.timestamp,
+        [](const QDateTime &timestamp, const ChatMessage &existing) {
+            return timestamp < existing.timestamp;
+        });
+    const int backingRow = static_cast<int>(
+        std::distance(m_messages.begin(), insertionPoint));
+
+    const auto belongsToConversation = [this](const ChatMessage &candidate) {
+        return m_conversation.isEmpty()
+            || candidate.from.section(u'/', 0, 0) == m_conversation
+            || candidate.to.section(u'/', 0, 0) == m_conversation;
+    };
+    const bool visible = belongsToConversation(message);
+
+    int visibleRow = 0;
+    if (visible) {
+        for (int i = 0; i < backingRow; ++i) {
+            if (belongsToConversation(m_messages.at(i)))
+                ++visibleRow;
+        }
+        beginInsertRows({}, visibleRow, visibleRow);
+    }
+
     if (!message.id.isEmpty())
         m_knownIds.insert(message.id);
-    m_messages.append(std::move(message));
+    m_messages.insert(insertionPoint, std::move(message));
+
     if (visible)
         endInsertRows();
     return true;
