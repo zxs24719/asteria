@@ -16,10 +16,10 @@
 #include <QXmppMessage.h>
 #include <QXmppMessageReceiptManager.h>
 #include <QXmppMucManagerV2.h>
-#include <QXmppMucRoomV2.h>
 #include <QXmppRosterManager.h>
 #endif
 
+#include <utility>
 #include <variant>
 
 ChatController::ChatController(QObject *parent)
@@ -352,8 +352,8 @@ bool ChatController::sendMessage(const QString &body)
 
     m_messages.append({m_ownJid, m_selectedPeer, text, id,
                        QDateTime::currentDateTimeUtc(), true, false, false});
-    setStatus(m_selectedIsRoom ? QStringLiteral("Message sent to room")
-                               : QStringLiteral("Message sent; awaiting delivery receipt"));
+    setStatus(m_selectedIsRoom ? tr("Message sent to room")
+                               : tr("Message sent; awaiting delivery receipt"));
     return true;
 #else
     setStatus(tr("XMPP support is unavailable in this build"));
