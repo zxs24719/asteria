@@ -317,11 +317,15 @@ void ChatController::leaveSelectedRoom()
         m_contacts.removeAll(roomJid);
         emit contactsChanged();
 
-        m_selectedPeer.clear();
-        m_historyQueryId.clear();
-        m_messages.setConversation(QString());
-        emit selectedPeerChanged();
-        setSelectedIsRoom(false);
+        // The user may have switched conversations while the leave request
+        // was pending. Only clear the selection if this room is still selected.
+        if (m_selectedPeer == roomJid) {
+            m_selectedPeer.clear();
+            m_historyQueryId.clear();
+            m_messages.setConversation(QString());
+            emit selectedPeerChanged();
+            setSelectedIsRoom(false);
+        }
         setStatus(tr("Left group chat %1").arg(roomJid));
     });
 #else
