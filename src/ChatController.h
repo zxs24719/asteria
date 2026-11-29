@@ -55,6 +55,7 @@ public:
     Q_INVOKABLE void selectContact(const QString &jid);
     Q_INVOKABLE void startChat(const QString &jid);
     Q_INVOKABLE void joinRoom(const QString &roomJid, const QString &nickname);
+    Q_INVOKABLE void leaveSelectedRoom();
     Q_INVOKABLE void fetchArchivedHistory();
     Q_INVOKABLE bool sendMessage(const QString &body);
     Q_INVOKABLE void setLanguage(const QString &localeCode);
