@@ -34,7 +34,7 @@ See docs/FEATURES.md, docs/XEP-MATRIX.md and docs/BUILDING.md for the exact stat
 
 ## Build
 
-The desktop build requires Qt 6.8+, CMake 3.24+, a C++20 compiler, pkg-config and QXmpp 1.14.1+ built for the same Qt kit.
+The desktop build requires Qt 6.8+, CMake 3.24+, a C++20 compiler, pkg-config and QXmpp 1.16+ built for the same Qt kit.
 
 ~~~sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
