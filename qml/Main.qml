@@ -64,6 +64,13 @@ ApplicationWindow {
                 }
             }
             ToolButton {
+                text: "▤"
+                font.pixelSize: 19
+                onClicked: roomDialog.open()
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Join a group chat")
+            }
+            ToolButton {
                 text: "⚙"
                 font.pixelSize: 20
                 onClicked: settingsPopup.open()
@@ -189,15 +196,19 @@ ApplicationWindow {
                             color: window.ink; font.pixelSize: 17; font.bold: true
                         }
                         Label {
-                            text: chat.selectedPeer.length ? qsTr("Direct XMPP conversation") : qsTr("A calmer home for open messaging")
+                            text: chat.selectedPeer.length
+                                  ? (chat.selectedIsRoom ? qsTr("Group chat") : qsTr("Direct XMPP conversation"))
+                                  : qsTr("A calmer home for open messaging")
                             color: window.muted; font.pixelSize: 11
                         }
                     }
                     Item { Layout.fillWidth: true }
                     ToolButton {
-                        text: "⋯"; font.pixelSize: 21
-                        enabled: chat.selectedPeer.length > 0
-                        ToolTip.visible: hovered; ToolTip.text: qsTr("Conversation options")
+                        text: chat.historyLoading ? "…" : "↻"; font.pixelSize: 20
+                        enabled: chat.connected && chat.selectedPeer.length > 0 && !chat.historyLoading
+                        onClicked: chat.fetchArchivedHistory()
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Load archived history")
                     }
                 }
                 Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
@@ -237,6 +248,8 @@ ApplicationWindow {
                         required property string body
                         required property string time
                         required property bool outgoing
+                        required property bool delivered
+                        required property bool archived
                         width: messageList.width
                         layoutDirection: outgoing ? Qt.RightToLeft : Qt.LeftToRight
                         spacing: 8
@@ -263,7 +276,7 @@ ApplicationWindow {
                                 }
                                 Label {
                                     Layout.alignment: Qt.AlignRight
-                                    text: time
+                                    text: time + (outgoing ? (delivered ? "  ✓✓" : "  ✓") : "")
                                     color: outgoing ? "#dedbff" : window.muted
                                     font.pixelSize: 10
                                 }
@@ -391,6 +404,12 @@ ApplicationWindow {
             }
             Button {
                 Layout.fillWidth: true
+                text: qsTr("Join a group chat")
+                enabled: chat.connected
+                onClicked: { settingsPopup.close(); roomDialog.open() }
+            }
+            Button {
+                Layout.fillWidth: true
                 text: chat.connected ? qsTr("Disconnect account") : qsTr("Account sign-in")
                 onClicked: {
                     settingsPopup.close()
@@ -399,6 +418,56 @@ ApplicationWindow {
                 }
             }
             Label { Layout.fillWidth: true; text: qsTr("Asteria is free software. No password is saved by this prototype."); color: window.muted; wrapMode: Text.WordWrap; font.pixelSize: 10 }
+        }
+    }
+
+    Dialog {
+        id: roomDialog
+        title: qsTr("Join a group chat")
+        modal: true
+        focus: true
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(window.width - 36, 430)
+        standardButtons: Dialog.NoButton
+        background: Rectangle { color: "white"; radius: 18; border.color: "#e7eaf1" }
+        onOpened: roomJidField.forceActiveFocus()
+        ColumnLayout {
+            width: parent.width
+            spacing: 12
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Enter the room address and the nickname to use in that room.")
+                color: window.muted
+                wrapMode: Text.WordWrap
+            }
+            TextField {
+                id: roomJidField
+                Layout.fillWidth: true
+                placeholderText: "room@conference.example.org"
+                selectByMouse: true
+            }
+            TextField {
+                id: roomNicknameField
+                Layout.fillWidth: true
+                placeholderText: qsTr("Nickname")
+                selectByMouse: true
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Button { text: qsTr("Cancel"); onClicked: roomDialog.close() }
+                Button {
+                    text: qsTr("Join")
+                    enabled: chat.connected && roomJidField.text.trim().length > 2
+                             && roomNicknameField.text.trim().length > 0
+                    onClicked: {
+                        chat.joinRoom(roomJidField.text, roomNicknameField.text)
+                        roomDialog.close()
+                    }
+                    background: Rectangle { radius: 10; color: parent.enabled ? window.accent : "#c6c9d4" }
+                    contentItem: Label { text: parent.text; color: "white"; horizontalAlignment: Text.AlignHCenter }
+                }
+            }
         }
     }
 
