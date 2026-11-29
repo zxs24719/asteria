@@ -332,7 +332,11 @@ bool ChatController::sendMessage(const QString &body)
         message.setReceiptRequested(true);
 
     if (m_selectedIsRoom) {
-        const auto room = m_mucManager ? m_mucManager->room(m_selectedPeer) : QXmppMucRoomV2{};
+        if (!m_mucManager) {
+            setStatus(tr("The group chat is no longer joined"));
+            return false;
+        }
+        const auto room = m_mucManager->room(m_selectedPeer);
         if (!room.isValid()) {
             setStatus(tr("The group chat is no longer joined"));
             return false;
