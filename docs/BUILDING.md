@@ -4,14 +4,14 @@
 
 - Qt 6.8 or newer with Core, Gui, QML, Quick, Quick Controls 2 and LinguistTools. Qt 6.12 is a suggested baseline for supported desktop and Android kits.
 - C++20 compiler, CMake 3.24+, Ninja (recommended) and pkg-config.
-- QXmpp 1.14.1+ built for the same target platform, Qt version/ABI and compiler toolchain.
+- QXmpp 1.16+ built for the same target platform, Qt version/ABI and compiler toolchain.
 - A working TLS backend provided by the Qt/QXmpp build.
 
 QXmpp is a separate library dependency. Its source is at https://invent.kde.org/libraries/qxmpp/ and its API documentation is at https://doc.qxmpp.org/qxmpp-dev/.
 
 ## 1. Install QXmpp
 
-For Debian Unstable, the package is named libqxmppqt6-dev. Debian Stable may ship an older version, so check the installed package version before configuring.
+The application requires QXmpp 1.16+ because it uses the QXmppMucRoomV2 handle API. Debian package versions may lag behind this requirement; check the installed version with pkg-config and build QXmpp from source when the package is older. CI currently builds the upstream QXmpp 1.17.2 release tarball.
 
 ~~~sh
 sudo apt install libqxmppqt6-dev
@@ -38,7 +38,7 @@ To compile only the UI shell without QXmpp (not a usable XMPP client), configure
 
 ## GNU/Linux
 
-On Debian Unstable, the CI workflow uses:
+For a system package on Debian Unstable, check whether the available QXmpp build is at least 1.16. The CI workflow builds QXmpp 1.17.2 from the upstream KDE release archive, then compiles Asteria against it. The base desktop dependencies can be installed with:
 
 ~~~sh
 sudo apt install build-essential cmake ninja-build pkg-config \
