@@ -1,5 +1,7 @@
 #include "MessageModel.h"
 
+#include <algorithm>
+#include <iterator>
 #include <utility>
 
 MessageModel::MessageModel(QObject *parent)
