@@ -44,6 +44,13 @@
 <message><source>Message delivered</source><translation>消息已送达</translation></message>
 <message><source>Archive history loaded</source><translation>已加载服务器存档历史</translation></message>
 <message><source>Archive history loaded; more messages may be available</source><translation>已加载部分存档历史，可能还有更多消息</translation></message>
+<message><source>Loading recent archive messages…</source><translation>正在加载最近的存档消息……</translation></message>
+<message><source>Loading older archive messages…</source><translation>正在加载更早的存档消息……</translation></message>
+<message><source>There are no older archived messages to load</source><translation>没有更早的存档消息可供加载</translation></message>
+<message><source>Archive page loaded; older messages are available</source><translation>已加载一页存档消息，还有更早的消息</translation></message>
+<message><source>Archive history is up to date</source><translation>存档历史已加载完毕</translation></message>
+<message><source>Could not load archive history: %1</source><translation>无法加载存档历史：%1</translation></message>
+<message><source>Could not load archive history: unexpected response</source><translation>无法加载存档历史：服务器返回了意外响应</translation></message>
 <message><source>QXmpp did not provide a roster manager</source><translation>QXmpp 未提供联系人列表管理器</translation></message>
 <message><source>Built without QXmpp support</source><translation>此构建未启用 QXmpp 支持</translation></message>
 <message><source>Enter both a JID and a password</source><translation>请输入 JID 和密码</translation></message>
@@ -82,6 +89,8 @@
 <message><source>Join a group chat</source><translation>加入群聊</translation></message>
 <message><source>Leave group chat</source><translation>退出群聊</translation></message>
 <message><source>Load archived history</source><translation>加载存档历史</translation></message>
+<message><source>Load older archive messages</source><translation>加载更早的存档消息</translation></message>
+<message><source>Load recent archive history</source><translation>加载最近的存档历史</translation></message>
 <message><source>Enter the room address and the nickname to use in that room.</source><translation>请输入聊天室地址以及你在该聊天室中使用的昵称。</translation></message>
 <message><source>Nickname</source><translation>昵称</translation></message>
 <message><source>Join</source><translation>加入</translation></message>
