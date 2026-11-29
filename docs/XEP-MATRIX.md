@@ -13,7 +13,7 @@ This is an implementation ledger for Asteria, not a claim of feature parity with
 | XEP-0066 | Out of Band Data | Outbound URLs carry OOB metadata. Incoming HTTPS URLs can be saved manually with a 256 MiB cap, progress/cancellation and atomic save. No previews; downloaded files are never opened automatically. |
 | XEP-0184 | Message Delivery Receipts | Direct messages request a receipt and the receipt manager updates sent-message delivery state. This is not a read receipt. |
 | XEP-0280 | Message Carbons | QXmpp Carbon manager is registered; multi-resource behaviour still needs interoperability tests. |
-| XEP-0313 | Message Archive Management | User-triggered one-shot archive retrieval for the selected JID. Current implementation uses the legacy signal API and does not provide pagination or decrypt-aware archive retrieval. |
+| XEP-0313 | Message Archive Management | User-triggered asynchronous retrieval in 50-result RSM pages, using QXmpp's modern task API and per-conversation cursors. QXmpp attempts decryption when a suitable E2EE handler is configured; Asteria does not yet integrate OMEMO key/session management. Date filters and durable local history remain incomplete. |
 | XEP-0359 | Unique and Stable Stanza IDs | Outgoing messages set an Origin ID; de-duplication is scoped to the normalised sender/recipient pair. Full stanza-ID authority and forwarding semantics are not implemented. |
 | XEP-0363 | HTTP File Upload | Basic server-mediated upload with progress/cancellation and an OOB share URL. The upload is not end-to-end encrypted; the server and anyone with the link may access the uploaded copy. |
 
@@ -23,7 +23,7 @@ The maturity shown below is the status of the XEP document, not the status of As
 
 | XEP | Feature | Current XEP status | Asteria status / roadmap note |
 |---|---|---|---|
-| XEP-0059 | Result Set Management | Stable | Not implemented in the UI. Planned for paginated MAM and other result sets. |
+| XEP-0059 | Result Set Management | Stable | Implemented for MAM archive paging with a 50-result page size and per-conversation `before` cursors. Other result sets are not yet paginated. |
 | XEP-0077 | In-Band Registration | Final | Account creation is a Priority 3 item. Server policy may disable public registration. |
 | XEP-0080 | User Location | Stable | Not implemented. Requires explicit consent, precision controls and sharing expiry. |
 | XEP-0107 | User Mood | Stable | Not implemented. PEP publishing/subscription UI is a later capability. |
