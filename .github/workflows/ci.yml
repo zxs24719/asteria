@@ -40,6 +40,9 @@ jobs:
           echo "PKG_CONFIG_PATH=$PC_DIR" >> "$GITHUB_ENV"
           echo "CMAKE_PREFIX_PATH=/opt/qxmpp" >> "$GITHUB_ENV"
           echo "LD_LIBRARY_PATH=/opt/qxmpp/lib:/opt/qxmpp/lib/x86_64-linux-gnu" >> "$GITHUB_ENV"
+          export PKG_CONFIG_PATH="$PC_DIR"
+          export CMAKE_PREFIX_PATH=/opt/qxmpp
+          export LD_LIBRARY_PATH="/opt/qxmpp/lib:/opt/qxmpp/lib/x86_64-linux-gnu"
           pkg-config --modversion QXmppQt6
       - name: Configure
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
