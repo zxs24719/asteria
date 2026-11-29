@@ -14,7 +14,7 @@ Asteria is a Qt Quick / C++20 XMPP client built around QXmpp. Its long-term ambi
 - Direct text messaging with stable message IDs.
 - XEP-0184 delivery-receipt requests and delivery-state indicators.
 - Basic XEP-0045 group chat: join and leave rooms, send and receive group messages, view participants and their roles, change subject/nickname when permitted, remove participants when permitted, send and receive mediated invitations, accept/decline invitations and browse advertised public MUC rooms.
-- On-demand XEP-0313 archive retrieval for the selected conversation.
+- On-demand XEP-0313 archive retrieval with 50-result XEP-0059 pages, per-conversation cursors, chronological merge and duplicate suppression.
 - Basic XEP-0363 HTTP file upload and XEP-0066 file sharing. Incoming HTTPS links can be saved manually with progress, cancellation, a 256 MiB cap and atomic file replacement.
 - Message de-duplication by message ID and chronological insertion of archive results.
 - Qt Test coverage for the message model and a Debian Unstable build/test workflow.
@@ -24,7 +24,7 @@ Asteria is a Qt Quick / C++20 XMPP client built around QXmpp. Its long-term ambi
 Asteria is still an early preview:
 
 - **OMEMO is not implemented.** TLS protects the connection to the server; it does not provide end-to-end encryption. Do not use this preview for sensitive conversations.
-- **MAM is basic.** Archive retrieval is a one-shot query using QXmpp's legacy signal API. Pagination, date-range controls, durable local history and decrypt-aware archive retrieval are not implemented.
+- **MAM is still partial.** Archive retrieval uses QXmpp's task-based API and RSM pagination; decryption is attempted by QXmpp when a suitable end-to-end encryption handler is configured. Asteria does not yet ship OMEMO device/key management, and date filters and durable local history remain incomplete.
 - **MUC is basic rather than complete.** Invitations, public room discovery, participant display and some moderation actions exist. Room bans, complete affiliation management, room configuration and broader interoperability tests remain.
 - **Carbons are registered through QXmpp**, but multi-resource behaviour still needs interoperability testing.
 - **File uploads are not end-to-end encrypted.** The server and anyone with the share link may be able to access an uploaded file. Downloads are manual, HTTPS-only and size-limited; files are never opened automatically.

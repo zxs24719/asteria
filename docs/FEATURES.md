@@ -18,7 +18,7 @@ Legend:
 | Stable message identifiers | Implemented (basic) | Outgoing messages receive IDs and Origin IDs; IDs are used for de-duplication where available. |
 | Delivery receipts (XEP-0184) | Implemented (basic) | Direct messages request receipts; received receipts update the local delivery indicator. This means delivered to a client, not read by a person. |
 | Message Carbons (XEP-0280) | Library plumbing | QXmpp Carbon manager is registered. Multi-resource behaviour still needs interoperability tests. |
-| Message Archive Management (XEP-0313) | Implemented (basic) | User-triggered one-shot archive query for the selected JID using QXmpp's legacy signal API. No RSM pagination, date filters, persistent local cache or decrypt-aware retrieval yet. |
+| Message Archive Management (XEP-0313) | Implemented (partial) | User-triggered asynchronous retrieval in 50-result XEP-0059 pages, with per-conversation cursors, chronological merge and duplicate suppression. Uses QXmpp's task-based API, which attempts E2EE decryption when a suitable handler is configured; Asteria does not yet provide OMEMO key/session management. No date filters or persistent local cache. |
 | Multi-User Chat (XEP-0045) | Basic room management implemented | Join/leave, group messages, live participant nickname/JID/role/affiliation, subject and nickname changes when permitted, role-none participant removal when permitted, mediated invitation send/receive/accept/decline and password-aware invitation joining. Ban/affiliation management and room configuration UI remain incomplete. |
 | Service discovery (XEP-0030) | Basic MUC discovery | Lists advertised MUC services and queries a selected service's public room items. General entity discovery, info forms and arbitrary feature inspection remain incomplete. |
 | OMEMO (XEP-0384) | Not implemented | No Asteria device-key management, durable cryptographic store, trust decisions, verification UX or encryption enforcement. Do not treat chats as end-to-end encrypted. |
@@ -45,7 +45,7 @@ Legend:
 - The prototype does not persist account passwords.
 - TLS secures the client-to-server transport but is not end-to-end encryption.
 - OMEMO is not implemented and no encrypted status is shown.
-- The MAM API currently used does not decrypt end-to-end encrypted messages. Do not treat archive results as OMEMO-aware.
+- MAM uses QXmpp's task-based retrieval API, which attempts end-to-end decryption when a suitable encryption handler is configured. Asteria does not yet implement OMEMO device/key/session management, so encrypted archive readability is not guaranteed.
 - Delivery receipts indicate that a client acknowledged delivery. They are not read receipts.
 - HTTP uploads send a copy to the server's upload service. The upload is not end-to-end encrypted; anyone with the resulting link may be able to access it.
 - File downloads are manual, HTTPS-only and size-limited. Files are saved but never automatically opened.
