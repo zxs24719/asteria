@@ -58,6 +58,10 @@ ChatController::ChatController(QObject *parent)
     });
     connect(m_client, &QXmppClient::messageReceived,
             this, &ChatController::handleIncomingMessage);
+    if (m_mucManager) {
+        connect(m_mucManager, &QXmppMucManagerV2::messageReceived,
+                this, &ChatController::handleRoomMessage);
+    }
 
     if (m_receiptManager) {
         connect(m_receiptManager, &QXmppMessageReceiptManager::messageDelivered,
@@ -299,14 +303,14 @@ void ChatController::leaveSelectedRoom()
     }
 
     const QString roomJid = m_selectedPeer;
-    const auto room = m_mucManager->room(roomJid);
-    if (!room.isValid()) {
+    const auto room = m_mucManager->findRoom(roomJid);
+    if (!room || !room->joined().value()) {
         setStatus(tr("The group chat is no longer joined"));
         return;
     }
 
     setStatus(tr("Leaving %1…").arg(roomJid));
-    room.leave().then(this, [this, roomJid](auto result) {
+    room->leave().then(this, [this, roomJid](auto result) {
         if (const auto *error = std::get_if<QXmppError>(&result)) {
             setStatus(tr("Could not leave group chat: %1").arg(error->description));
             return;
@@ -380,12 +384,12 @@ bool ChatController::sendMessage(const QString &body)
             setStatus(tr("The group chat is no longer joined"));
             return false;
         }
-        const auto room = m_mucManager->room(m_selectedPeer);
-        if (!room.isValid()) {
+        const auto room = m_mucManager->findRoom(m_selectedPeer);
+        if (!room || !room->joined().value()) {
             setStatus(tr("The group chat is no longer joined"));
             return false;
         }
-        room.sendMessage(std::move(message)).then(this, [this](auto result) {
+        room->sendMessage(std::move(message)).then(this, [this](auto result) {
             if (const auto *error = std::get_if<QXmppError>(&result))
                 setStatus(tr("Could not send group message: %1").arg(error->description));
         });
@@ -451,6 +455,30 @@ void ChatController::handleIncomingMessage(const QXmppMessage &message)
                        timestamp, outgoing, false, false});
 }
 #endif
+
+
+void ChatController::handleRoomMessage(const QString &roomJid, const QXmppMessage &message)
+{
+#if ASTERIA_WITH_QXMPP
+    if (message.body().isEmpty())
+        return;
+
+    const QString nick = message.from().section(u'/', 1, 1);
+    const bool outgoing = !nick.isEmpty() && m_roomNicknames.value(roomJid) == nick;
+    const QString stableId = !message.originId().isEmpty()
+        ? message.originId()
+        : (!message.id().isEmpty() ? message.id() : message.stanzaId());
+    const QDateTime timestamp = message.stamp().isValid()
+        ? message.stamp() : QDateTime::currentDateTimeUtc();
+
+    m_messages.append({message.from(), message.to(), message.body(), stableId,
+                       timestamp, outgoing, false, false});
+#else
+    Q_UNUSED(roomJid)
+    Q_UNUSED(message)
+#endif
+}
+
 
 void ChatController::setLanguage(const QString &localeCode)
 {
