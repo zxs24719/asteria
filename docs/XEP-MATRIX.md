@@ -1,40 +1,70 @@
 # XEP and protocol support matrix
 
-This is an implementation ledger for Asteria, not a claim of feature parity with Gajim or Conversations. Those applications have different release histories, platform targets and optional/plugin capabilities. Any future parity statement must name exact versions and compare their published support matrices.
+This is an implementation ledger for Asteria, not a claim of feature parity with Gajim, Dino, Kaidan, Psi+, Conversations, monocles or Cheogram. These clients have different release histories, platform targets and optional/plugin capabilities. Any future parity statement must name exact versions and compare their published support matrices.
 
-## Application paths in this branch
+## Implemented or partially implemented application paths
 
 | Standard | Feature | Asteria status |
 |---|---|---|
 | RFC 6120 | XMPP core stream, authentication and transport | Delegated to QXmpp; basic sign-in path exists. |
-| RFC 6121 | Instant messaging and presence | Direct text messaging and roster retrieval are wired; presence controls and full state handling remain incomplete. |
-| XEP-0030 | Service Discovery | QXmpp discovery manager registered; the client lists advertised MUC services and queries a selected service's public room items. General entity discovery, info forms and arbitrary feature inspection remain outstanding. |
-| XEP-0045 | Multi-User Chat | Join by JID, group messages, leave, live participant list (nickname, disclosed JID, role and affiliation), subject and nickname changes, role-none kick when permitted, mediated invitations (send/receive/accept/decline) and password-aware joining. Ban/affiliation management and room configuration UI remain outstanding. |
-| XEP-0184 | Message Delivery Receipts | Direct messages request a delivery receipt; the receipt manager updates sent-message delivery status. Not a read receipt. |
-| XEP-0280 | Message Carbons | QXmpp Carbon manager registered; multi-resource behaviour still needs tests. |
-| XEP-0313 | Message Archive Management | User-triggered archive retrieval for the selected JID. The current flow is not paginated and uses QXmpp's legacy signal API. |
-| XEP-0359 | Unique and Stable Stanza IDs | Outgoing messages set an origin ID; de-duplication is scoped to the normalised sender/recipient pair and delivery receipts are matched to the peer JID. Full stanza-ID authority and forwarding semantics are not implemented. |
-| XEP-0066 | Out of Band Data | Outbound links include OOB URL metadata; incoming URLs are displayed and can be manually downloaded over HTTPS, with a 256 MiB cap, progress/cancellation and atomic save. Files are not automatically opened; no preview UI. |
-| XEP-0363 | HTTP File Upload | Basic upload from a local file picker through the server-advertised upload service; progress and cancellation are surfaced, and the resulting HTTPS URL is sent as a chat message. Downloads, inline file-share metadata, previews and end-to-end encrypted upload are not implemented. |
+| RFC 6121 | Instant messaging and presence | Direct text messaging and roster retrieval are wired; full presence/subscription workflows remain incomplete. |
+| XEP-0030 | Service Discovery | Lists advertised MUC services and queries public room items from a selected service. General entity discovery and info-form UI are not complete. |
+| XEP-0045 | Multi-User Chat | Join/leave, group messages, participant list (nickname and disclosed JID, role, affiliation), subject/nickname changes, permission-aware role-none kick, mediated invitation send/receive/accept/decline and password-aware joining. Ban/affiliation management and room configuration remain incomplete. |
+| XEP-0066 | Out of Band Data | Outbound URLs carry OOB metadata. Incoming HTTPS URLs can be saved manually with a 256 MiB cap, progress/cancellation and atomic save. No previews; downloaded files are never opened automatically. |
+| XEP-0184 | Message Delivery Receipts | Direct messages request a receipt and the receipt manager updates sent-message delivery state. This is not a read receipt. |
+| XEP-0280 | Message Carbons | QXmpp Carbon manager is registered; multi-resource behaviour still needs interoperability tests. |
+| XEP-0313 | Message Archive Management | User-triggered one-shot archive retrieval for the selected JID. Current implementation uses the legacy signal API and does not provide pagination or decrypt-aware archive retrieval. |
+| XEP-0359 | Unique and Stable Stanza IDs | Outgoing messages set an Origin ID; de-duplication is scoped to the normalised sender/recipient pair. Full stanza-ID authority and forwarding semantics are not implemented. |
+| XEP-0363 | HTTP File Upload | Basic server-mediated upload with progress/cancellation and an OOB share URL. The upload is not end-to-end encrypted; the server and anyone with the link may access the uploaded copy. |
 
-## Known library capabilities not yet exposed as complete Asteria workflows
+## Planned or not yet implemented protocols
 
-QXmpp exposes APIs for additional features, including (depending on the exact QXmpp version) OMEMO 2 and trust management (XEP-0384 family), message reactions (XEP-0444), chat markers (XEP-0333), corrections (XEP-0308), replies (XEP-0461), blocking (XEP-0191), bookmarks (XEP-0402), PubSub (XEP-0060), Jingle (XEP-0166), SOCKS5/IBB file transfer (XEP-0065 / XEP-0047) and MIX (XEP-0369).
+The maturity shown below is the status of the XEP document, not the status of Asteria's implementation.
 
-These are **not complete features in Asteria** merely because QXmpp has corresponding classes. Each requires actual registration, data handling, persistence where required, a user-facing workflow, error handling, security and privacy review, and interoperability tests.
+| XEP | Feature | Current XEP status | Asteria status / roadmap note |
+|---|---|---|---|
+| XEP-0059 | Result Set Management | Stable | Not implemented in the UI. Planned for paginated MAM and other result sets. |
+| XEP-0077 | In-Band Registration | Final | Account creation is a Priority 3 item. Server policy may disable public registration. |
+| XEP-0080 | User Location | Stable | Not implemented. Requires explicit consent, precision controls and sharing expiry. |
+| XEP-0107 | User Mood | Stable | Not implemented. PEP publishing/subscription UI is a later capability. |
+| XEP-0108 | User Activity | Stable | Not implemented. PEP publishing/subscription UI is a later capability. |
+| XEP-0118 | User Tune | Stable | Not implemented. Currently-playing music is a later capability. |
+| XEP-0163 | Personal Eventing Protocol | Informational | No general PEP publishing/subscription interface yet; required by several social/presence features. |
+| XEP-0166 | Jingle | Standards Track | No voice/video workflow. Needs a free-software media backend and platform-specific tests. |
+| XEP-0191 | Blocking Command | Standards Track | Not implemented. |
+| XEP-0308 | Last Message Correction | Stable | Not implemented. |
+| XEP-0333 | Displayed Markers | Stable | Not implemented. Distinct from XEP-0184 delivery receipts. |
+| XEP-0357 | Push Notifications | Deferred | Not implemented. Version 0.4.1 (2020-02-11) warns against production deployment. Track as exploratory interoperability work, not a mature production foundation. |
+| XEP-0364 | Current Off-the-Record Messaging Usage | Deferred (Informational) | No OTR implementation. This document is usage guidance and explicitly notes OTR's limitations; it does not define a current OTR wire protocol. |
+| XEP-0369 | Mediated Information eXchange (MIX) | Experimental | Not implemented. |
+| XEP-0373 | OpenPGP for XMPP | Experimental | Not implemented. Optional future encryption interoperability after OMEMO. |
+| XEP-0374 | OpenPGP for XMPP Instant Messaging | Deferred | Not implemented. The documented IM profile does not provide forward secrecy. |
+| XEP-0384 | OMEMO Encryption | Experimental | Not implemented. Highest-priority encryption work; revision 0.9.1 (2026-04-06) must be tracked explicitly. |
+| XEP-0402 | Bookmarks 2 | Standards Track | Not implemented. |
+| XEP-0444 | Message Reactions | Experimental | Not implemented. |
+| XEP-0461 | Message Replies | Standards Track | Not implemented. |
 
-## Definition of “supported”
+## Push-notification boundary
 
-A feature will only be marked complete after:
+XEP-0357 is the relevant generic XMPP push-notification specification, but it is Deferred. The XEP does not standardise a binding to a particular mobile push provider or operating-system SDK. No XEP specifically defining UnifiedPush or Huawei HarmonyOS Push Kit integration was identified in the XMPP Standards Foundation registry during the 2026-11-29 review.
 
-1. Its XEP revision and dependencies are recorded.
-2. The protocol manager is enabled and exercised against a compatible server.
-3. User-visible workflows, error states, permissions and accessibility are implemented.
-4. Interoperability tests cover at least two independent server implementations where practical.
-5. Security and privacy implications are documented, especially for encryption, local storage and file handling.
-6. Automated tests cover the relevant parsing and state transitions.
+See [NOTIFICATION-STANDARDS.md](NOTIFICATION-STANDARDS.md). These platform-specific integrations are not listed as XEP roadmap milestones.
+
+## Support policy
+
+A feature is not considered supported merely because QXmpp provides a class for it. Before marking a feature complete:
+
+1. Record the exact XEP revision, status and dependencies.
+2. Enable the protocol manager and verify capability discovery/negotiation.
+3. Implement the complete user workflow, including permissions, errors, cancellation and accessibility.
+4. Cover parsing and state transitions with automated tests.
+5. Test interoperability with at least two independent server/client implementations where practical.
+6. Review security and privacy implications, especially for encryption, local storage, location and notifications.
+7. Build and test on all relevant target platforms.
+8. Update README, feature status and this matrix to describe only behaviour that is actually shipped.
 
 ## References
 
+- [XMPP Standards Foundation extension registry](https://xmpp.org/extensions/)
 - [QXmpp reference documentation](https://doc.qxmpp.org/qxmpp-dev/)
-- [XMPP Standards Foundation extension directory](https://xmpp.org/extensions/)
+- [Asteria roadmap](ROADMAP.md)
