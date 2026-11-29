@@ -12,6 +12,9 @@
 
 class QQmlEngine;
 class QUrl;
+class QNetworkAccessManager;
+class QNetworkReply;
+class QSaveFile;
 class QXmppHttpUpload;
 class QXmppHttpUploadManager;
 class QXmppClient;
@@ -30,6 +33,8 @@ class ChatController final : public QObject
     Q_PROPERTY(bool selectedIsRoom READ selectedIsRoom NOTIFY selectedIsRoomChanged)
     Q_PROPERTY(bool uploading READ uploading NOTIFY uploadingChanged)
     Q_PROPERTY(qreal uploadProgress READ uploadProgress NOTIFY uploadProgressChanged)
+    Q_PROPERTY(bool downloading READ downloading NOTIFY downloadingChanged)
+    Q_PROPERTY(qreal downloadProgress READ downloadProgress NOTIFY downloadProgressChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString ownJid READ ownJid NOTIFY ownJidChanged)
     Q_PROPERTY(QString selectedPeer READ selectedPeer NOTIFY selectedPeerChanged)
@@ -48,6 +53,8 @@ public:
     bool selectedIsRoom() const { return m_selectedIsRoom; }
     bool uploading() const { return m_uploading; }
     qreal uploadProgress() const { return m_uploadProgress; }
+    bool downloading() const { return m_downloading; }
+    qreal downloadProgress() const { return m_downloadProgress; }
     QString status() const { return m_status; }
     QString ownJid() const { return m_ownJid; }
     QString selectedPeer() const { return m_selectedPeer; }
@@ -68,6 +75,8 @@ public:
     Q_INVOKABLE bool sendMessage(const QString &body);
     Q_INVOKABLE void uploadFile(const QUrl &localFileUrl);
     Q_INVOKABLE void cancelFileUpload();
+    Q_INVOKABLE void downloadFile(const QUrl &remoteUrl, const QUrl &localFileUrl);
+    Q_INVOKABLE void cancelFileDownload();
     Q_INVOKABLE void setLanguage(const QString &localeCode);
 
 signals:
@@ -77,6 +86,8 @@ signals:
     void selectedIsRoomChanged();
     void uploadingChanged();
     void uploadProgressChanged();
+    void downloadingChanged();
+    void downloadProgressChanged();
     void statusChanged();
     void ownJidChanged();
     void selectedPeerChanged();
@@ -91,6 +102,9 @@ private:
     void setSelectedIsRoom(bool isRoom);
     void setUploading(bool uploading);
     void setUploadProgress(qreal progress);
+    void setDownloading(bool downloading);
+    void setDownloadProgress(qreal progress);
+    void writeDownloadChunk();
     bool sendMessageTo(const QString &peer, bool isRoom, const QString &body, const QString &outOfBandUrl = {});
     void refreshRoster();
     void handleIncomingMessage(const QXmppMessage &message);
@@ -103,6 +117,11 @@ private:
     QXmppMessageReceiptManager *m_receiptManager = nullptr;
     QXmppMucManagerV2 *m_mucManager = nullptr;
     QXmppHttpUploadManager *m_httpUploadManager = nullptr;
+    QNetworkAccessManager *m_networkAccessManager = nullptr;
+    QNetworkReply *m_activeDownload = nullptr;
+    std::unique_ptr<QSaveFile> m_downloadFile;
+    qint64 m_downloadedBytes = 0;
+    QString m_downloadFailureReason;
     std::shared_ptr<QXmppHttpUpload> m_activeUpload;
     MessageModel m_messages;
     QString m_status = QStringLiteral("Not connected");
@@ -120,6 +139,8 @@ private:
     bool m_historyLoading = false;
     bool m_selectedIsRoom = false;
     bool m_uploading = false;
+    bool m_downloading = false;
     quint64 m_sessionGeneration = 0;
     qreal m_uploadProgress = 0.0;
+    qreal m_downloadProgress = 0.0;
 };
