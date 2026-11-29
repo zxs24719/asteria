@@ -41,7 +41,7 @@ This is the first release-quality gate. Sending a message is already possible, b
 - Presence and contact state, including subscription workflows and resource-aware multi-device behaviour.
 - Message Carbons (XEP-0280) interoperability, delivery receipts (XEP-0184), displayed markers (XEP-0333), chat states (XEP-0085), corrections (XEP-0308) and replies where applicable.
 - Persistent local conversation history with safe database migrations, backup/export and explicit retention controls.
-- Replace the current one-shot legacy MAM retrieval with paginated, cancellable XEP-0313 retrieval using XEP-0059 Result Set Management. Encrypted archive retrieval must use the modern decrypt-aware API.
+- Use QXmpp's modern asynchronous MAM retrieval API with XEP-0059 Result Set Management pagination. The current implementation loads 50-result pages with per-conversation cursors, ignores stale responses after account/conversation changes, and merges pages chronologically without duplicate messages. Date filters and durable local history remain separate work.
 - A clear, accessible conversation UI with keyboard navigation, RTL validation, message search and useful empty/error/loading states.
 
 **Exit criteria:** normal direct conversations survive application restarts; reconnect and multi-resource behaviour are tested; MAM can retrieve multiple pages without duplicates; at least two independent XMPP server implementations are covered by interoperability tests.
@@ -138,6 +138,6 @@ A feature is not complete merely because a QXmpp manager exists or a stanza can 
 
 ## Current baseline
 
-As of 2026-11-29, the main branch has a usable preview foundation: direct text messaging, roster retrieval, delivery receipts, basic MAM retrieval, MUC join/leave and room management, mediated MUC invitations and public MUC room discovery, plus basic XEP-0363 upload and bounded HTTPS file download.
+As of 2026-11-29, the main branch has a usable preview foundation: direct text messaging, roster retrieval, delivery receipts, paginated XEP-0313 MAM retrieval with XEP-0059 cursors, MUC join/leave and room management, mediated MUC invitations and public MUC room discovery, plus basic XEP-0363 upload and bounded HTTPS file download.
 
-OMEMO, persistent local history, paginated/decrypt-aware MAM, account registration, push notification delivery, multi-account support, voice/video and five-platform CI are not complete. Consult [Feature status](FEATURES.md) and the [XEP matrix](XEP-MATRIX.md) for the implementation ledger.
+OMEMO device/key management, persistent local history, MAM date filters, account registration, push notification delivery, multi-account support, voice/video and five-platform CI are not complete. QXmpp's modern MAM API attempts decryption when a suitable E2EE handler is configured, but Asteria does not yet integrate OMEMO. Consult [Feature status](FEATURES.md) and the [XEP matrix](XEP-MATRIX.md) for the implementation ledger.
