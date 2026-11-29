@@ -369,39 +369,51 @@ bool ChatController::sendMessage(const QString &body)
         return false;
     }
 
+    const QString peer = m_selectedPeer;
+    const bool isRoom = m_selectedIsRoom;
     const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    const QDateTime sentAt = QDateTime::currentDateTimeUtc();
+
     QXmppMessage message;
-    message.setTo(m_selectedPeer);
+    message.setTo(peer);
     message.setBody(text);
     message.setId(id);
     message.setOriginId(id);
-    message.setType(m_selectedIsRoom ? QXmppMessage::GroupChat : QXmppMessage::Chat);
-    if (!m_selectedIsRoom)
+    message.setType(isRoom ? QXmppMessage::GroupChat : QXmppMessage::Chat);
+    if (!isRoom)
         message.setReceiptRequested(true);
 
-    if (m_selectedIsRoom) {
+    if (isRoom) {
         if (!m_mucManager) {
             setStatus(tr("The group chat is no longer joined"));
             return false;
         }
-        const auto room = m_mucManager->findRoom(m_selectedPeer);
+        const auto room = m_mucManager->findRoom(peer);
         if (!room || !room->joined().value()) {
             setStatus(tr("The group chat is no longer joined"));
             return false;
         }
-        room->sendMessage(std::move(message)).then(this, [this](auto result) {
-            if (const auto *error = std::get_if<QXmppError>(&result))
-                setStatus(tr("Could not send group message: %1").arg(error->description));
-        });
-    } else if (!m_client->sendPacket(message)) {
-        setStatus(tr("The message could not be queued for sending"));
-        return false;
-    }
 
-    m_messages.append({m_ownJid, m_selectedPeer, text, id,
-                       QDateTime::currentDateTimeUtc(), true, false, false});
-    setStatus(m_selectedIsRoom ? tr("Message sent to room")
-                               : tr("Message sent; awaiting delivery receipt"));
+        setStatus(tr("Sending message…"));
+        room->sendMessage(std::move(message)).then(this, [this, peer, id, text, sentAt](auto result) {
+            if (const auto *error = std::get_if<QXmppError>(&result)) {
+                setStatus(tr("Could not send group message: %1").arg(error->description));
+                return;
+            }
+            m_messages.append({m_ownJid, peer, text, id, sentAt, true, false, false});
+            setStatus(tr("Message sent to room"));
+        });
+    } else {
+        setStatus(tr("Sending message…"));
+        m_client->send(std::move(message)).then(this, [this, peer, id, text, sentAt](auto result) {
+            if (const auto *error = std::get_if<QXmppError>(&result)) {
+                setStatus(tr("Could not send message: %1").arg(error->description));
+                return;
+            }
+            m_messages.append({m_ownJid, peer, text, id, sentAt, true, false, false});
+            setStatus(tr("Message sent; awaiting delivery receipt"));
+        });
+    }
     return true;
 #else
     setStatus(tr("XMPP support is unavailable in this build"));
@@ -417,7 +429,8 @@ void ChatController::appendArchivedMessage(const QXmppMessage &message, const QS
 
     const QString stableId = !message.originId().isEmpty()
         ? message.originId()
-        : (!message.id().isEmpty() ? message.id() : message.stanzaId());
+        : (!message.id().isEmpty() ? message.id()
+           : (message.stanzaIds().isEmpty() ? QString() : message.stanzaIds().constFirst().id));
     const QDateTime timestamp = message.stamp().isValid()
         ? message.stamp() : QDateTime::currentDateTimeUtc();
     m_messages.append({message.from(), message.to(), message.body(), stableId,
@@ -448,7 +461,8 @@ void ChatController::handleIncomingMessage(const QXmppMessage &message)
 
     const QString stableId = !message.originId().isEmpty()
         ? message.originId()
-        : (!message.id().isEmpty() ? message.id() : message.stanzaId());
+        : (!message.id().isEmpty() ? message.id()
+           : (message.stanzaIds().isEmpty() ? QString() : message.stanzaIds().constFirst().id));
     const QDateTime timestamp = message.stamp().isValid()
         ? message.stamp() : QDateTime::currentDateTimeUtc();
     m_messages.append({from, message.to(), message.body(), stableId,
@@ -467,7 +481,8 @@ void ChatController::handleRoomMessage(const QString &roomJid, const QXmppMessag
     const bool outgoing = !nick.isEmpty() && m_roomNicknames.value(roomJid) == nick;
     const QString stableId = !message.originId().isEmpty()
         ? message.originId()
-        : (!message.id().isEmpty() ? message.id() : message.stanzaId());
+        : (!message.id().isEmpty() ? message.id()
+           : (message.stanzaIds().isEmpty() ? QString() : message.stanzaIds().constFirst().id));
     const QDateTime timestamp = message.stamp().isValid()
         ? message.stamp() : QDateTime::currentDateTimeUtc();
 
