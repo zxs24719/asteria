@@ -16,7 +16,6 @@
 #include <QXmppMessage.h>
 #include <QXmppMessageReceiptManager.h>
 #include <QXmppMucManagerV2.h>
-#include <QXmppResultSetReply.h>
 #include <QXmppRosterManager.h>
 #endif
 
@@ -74,7 +73,7 @@ ChatController::ChatController(QObject *parent)
                         appendArchivedMessage(message, m_selectedPeer);
                 });
         connect(m_mamManager, &QXmppMamManager::resultsRecieved, this,
-                [this](const QString &queryId, const QXmppResultSetReply &, bool complete) {
+                [this](const QString &queryId, const auto &, bool complete) {
                     if (queryId == m_historyQueryId && complete) {
                         setHistoryLoading(false);
                         setStatus(QStringLiteral("Archive history loaded"));
