@@ -693,11 +693,17 @@ void ChatController::downloadFile(const QUrl &remoteUrl, const QUrl &localFileUr
         };
 
         if (!m_downloadFailureReason.isEmpty()) {
-            fail(m_downloadFailureReason);
+            const QString reason = m_downloadFailureReason;
+            fail(reason);
             return;
         }
         if (reply->error() != QNetworkReply::NoError) {
             fail(tr("Download failed: %1").arg(reply->errorString()));
+            return;
+        }
+        const int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (statusCode < 200 || statusCode >= 300) {
+            fail(tr("The file server returned HTTP status %1").arg(statusCode));
             return;
         }
         if (reply->url().scheme().compare(QStringLiteral("https"), Qt::CaseInsensitive) != 0) {
