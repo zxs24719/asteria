@@ -437,7 +437,11 @@ bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QStri
                 setStatus(tr("Could not send group message: %1").arg(error->description));
                 return;
             }
-            m_messages.append({m_ownJid, peer, text, id, sentAt, true, false, false});
+            const QString localSender = isRoom
+                ? peer + u'/' + m_roomNicknames.value(peer)
+                : m_ownJid;
+            m_messages.append({localSender, peer, text, id, sentAt,
+                               true, false, false, peer});
             setStatus(tr("Message sent to room"));
         });
     } else {
@@ -447,7 +451,8 @@ bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QStri
                 setStatus(tr("Could not send message: %1").arg(error->description));
                 return;
             }
-            m_messages.append({m_ownJid, peer, text, id, sentAt, true, false, false});
+            m_messages.append({m_ownJid, peer, text, id, sentAt,
+                               true, false, false, peer});
             setStatus(tr("Message sent; awaiting delivery receipt"));
         });
     }
@@ -573,8 +578,7 @@ void ChatController::appendArchivedMessage(const QXmppMessage &message, const QS
         ? message.stamp() : QDateTime::currentDateTimeUtc();
     m_messages.append({message.from(), message.to(), body, stableId,
                        timestamp, message.from().section(u'/', 0, 0) == m_ownJid,
-                       false, true});
-    Q_UNUSED(peer)
+                       false, true, peer});
 }
 
 void ChatController::handleIncomingMessage(const QXmppMessage &message)
@@ -589,6 +593,9 @@ void ChatController::handleIncomingMessage(const QXmppMessage &message)
     const QString from = message.from();
     const QString bareFrom = from.section(u'/', 0, 0);
     const bool isRoomMessage = message.type() == QXmppMessage::GroupChat;
+    const QString conversationJid = isRoomMessage
+        ? bareFrom
+        : (bareFrom == m_ownJid ? message.to().section(u'/', 0, 0) : bareFrom);
     const QString nick = from.section(u'/', 1, 1);
     const bool outgoing = isRoomMessage
         ? (!nick.isEmpty() && m_roomNicknames.value(bareFrom) == nick)
@@ -607,7 +614,7 @@ void ChatController::handleIncomingMessage(const QXmppMessage &message)
     const QDateTime timestamp = message.stamp().isValid()
         ? message.stamp() : QDateTime::currentDateTimeUtc();
     m_messages.append({from, message.to(), body, stableId,
-                       timestamp, outgoing, false, false});
+                       timestamp, outgoing, false, false, conversationJid});
 }
 #endif
 
@@ -629,7 +636,7 @@ void ChatController::handleRoomMessage(const QString &roomJid, const QXmppMessag
         ? message.stamp() : QDateTime::currentDateTimeUtc();
 
     m_messages.append({message.from(), message.to(), body, stableId,
-                       timestamp, outgoing, false, false});
+                       timestamp, outgoing, false, false, roomJid});
 #else
     Q_UNUSED(roomJid)
     Q_UNUSED(message)
