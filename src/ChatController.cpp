@@ -304,7 +304,7 @@ void ChatController::leaveSelectedRoom()
     }
 
     const QString roomJid = m_selectedPeer;
-    const auto room = m_mucManager->findRoom(roomJid);
+    auto room = m_mucManager->findRoom(roomJid);
     if (!room || !room->joined().value()) {
         setStatus(tr("The group chat is no longer joined"));
         return;
@@ -389,7 +389,7 @@ bool ChatController::sendMessage(const QString &body)
             setStatus(tr("The group chat is no longer joined"));
             return false;
         }
-        const auto room = m_mucManager->findRoom(peer);
+        auto room = m_mucManager->findRoom(peer);
         if (!room || !room->joined().value()) {
             setStatus(tr("The group chat is no longer joined"));
             return false;
