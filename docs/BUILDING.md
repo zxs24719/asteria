@@ -19,7 +19,27 @@ pkg-config --modversion QXmppQt6
 pkg-config --list-all | grep -i qxmpp
 ~~~
 
-For other systems or cross-compilation, build QXmpp for the exact Qt kit and target architecture you will use for Asteria. Follow the QXmpp project's own build instructions.
+For other systems or cross-compilation, build QXmpp for the exact Qt kit and target architecture you will use for Asteria. A native Linux example using the current 1.17.2 release is:
+
+~~~sh
+curl -fLO https://download.kde.org/unstable/qxmpp/qxmpp-1.17.2.tar.xz
+tar -xJf qxmpp-1.17.2.tar.xz
+cmake -S qxmpp-1.17.2 -B qxmpp-build -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_INSTALL_PREFIX="$HOME/.local" \
+  -DQT_VERSION_MAJOR=6 \
+  -DBUILD_SHARED=ON \
+  -DBUILD_DOCUMENTATION=OFF \
+  -DBUILD_EXAMPLES=OFF \
+  -DBUILD_TESTS=OFF \
+  -DWITH_GSTREAMER=OFF
+cmake --build qxmpp-build
+cmake --install qxmpp-build
+export PKG_CONFIG_PATH="$HOME/.local/lib/pkgconfig:$HOME/.local/lib/x86_64-linux-gnu/pkgconfig:$PKG_CONFIG_PATH"
+pkg-config --modversion QXmppQt6
+~~~
+
+Use the QXmpp project's own build instructions for any options that differ in a later release. For cross-compilation, build QXmpp with the target Qt kit and toolchain, not the host's native libraries.
 
 The CMake project checks the pkg-config module names QXmppQt6, qxmpp-qt6 and qxmpp, in that order.
 
