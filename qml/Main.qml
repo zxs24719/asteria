@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Window
+import QtQuick.Dialogs
 
 ApplicationWindow {
     id: window
@@ -303,7 +304,26 @@ ApplicationWindow {
                 Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
                 RowLayout {
                     Layout.fillWidth: true
+                    visible: chat.uploading
+                    ProgressBar {
+                        Layout.fillWidth: true
+                        value: chat.uploadProgress
+                    }
+                    Button {
+                        text: qsTr("Cancel upload")
+                        onClicked: chat.cancelFileUpload()
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
                     visible: chat.selectedPeer.length > 0
+                    ToolButton {
+                        text: "📎"
+                        enabled: chat.connected && !chat.uploading
+                        onClicked: attachmentDialog.open()
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Upload a file")
+                    }
                     TextArea {
                         id: composer
                         Layout.fillWidth: true
@@ -427,6 +447,13 @@ ApplicationWindow {
             }
             Label { Layout.fillWidth: true; text: qsTr("Asteria is free software. No password is saved by this prototype."); color: window.muted; wrapMode: Text.WordWrap; font.pixelSize: 10 }
         }
+    }
+
+    FileDialog {
+        id: attachmentDialog
+        title: qsTr("Choose a file to upload")
+        fileMode: FileDialog.OpenFile
+        onAccepted: chat.uploadFile(selectedFile)
     }
 
     Dialog {
