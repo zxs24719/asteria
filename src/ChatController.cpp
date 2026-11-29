@@ -609,7 +609,7 @@ void ChatController::refreshMucServices()
 void ChatController::discoverRooms(const QString &serviceJid)
 {
     const QString service = serviceJid.trimmed().section(u'/', 0, 0);
-    if (service.isEmpty() || !service.contains(u'.')) {
+    if (service.isEmpty() || service.contains(u' ')) {
         setStatus(tr("Choose a valid group chat service"));
         return;
     }
