@@ -1,0 +1,473 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtQuick.Window
+
+ApplicationWindow {
+    id: window
+    width: 1180
+    height: 780
+    minimumWidth: 320
+    minimumHeight: 520
+    property bool compact: width < 760
+    visible: true
+    title: qsTr("Asteria XMPP")
+    color: "#f4f6fb"
+    LayoutMirroring.enabled: Qt.locale().textDirection === Qt.RightToLeft
+    LayoutMirroring.childrenInherit: true
+
+    property color ink: "#1f2937"
+    property color muted: "#718096"
+    property color accent: "#6658d3"
+    property color panel: "#ffffff"
+
+    header: ToolBar {
+        height: 66
+        background: Rectangle { color: "#ffffff"; border.color: "#e7eaf1" }
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 22
+            anchors.rightMargin: 22
+            spacing: 14
+
+            ToolButton {
+                visible: window.compact
+                text: "☰"
+                font.pixelSize: 19
+                onClicked: contactDrawer.open()
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Show conversations")
+            }
+            Rectangle {
+                width: 36; height: 36; radius: 12
+                color: "#6658d3"
+                Text { anchors.centerIn: parent; text: "✦"; color: "white"; font.pixelSize: 23 }
+            }
+            ColumnLayout {
+                spacing: 0
+                Label { text: qsTr("Asteria"); font.pixelSize: 19; font.bold: true; color: window.ink }
+                Label { text: qsTr("An open XMPP space"); font.pixelSize: 11; color: window.muted }
+            }
+            Item { Layout.fillWidth: true }
+            Rectangle {
+                radius: 12; color: chat.connected ? "#e7f7ed" : (chat.connecting ? "#fff6df" : "#eef0f5")
+                implicitWidth: stateLabel.implicitWidth + 24; implicitHeight: 32
+                RowLayout {
+                    anchors.centerIn: parent; spacing: 7
+                    Rectangle { width: 7; height: 7; radius: 4; color: chat.connected ? "#299a58" : (chat.connecting ? "#d79a19" : "#9299a8") }
+                    Label {
+                        id: stateLabel
+                        text: chat.connected ? qsTr("Connected") : (chat.connecting ? qsTr("Connecting") : qsTr("Offline"))
+                        color: chat.connected ? "#247b49" : window.muted
+                        font.pixelSize: 12; font.bold: true
+                    }
+                }
+            }
+            ToolButton {
+                text: "⚙"
+                font.pixelSize: 20
+                onClicked: settingsPopup.open()
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Settings")
+            }
+        }
+    }
+
+    RowLayout {
+        anchors.fill: parent
+        anchors.margins: 18
+        spacing: 16
+
+        Rectangle {
+            visible: !window.compact
+            Layout.preferredWidth: 300
+            Layout.minimumWidth: 240
+            Layout.fillHeight: true
+            radius: 18
+            color: window.panel
+            border.color: "#e7eaf1"
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 17
+                spacing: 13
+                RowLayout {
+                    Layout.fillWidth: true
+                    Label { text: qsTr("Conversations"); font.pixelSize: 17; font.bold: true; color: window.ink }
+                    Item { Layout.fillWidth: true }
+                    Label { text: chat.contacts.length; color: window.muted; font.pixelSize: 12 }
+                }
+                TextField {
+                    id: filterField
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Find a contact")
+                    selectByMouse: true
+                    leftPadding: 38
+                    background: Rectangle { radius: 11; color: "#f4f5f9"; border.color: "#eceef4" }
+                    Label { anchors.left: parent.left; anchors.leftMargin: 13; anchors.verticalCenter: parent.verticalCenter; text: "⌕"; color: window.muted; font.pixelSize: 20 }
+                }
+                ListView {
+                    id: contactList
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    spacing: 5
+                    model: chat.contacts.filter(function(jid) { return jid.toLowerCase().includes(filterField.text.toLowerCase()) })
+                    delegate: Rectangle {
+                        required property string modelData
+                        width: contactList.width
+                        height: 62
+                        radius: 12
+                        color: chat.selectedPeer === modelData ? "#f0efff" : "transparent"
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 9
+                            anchors.rightMargin: 9
+                            spacing: 10
+                            Rectangle {
+                                width: 38; height: 38; radius: 13
+                                color: chat.selectedPeer === modelData ? "#dcd8ff" : "#edf0f7"
+                                Label { anchors.centerIn: parent; text: modelData.length > 0 ? modelData.substring(0, 1).toUpperCase() : "?"; color: window.accent; font.bold: true }
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 3
+                                Label { text: modelData; color: window.ink; font.pixelSize: 12; font.bold: chat.selectedPeer === modelData; elide: Text.ElideRight; Layout.fillWidth: true }
+                                Label { text: qsTr("XMPP contact"); color: window.muted; font.pixelSize: 11 }
+                            }
+                        }
+                        MouseArea { anchors.fill: parent; onClicked: chat.selectContact(modelData) }
+                    }
+                    Label {
+                        anchors.centerIn: parent
+                        width: parent.width - 20
+                        visible: contactList.count === 0
+                        text: chat.contacts.length === 0 ? qsTr("Your contact list is empty. Start a conversation below.") : qsTr("No contacts match your search.")
+                        color: window.muted; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter
+                    }
+                }
+                Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+                Label { text: qsTr("Start a conversation"); font.bold: true; color: window.ink; font.pixelSize: 12 }
+                RowLayout {
+                    Layout.fillWidth: true
+                    TextField {
+                        id: newJid
+                        Layout.fillWidth: true
+                        placeholderText: "alice@example.org"
+                        inputMethodHints: Qt.ImhEmailCharactersOnly
+                        selectByMouse: true
+                        onAccepted: { chat.startChat(text); text = "" }
+                    }
+                    Button {
+                        text: "+"
+                        enabled: newJid.text.trim().length > 2
+                        onClicked: { chat.startChat(newJid.text); newJid.text = "" }
+                        background: Rectangle { radius: 10; color: parent.enabled ? window.accent : "#c6c9d4" }
+                        contentItem: Label { text: parent.text; color: "white"; font.pixelSize: 20; font.bold: true; horizontalAlignment: Text.AlignHCenter }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            radius: 18
+            color: window.panel
+            border.color: "#e7eaf1"
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 18
+                spacing: 12
+                RowLayout {
+                    Layout.fillWidth: true
+                    ColumnLayout {
+                        spacing: 2
+                        Label {
+                            text: chat.selectedPeer.length ? chat.selectedPeer : qsTr("Welcome to Asteria")
+                            color: window.ink; font.pixelSize: 17; font.bold: true
+                        }
+                        Label {
+                            text: chat.selectedPeer.length ? qsTr("Direct XMPP conversation") : qsTr("A calmer home for open messaging")
+                            color: window.muted; font.pixelSize: 11
+                        }
+                    }
+                    Item { Layout.fillWidth: true }
+                    ToolButton {
+                        text: "⋯"; font.pixelSize: 21
+                        enabled: chat.selectedPeer.length > 0
+                        ToolTip.visible: hovered; ToolTip.text: qsTr("Conversation options")
+                    }
+                }
+                Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+
+                Item {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: chat.selectedPeer.length === 0
+                    ColumnLayout {
+                        anchors.centerIn: parent
+                        spacing: 10
+                        Rectangle {
+                            Layout.alignment: Qt.AlignHCenter
+                            width: 82; height: 82; radius: 28; color: "#f0efff"
+                            Label { anchors.centerIn: parent; text: "✦"; color: window.accent; font.pixelSize: 44 }
+                        }
+                        Label { Layout.alignment: Qt.AlignHCenter; text: qsTr("A little more connected."); color: window.ink; font.pixelSize: 19; font.bold: true }
+                        Label {
+                            Layout.maximumWidth: 340
+                            Layout.alignment: Qt.AlignHCenter
+                            text: qsTr("Choose a contact or enter a JID to begin. Your conversations use the open XMPP network.")
+                            color: window.muted; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter
+                        }
+                    }
+                }
+
+                ListView {
+                    id: messageList
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: chat.selectedPeer.length > 0
+                    clip: true
+                    spacing: 11
+                    model: chat.messages
+                    onCountChanged: positionViewAtEnd()
+                    delegate: RowLayout {
+                        required property string body
+                        required property string time
+                        required property bool outgoing
+                        width: messageList.width
+                        layoutDirection: outgoing ? Qt.RightToLeft : Qt.LeftToRight
+                        spacing: 8
+                        Rectangle {
+                            Layout.maximumWidth: Math.min(messageList.width * 0.76, 560)
+                            Layout.preferredWidth: Math.min(messageText.implicitWidth + 28, Math.min(messageList.width * 0.76, 560))
+                            Layout.minimumWidth: 84
+                            implicitHeight: bubbleColumn.implicitHeight + 20
+                            radius: 15
+                            color: outgoing ? "#6658d3" : "#f1f3f8"
+                            ColumnLayout {
+                                id: bubbleColumn
+                                anchors.fill: parent
+                                anchors.margins: 10
+                                spacing: 5
+                                Text {
+                                    id: messageText
+                                    Layout.fillWidth: true
+                                    text: body
+                                    color: outgoing ? "#ffffff" : window.ink
+                                    wrapMode: Text.Wrap
+                                    font.pixelSize: 14
+                                    textFormat: Text.PlainText
+                                }
+                                Label {
+                                    Layout.alignment: Qt.AlignRight
+                                    text: time
+                                    color: outgoing ? "#dedbff" : window.muted
+                                    font.pixelSize: 10
+                                }
+                            }
+                        }
+                        Item { Layout.fillWidth: true }
+                    }
+                    Label {
+                        anchors.centerIn: parent
+                        visible: messageList.count === 0
+                        text: qsTr("No messages here yet. Say hello 👋")
+                        color: window.muted
+                    }
+                }
+
+                Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: chat.selectedPeer.length > 0
+                    TextArea {
+                        id: composer
+                        Layout.fillWidth: true
+                        Layout.minimumHeight: 48
+                        Layout.maximumHeight: 112
+                        placeholderText: qsTr("Write a message…")
+                        wrapMode: TextEdit.Wrap
+                        selectByMouse: true
+                        background: Rectangle { radius: 13; color: "#f5f6fa"; border.color: "#eaedf3" }
+                        Keys.onPressed: function(event) {
+                            if (event.key === Qt.Key_Return && !(event.modifiers & Qt.ShiftModifier)) {
+                                event.accepted = true
+                                if (chat.sendMessage(text)) text = ""
+                            }
+                        }
+                    }
+                    Button {
+                        text: qsTr("Send")
+                        enabled: chat.connected && composer.text.trim().length > 0
+                        Layout.preferredHeight: 48
+                        onClicked: { if (chat.sendMessage(composer.text)) composer.text = "" }
+                        background: Rectangle { radius: 12; color: parent.enabled ? window.accent : "#c6c9d4" }
+                        contentItem: Label { text: parent.text; color: "white"; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: chat.status
+                    color: window.muted
+                    font.pixelSize: 10
+                    elide: Text.ElideRight
+                }
+            }
+        }
+    }
+
+    Drawer {
+        id: contactDrawer
+        edge: Qt.LeftEdge
+        width: Math.min(window.width * 0.88, 340)
+        height: window.height
+        modal: true
+        background: Rectangle { color: "white" }
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 18
+            spacing: 12
+            Label { text: qsTr("Conversations"); font.pixelSize: 18; font.bold: true; color: window.ink }
+            TextField {
+                id: drawerJid
+                Layout.fillWidth: true
+                placeholderText: "alice@example.org"
+                selectByMouse: true
+            }
+            Button {
+                Layout.fillWidth: true
+                text: qsTr("Start a conversation")
+                enabled: drawerJid.text.trim().length > 2
+                onClicked: { chat.startChat(drawerJid.text); drawerJid.text = ""; contactDrawer.close() }
+            }
+            Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+            ListView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 5
+                model: chat.contacts
+                delegate: ItemDelegate {
+                    required property string modelData
+                    width: ListView.view.width
+                    text: modelData
+                    highlighted: chat.selectedPeer === modelData
+                    onClicked: { chat.selectContact(modelData); contactDrawer.close() }
+                }
+            }
+        }
+    }
+
+    Popup {
+        id: settingsPopup
+        x: Math.max(12, window.width - width - 22)
+        y: 58
+        width: 320
+        padding: 18
+        modal: false
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        background: Rectangle { color: "white"; radius: 15; border.color: "#e7eaf1" }
+        ColumnLayout {
+            width: parent.width
+            spacing: 12
+            Label { text: qsTr("Preferences"); font.pixelSize: 16; font.bold: true; color: window.ink }
+            Label { text: qsTr("Interface language"); color: window.muted; font.pixelSize: 12 }
+            ComboBox {
+                id: languagePicker
+                Layout.fillWidth: true
+                model: chat.languages
+                textRole: "name"
+                valueRole: "code"
+                Component.onCompleted: currentIndex = Math.max(0, indexOfValue(chat.language))
+                onActivated: chat.setLanguage(currentValue)
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("A language may be selectable before its translation is contributed. Untranslated text falls back to English.")
+                color: window.muted; wrapMode: Text.WordWrap; font.pixelSize: 11
+            }
+            Button {
+                Layout.fillWidth: true
+                text: chat.connected ? qsTr("Disconnect account") : qsTr("Account sign-in")
+                onClicked: {
+                    settingsPopup.close()
+                    if (chat.connected) chat.disconnectAccount()
+                    else loginDialog.open()
+                }
+            }
+            Label { Layout.fillWidth: true; text: qsTr("Asteria is free software. No password is saved by this prototype."); color: window.muted; wrapMode: Text.WordWrap; font.pixelSize: 10 }
+        }
+    }
+
+    Dialog {
+        id: loginDialog
+        title: qsTr("Connect an XMPP account")
+        modal: true
+        focus: true
+        closePolicy: chat.connected ? Popup.CloseOnEscape | Popup.CloseOnPressOutside : Popup.NoAutoClose
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(window.width - 36, 430)
+        standardButtons: Dialog.NoButton
+        background: Rectangle { color: "white"; radius: 18; border.color: "#e7eaf1" }
+        onOpened: jidField.forceActiveFocus()
+        ColumnLayout {
+            width: parent.width
+            spacing: 12
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Sign in with your XMPP address. Asteria does not save the password in this prototype.")
+                color: window.muted; wrapMode: Text.WordWrap
+            }
+            TextField {
+                id: jidField
+                Layout.fillWidth: true
+                placeholderText: "you@example.org"
+                selectByMouse: true
+                inputMethodHints: Qt.ImhEmailCharactersOnly
+            }
+            TextField {
+                id: passwordField
+                Layout.fillWidth: true
+                placeholderText: qsTr("Password")
+                echoMode: TextInput.Password
+                selectByMouse: true
+                onAccepted: signInButton.clicked()
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: !chat.connected && !chat.connecting && chat.status !== "Not connected"
+                text: chat.status
+                color: "#a34d39"; wrapMode: Text.WordWrap; font.pixelSize: 11
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Button { text: qsTr("Cancel"); enabled: chat.connected; onClicked: loginDialog.close() }
+                Button {
+                    id: signInButton
+                    text: chat.connecting ? qsTr("Connecting…") : qsTr("Connect")
+                    enabled: !chat.connecting && jidField.text.trim().length > 0 && passwordField.text.length > 0
+                    onClicked: {
+                        chat.connectAccount(jidField.text, passwordField.text)
+                        passwordField.text = ""
+                    }
+                    background: Rectangle { radius: 10; color: parent.enabled ? window.accent : "#c6c9d4" }
+                    contentItem: Label { text: parent.text; color: "white"; horizontalAlignment: Text.AlignHCenter }
+                }
+            }
+        }
+        Connections {
+            target: chat
+            function onConnectedChanged() {
+                if (chat.connected) loginDialog.close()
+            }
+        }
+    }
+
+    Component.onCompleted: {
+        if (!chat.connected) loginDialog.open()
+    }
+}

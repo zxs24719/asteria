@@ -1,0 +1,79 @@
+#pragma once
+
+#include "MessageModel.h"
+
+#include <QObject>
+#include <QStringList>
+#include <QTranslator>
+#include <QVariantList>
+
+class QQmlEngine;
+class QXmppClient;
+class QXmppMessage;
+class QXmppRosterManager;
+
+class ChatController final : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
+    Q_PROPERTY(bool connecting READ connecting NOTIFY connectingChanged)
+    Q_PROPERTY(QString status READ status NOTIFY statusChanged)
+    Q_PROPERTY(QString ownJid READ ownJid NOTIFY ownJidChanged)
+    Q_PROPERTY(QString selectedPeer READ selectedPeer NOTIFY selectedPeerChanged)
+    Q_PROPERTY(QStringList contacts READ contacts NOTIFY contactsChanged)
+    Q_PROPERTY(MessageModel *messages READ messages CONSTANT)
+    Q_PROPERTY(QVariantList languages READ languages CONSTANT)
+    Q_PROPERTY(QString language READ language NOTIFY languageChanged)
+
+public:
+    explicit ChatController(QObject *parent = nullptr);
+    ~ChatController() override;
+
+    bool connected() const { return m_connected; }
+    bool connecting() const { return m_connecting; }
+    QString status() const { return m_status; }
+    QString ownJid() const { return m_ownJid; }
+    QString selectedPeer() const { return m_selectedPeer; }
+    QStringList contacts() const { return m_contacts; }
+    MessageModel *messages() { return &m_messages; }
+    QVariantList languages() const;
+    QString language() const { return m_language; }
+
+    void setQmlEngine(QQmlEngine *engine);
+
+    Q_INVOKABLE void connectAccount(const QString &jid, const QString &password);
+    Q_INVOKABLE void disconnectAccount();
+    Q_INVOKABLE void selectContact(const QString &jid);
+    Q_INVOKABLE void startChat(const QString &jid);
+    Q_INVOKABLE bool sendMessage(const QString &body);
+    Q_INVOKABLE void setLanguage(const QString &localeCode);
+
+signals:
+    void connectedChanged();
+    void connectingChanged();
+    void statusChanged();
+    void ownJidChanged();
+    void selectedPeerChanged();
+    void contactsChanged();
+    void languageChanged();
+
+private:
+    void setStatus(const QString &status);
+    void setConnected(bool connected);
+    void setConnecting(bool connecting);
+    void refreshRoster();
+    void handleIncomingMessage(const QXmppMessage &message);
+
+    QXmppClient *m_client = nullptr;
+    QXmppRosterManager *m_rosterManager = nullptr;
+    MessageModel m_messages;
+    QString m_status = QStringLiteral("Not connected");
+    QString m_ownJid;
+    QString m_selectedPeer;
+    QStringList m_contacts;
+    QString m_language = QStringLiteral("en_GB");
+    QTranslator m_translator;
+    QQmlEngine *m_engine = nullptr;
+    bool m_connected = false;
+    bool m_connecting = false;
+};

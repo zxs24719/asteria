@@ -1,0 +1,81 @@
+cmake_minimum_required(VERSION 3.24)
+
+project(AsteriaXMPP VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
+set(CMAKE_AUTOUIC ON)
+
+if(MSVC)
+    add_compile_options(/utf-8)
+endif()
+
+option(ASTERIA_REQUIRE_QXMPP "Fail configuration when QXmpp is not found" ON)
+
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 LinguistTools)
+find_package(PkgConfig QUIET)
+
+# QXmpp installs a pkg-config file. Debian's Qt 6 development package uses
+# the module name QXmppQt6; other packagers may use a lower-case name.
+# QXmpp 1.15+ is required for the modern Qt 6 manager APIs used here.
+if(PkgConfig_FOUND)
+    pkg_check_modules(QXMPP QUIET IMPORTED_TARGET "QXmppQt6>=1.15")
+    if(NOT QXMPP_FOUND)
+        pkg_check_modules(QXMPP QUIET IMPORTED_TARGET "qxmpp-qt6>=1.15")
+    endif()
+    if(NOT QXMPP_FOUND)
+        pkg_check_modules(QXMPP QUIET IMPORTED_TARGET "qxmpp>=1.15")
+    endif()
+endif()
+if(NOT QXMPP_FOUND AND ASTERIA_REQUIRE_QXMPP)
+    message(FATAL_ERROR
+        "QXmpp 1.15+ was not found. Install a Qt 6 build of QXmpp and ensure its "
+        ".pc file is visible through PKG_CONFIG_PATH. See docs/BUILDING.md.")
+endif()
+
+qt_add_executable(AsteriaXMPP
+    src/main.cpp
+    src/ChatController.cpp
+    src/ChatController.h
+    src/MessageModel.cpp
+    src/MessageModel.h
+    src/LanguageCatalog.cpp
+    src/LanguageCatalog.h
+)
+
+qt_add_qml_module(AsteriaXMPP
+    URI Asteria
+    VERSION 1.0
+    QML_FILES
+        qml/Main.qml
+)
+
+if(QXMPP_FOUND)
+    target_link_libraries(AsteriaXMPP PRIVATE PkgConfig::QXMPP)
+    target_compile_definitions(AsteriaXMPP PRIVATE ASTERIA_WITH_QXMPP=1)
+else()
+    target_compile_definitions(AsteriaXMPP PRIVATE ASTERIA_WITH_QXMPP=0)
+endif()
+
+target_link_libraries(AsteriaXMPP PRIVATE
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Qml
+    Qt6::Quick
+    Qt6::QuickControls2
+)
+
+qt_add_translations(AsteriaXMPP
+    TS_FILES
+        translations/asteria_zh_CN.ts
+    RESOURCE_PREFIX "/i18n"
+)
+
+if(ANDROID)
+    set_property(TARGET AsteriaXMPP PROPERTY QT_ANDROID_PACKAGE_SOURCE_DIR
+        "${CMAKE_CURRENT_SOURCE_DIR}/android")
+endif()
+
+install(TARGETS AsteriaXMPP RUNTIME DESTINATION bin)

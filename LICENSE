@@ -1,0 +1,10 @@
+This project is licensed under the GNU General Public License, version 3 or
+(at your option) any later version.
+
+You should have received a copy of the GNU General Public License along with
+this program. If not, see <https://www.gnu.org/licenses/>.
+
+The QXmpp dependency is a separate work and is licensed under the GNU Lesser
+General Public License, version 2.1 or (at your option) any later version.
+Consult the QXmpp project for its complete notices and licence texts:
+<https://invent.kde.org/libraries/qxmpp>.

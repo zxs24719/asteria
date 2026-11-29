@@ -1,0 +1,128 @@
+#include "LanguageCatalog.h"
+
+#include <QVariantMap>
+#include <iterator>
+
+QVariantList asteriaLanguageCatalog()
+{
+    // This is a locale selector/catalogue, not a claim that every locale has
+    // a complete translation bundled. Missing catalogues deliberately fall
+    // back to British English. Contributors can add Qt Linguist .ts files.
+    static const struct { const char *code; const char *name; } entries[] = {
+        {"en_GB", "English (United Kingdom)"}, {"en_US", "English (United States)"},
+        {"zh_CN", "简体中文"}, {"zh_TW", "繁體中文"}, {"zh_HK", "繁體中文（香港）"},
+        {"es", "Español"}, {"es_MX", "Español (México)"}, {"fr", "Français"},
+        {"de", "Deutsch"}, {"pt", "Português"}, {"pt_BR", "Português (Brasil)"},
+        {"ru", "Русский"}, {"ar", "العربية"}, {"hi", "हिन्दी"}, {"ja", "日本語"},
+        {"ko", "한국어"}, {"it", "Italiano"}, {"nl", "Nederlands"}, {"sv", "Svenska"},
+        {"no", "Norsk"}, {"nb", "Norsk bokmål"}, {"nn", "Norsk nynorsk"}, {"da", "Dansk"},
+        {"fi", "Suomi"}, {"is", "Íslenska"}, {"pl", "Polski"}, {"cs", "Čeština"},
+        {"sk", "Slovenčina"}, {"uk", "Українська"}, {"bg", "Български"}, {"sr", "Српски"},
+        {"hr", "Hrvatski"}, {"bs", "Bosanski"}, {"sl", "Slovenščina"}, {"mk", "Македонски"},
+        {"sq", "Shqip"}, {"el", "Ελληνικά"}, {"tr", "Türkçe"}, {"az", "Azərbaycanca"},
+        {"ka", "ქართული"}, {"hy", "Հայերեն"}, {"he", "עברית"}, {"fa", "فارسی"},
+        {"ur", "اردو"}, {"bn", "বাংলা"}, {"pa", "ਪੰਜਾਬੀ"}, {"gu", "ગુજરાતી"},
+        {"mr", "मराठी"}, {"ne", "नेपाली"}, {"si", "සිංහල"}, {"ta", "தமிழ்"},
+        {"te", "తెలుగు"}, {"kn", "ಕನ್ನಡ"}, {"ml", "മലയാളം"}, {"th", "ไทย"},
+        {"lo", "ລາວ"}, {"km", "ខ្មែរ"}, {"my", "မြန်မာ"}, {"vi", "Tiếng Việt"},
+        {"id", "Bahasa Indonesia"}, {"ms", "Bahasa Melayu"}, {"fil", "Filipino"},
+        {"sw", "Kiswahili"}, {"am", "አማርኛ"}, {"ha", "Hausa"}, {"yo", "Yorùbá"},
+        {"ig", "Asụsụ Igbo"}, {"zu", "isiZulu"}, {"xh", "isiXhosa"}, {"af", "Afrikaans"},
+        {"ak", "Akan"}, {"ee", "Eʋegbe"}, {"ff", "Fulfulde"}, {"wo", "Wolof"},
+        {"so", "Soomaali"}, {"om", "Afaan Oromoo"}, {"rw", "Ikinyarwanda"},
+        {"rn", "Ikirundi"}, {"sn", "chiShona"}, {"st", "Sesotho"}, {"tn", "Setswana"},
+        {"ts", "itsonga"}, {"ss", "siSwati"}, {"ve", "Tshivenḓa"}, {"nr", "isiNdebele"},
+        {"ny", "Chichewa"}, {"mg", "Malagasy"}, {"lg", "Luganda"}, {"nso", "Sepedi"},
+        {"bem", "Ichibemba"}, {"lua", "Tshiluba"}, {"ln", "Lingála"}, {"kg", "Kikongo"},
+        {"lu", "Tshiluba (Luba-Katanga)"}, {"dje", "Zarma"}, {"ks", "कॉशुर"},
+        {"ksb", "Shambala"}, {"kln", "Kalenjin"}, {"luo", "Dholuo"},
+        {"rwk", "Kiruwa"}, {"nus", "Thok Nath"}, {"ti", "ትግርኛ"},
+        {"dz", "རྫོང་ཁ"}, {"bo", "བོད་སྐད"}, {"ug", "ئۇيغۇرچە"},
+        {"kk", "Қазақша"}, {"ky", "Кыргызча"}, {"uz", "Oʻzbekcha"},
+        {"tg", "Тоҷикӣ"}, {"tk", "Türkmençe"}, {"mn", "Монгол"},
+        {"ba", "Башҡортса"}, {"tt", "Татарча"}, {"cv", "Чӑвашла"},
+        {"sah", "Саха тыла"}, {"ce", "Нохчийн"}, {"os", "Ирон"},
+        {"ab", "Аҧсуа"}, {"av", "Магӏарул мацӏ"}, {"lez", "Лезги чӏал"},
+        {"ady", "Адыгабзэ"}, {"kbd", "Адыгэбзэ"}, 
+        {"be", "Беларуская"}, {"lt", "Lietuvių"}, {"lv", "Latviešu"},
+        {"et", "Eesti"}, {"ga", "Gaeilge"}, {"gd", "Gàidhlig"}, {"cy", "Cymraeg"},
+        {"br", "Brezhoneg"}, {"eu", "Euskara"}, {"ca", "Català"}, {"gl", "Galego"},
+        {"oc", "Occitan"}, {"ast", "Asturianu"}, {"an", "Aragonés"},
+        {"rm", "Rumantsch"}, {"fur", "Furlan"}, {"sc", "Sardu"}, {"co", "Corsu"},
+        {"lij", "Lìgure"}, {"pms", "Piemontèis"}, {"vec", "Vèneto"}, {"lmo", "Lombard"},
+        {"nap", "Nnapulitano"}, {"scn", "Sicilianu"}, {"srd", "Sardu"},
+        {"ro", "Română"}, {"hu", "Magyar"}, {"mt", "Malti"}, {"lb", "Lëtzebuergesch"},
+        {"fy", "Frysk"}, {"yi", "ייִדיש"}, {"eo", "Esperanto"}, {"la", "Latina"},
+        {"ia", "Interlingua"}, {"ie", "Interlingue"}, {"vo", "Volapük"},
+        {"jv", "Basa Jawa"}, {"su", "Basa Sunda"}, {"ace", "Acehnese"},
+        {"ban", "Basa Bali"}, {"bug", "Basa Ugi"}, {"min", "Baso Minangkabau"},
+        {"mad", "Madhurâ"}, {"bjn", "Banjar"}, {"bbc", "Batak Toba"},
+        {"mak", "Makassarese"}, {"sas", "Sasak"}, {"tet", "Tetum"},
+        {"ceb", "Cebuano"}, {"ilo", "Ilokano"}, {"hil", "Hiligaynon"},
+        {"war", "Waray"}, {"pam", "Kapampangan"}, {"bcl", "Bikol"},
+        {"tsg", "Tausug"}, {"mrw", "Maranao"}, {"pag", "Pangasinan"},
+        {"yue", "粵語"}, {"wuu", "吳語"}, {"nan", "閩南語"}, {"hak", "客家話"},
+        {"gan", "赣语"}, {"lzh", "文言"}, {"cjy", "晋语"}, {"hsn", "湘语"},
+        {"ii", "ꆈꌠꉙ"}, {"za", "Vahcuengh"}, {"hak_CN", "客家話（中国）"},
+        {"yue_HK", "粵語（香港）"}, {"nan_TW", "閩南語（臺灣）"},
+        {"pap", "Papiamentu"}, {"ht", "Kreyòl ayisyen"}, {"qu", "Runasimi"},
+        {"ay", "Aymar aru"}, {"gn", "Avañe’ẽ"}, {"arn", "Mapudungun"},
+        {"nah", "Nāhuatl"}, {"chr", "ᏣᎳᎩ"}, {"iu", "ᐃᓄᒃᑎᑐᑦ"},
+        {"cr", "Nēhiyawēwin"}, {"oj", "Anishinaabemowin"}, {"kl", "Kalaallisut"},
+        {"mi", "Te Reo Māori"}, {"sm", "Gagana Sāmoa"}, {"to", "Lea faka-Tonga"},
+        {"fj", "Na Vosa Vakaviti"}, {"ty", "Reo Tahiti"}, {"haw", "ʻŌlelo Hawaiʻi"},
+        {"mh", "Kajin M̧ajeļ"}, {"gil", "Taetae ni Kiribati"}, {"tvl", "Gana Tuvalu"},
+        {"bi", "Bislama"}, {"tpi", "Tok Pisin"}, {"fj_FJ", "Vosa Vakaviti (Fiji)"},
+        {"pap_CW", "Papiamentu (Curaçao)"}, {"es_419", "Español (Latinoamérica)"},
+        {"fr_CA", "Français (Canada)"}, {"fr_CH", "Français (Suisse)"},
+        {"de_AT", "Deutsch (Österreich)"}, {"de_CH", "Deutsch (Schweiz)"},
+        {"it_CH", "Italiano (Svizzera)"}, {"nl_BE", "Vlaams"},
+        {"pt_AO", "Português (Angola)"}, {"pt_MZ", "Português (Moçambique)"},
+        {"ar_EG", "العربية (مصر)"}, {"ar_MA", "العربية (المغرب)"},
+        {"ar_SA", "العربية (السعودية)"}, {"fa_AF", "دری"}, {"ku", "Kurdî"},
+        {"ckb", "کوردیی ناوەندی"}, {"ps", "پښتو"}, {"sd", "سنڌي"},
+         {"dv", "ދިވެހި"}, {"or", "ଓଡ଼ିଆ"},
+        {"as", "অসমীয়া"}, {"mni", "মৈতৈলোন্"}, {"doi", "डोगरी"},
+        {"sa", "संस्कृतम्"}, {"kok", "कोंकणी"}, {"brx", "बड़ो"},
+        {"sat", "ᱥᱟᱱᱛᱟᱲᱤ"}, {"mai", "मैथिली"}, {"bho", "भोजपुरी"},
+        {"awa", "अवधी"}, {"hne", "छत्तीसगढ़ी"}, {"raj", "राजस्थानी"},
+        {"doi_IN", "डोगरी (भारत)"}, {"ne_IN", "नेपाली (भारत)"},
+        {"kok_IN", "कोंकणी (भारत)"}, {"ks_IN", "कॉशुर (भारत)"},
+        {"yue_CN", "粵語（中国内地）"}, {"zh_SG", "简体中文（新加坡）"},
+        {"zh_MO", "繁體中文（澳門）"}, {"es_AR", "Español (Argentina)"},
+        {"es_ES", "Español (España)"}, {"es_CL", "Español (Chile)"},
+        {"es_CO", "Español (Colombia)"}, {"es_PE", "Español (Perú)"},
+        {"en_AU", "English (Australia)"}, {"en_CA", "English (Canada)"},
+        {"en_IN", "English (India)"}, {"en_ZA", "English (South Africa)"},
+        {"en_NZ", "English (New Zealand)"}, {"en_IE", "English (Ireland)"},
+        {"sw_KE", "Kiswahili (Kenya)"}, {"sw_TZ", "Kiswahili (Tanzania)"},
+        {"ha_NG", "Hausa (Nigeria)"}, {"yo_NG", "Yorùbá (Nigeria)"},
+        {"ig_NG", "Igbo (Nigeria)"}, {"am_ET", "አማርኛ (ኢትዮጵያ)"},
+        {"om_ET", "Afaan Oromoo (Itoophiyaa)"}, {"so_SO", "Soomaali (Soomaaliya)"},
+        {"km_KH", "ខ្មែរ (កម្ពុជា)"}, {"lo_LA", "ລາວ (ລາວ)"},
+        {"my_MM", "မြန်မာ (မြန်မာ)"}, {"vi_VN", "Tiếng Việt (Việt Nam)"},
+        {"id_ID", "Bahasa Indonesia (Indonesia)"}, {"ms_MY", "Bahasa Melayu (Malaysia)"},
+        {"th_TH", "ไทย (ประเทศไทย)"}, {"ja_JP", "日本語（日本）"},
+        {"ko_KR", "한국어 (대한민국)"}, {"hi_IN", "हिन्दी (भारत)"},
+        {"bn_BD", "বাংলা (বাংলাদেশ)"}, {"bn_IN", "বাংলা (ভারত)"},
+        {"ur_PK", "اردو (پاکستان)"}, {"ur_IN", "اردو (بھارت)"},
+        {"fa_IR", "فارسی (ایران)"}, {"tr_TR", "Türkçe (Türkiye)"},
+        {"az_AZ", "Azərbaycanca (Azərbaycan)"}, {"kk_KZ", "Қазақша (Қазақстан)"},
+        {"uz_UZ", "Oʻzbekcha (Oʻzbekiston)"}, {"ky_KG", "Кыргызча (Кыргызстан)"},
+        {"mn_MN", "Монгол (Монгол)"}, {"he_IL", "עברית (ישראל)"},
+        {"el_GR", "Ελληνικά (Ελλάδα)"}, {"ro_MD", "Română (Moldova)"},
+        {"sr_Latn", "Srpski (latinica)"}, {"sr_Cyrl", "Српски (ћирилица)"},
+        {"az_Cyrl", "Азәрбајҹанҹа (кириллица)"}, {"uz_Cyrl", "Ўзбекча (кирилл)"},
+        {"pa_Arab", "پنجابی (شاہ مکھی)"}, {"pa_Guru", "ਪੰਜਾਬੀ (ਗੁਰਮੁਖੀ)"}
+    };
+
+    QVariantList result;
+    result.reserve(static_cast<qsizetype>(std::size(entries)));
+    for (const auto &entry : entries) {
+        QVariantMap item;
+        item.insert(QStringLiteral("code"), QString::fromUtf8(entry.code));
+        item.insert(QStringLiteral("name"), QString::fromUtf8(entry.name));
+        result.append(item);
+    }
+    return result;
+}
