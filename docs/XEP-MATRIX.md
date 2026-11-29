@@ -14,6 +14,7 @@ This is an implementation ledger for Asteria, not a claim of feature parity with
 | XEP-0280 | Message Carbons | QXmpp Carbon manager registered; multi-resource behaviour still needs tests. |
 | XEP-0313 | Message Archive Management | User-triggered archive retrieval for the selected JID. The current flow is not paginated and uses QXmpp's legacy signal API. |
 | XEP-0359 | Unique and Stable Stanza IDs | Outgoing messages set an origin ID; de-duplication is scoped to the normalised sender/recipient pair and delivery receipts are matched to the peer JID. Full stanza-ID authority and forwarding semantics are not implemented. |
+| XEP-0066 | Out of Band Data | Basic outbound file links include OOB URL metadata; incoming OOB URLs are appended to the displayed message text. No automatic download or safe-preview flow yet. |
 | XEP-0363 | HTTP File Upload | Basic upload from a local file picker through the server-advertised upload service; progress and cancellation are surfaced, and the resulting HTTPS URL is sent as a chat message. Downloads, inline file-share metadata, previews and end-to-end encrypted upload are not implemented. |
 
 ## Known library capabilities not yet exposed as complete Asteria workflows
