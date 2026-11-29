@@ -8,8 +8,8 @@ This is an implementation ledger for Asteria, not a claim of feature parity with
 |---|---|---|
 | RFC 6120 | XMPP core stream, authentication and transport | Delegated to QXmpp; basic sign-in path exists. |
 | RFC 6121 | Instant messaging and presence | Direct text messaging and roster retrieval are wired; presence controls and full state handling remain incomplete. |
-| XEP-0030 | Service Discovery | QXmpp discovery manager registered; no general discovery UI. |
-| XEP-0045 | Multi-User Chat | Join by JID, group messages, leave, live participant list (nickname, disclosed JID, role and affiliation), subject and nickname changes, and role-none kick when permitted. Room discovery, invitations, bans/affiliation management and room configuration UI remain outstanding. |
+| XEP-0030 | Service Discovery | QXmpp discovery manager registered; the client lists advertised MUC services and queries a selected service's public room items. General entity discovery, info forms and arbitrary feature inspection remain outstanding. |
+| XEP-0045 | Multi-User Chat | Join by JID, group messages, leave, live participant list (nickname, disclosed JID, role and affiliation), subject and nickname changes, role-none kick when permitted, mediated invitations (send/receive/accept/decline) and password-aware joining. Ban/affiliation management and room configuration UI remain outstanding. |
 | XEP-0184 | Message Delivery Receipts | Direct messages request a delivery receipt; the receipt manager updates sent-message delivery status. Not a read receipt. |
 | XEP-0280 | Message Carbons | QXmpp Carbon manager registered; multi-resource behaviour still needs tests. |
 | XEP-0313 | Message Archive Management | User-triggered archive retrieval for the selected JID. The current flow is not paginated and uses QXmpp's legacy signal API. |

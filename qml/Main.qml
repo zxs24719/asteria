@@ -14,6 +14,7 @@ ApplicationWindow {
     property url pendingUploadFile: ""
     property url pendingDownloadUrl: ""
     property string pendingKickNickname: ""
+    property string activeInvitationRoom: ""
     visible: true
     title: qsTr("Asteria XMPP")
     color: "#f4f6fb"
@@ -510,6 +511,33 @@ ApplicationWindow {
                 color: window.muted
                 elide: Text.ElideMiddle
             }
+            Label { text: qsTr("Invite someone"); color: window.ink; font.bold: true }
+            RowLayout {
+                Layout.fillWidth: true
+                TextField {
+                    id: roomInviteJidField
+                    Layout.fillWidth: true
+                    placeholderText: "person@example.org"
+                    selectByMouse: true
+                    inputMethodHints: Qt.ImhEmailCharactersOnly
+                }
+                Button {
+                    text: qsTr("Invite")
+                    enabled: chat.connected && roomInviteJidField.text.trim().length > 2
+                    onClicked: {
+                        chat.inviteRoomParticipant(roomInviteJidField.text, roomInviteReasonField.text)
+                        roomInviteJidField.clear()
+                        roomInviteReasonField.clear()
+                    }
+                }
+            }
+            TextField {
+                id: roomInviteReasonField
+                Layout.fillWidth: true
+                placeholderText: qsTr("Optional invitation message")
+                selectByMouse: true
+            }
+            Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
             Label { text: qsTr("Room subject"); color: window.ink; font.bold: true }
             RowLayout {
                 Layout.fillWidth: true
@@ -626,6 +654,55 @@ ApplicationWindow {
                         chat.kickRoomParticipant(window.pendingKickNickname)
                         kickConfirmDialog.close()
                     }
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: roomInvitationDialog
+        title: qsTr("Group chat invitation")
+        modal: true
+        focus: true
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(window.width - 36, 430)
+        standardButtons: Dialog.NoButton
+        background: Rectangle { color: "white"; radius: 18; border.color: "#e7eaf1" }
+        onOpened: invitationNicknameField.forceActiveFocus()
+        ColumnLayout {
+            width: parent.width
+            spacing: 12
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("%1 invited you to %2").arg(chat.roomInvitations.length
+                    ? chat.roomInvitations[0].inviter : "").arg(window.activeInvitationRoom)
+                color: window.ink
+                wrapMode: Text.WordWrap
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: chat.roomInvitations.length > 0 && chat.roomInvitations[0].reason.length > 0
+                text: chat.roomInvitations.length ? chat.roomInvitations[0].reason : ""
+                color: window.muted
+                wrapMode: Text.WordWrap
+            }
+            TextField {
+                id: invitationNicknameField
+                Layout.fillWidth: true
+                placeholderText: qsTr("Nickname to use in this room")
+                selectByMouse: true
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Button {
+                    text: qsTr("Decline")
+                    onClicked: chat.declineRoomInvitation(window.activeInvitationRoom)
+                }
+                Button {
+                    text: qsTr("Accept invitation")
+                    enabled: invitationNicknameField.text.trim().length > 0
+                    onClicked: chat.acceptRoomInvitation(window.activeInvitationRoom, invitationNicknameField.text)
                 }
             }
         }
@@ -761,6 +838,15 @@ ApplicationWindow {
                 placeholderText: qsTr("Nickname")
                 selectByMouse: true
             }
+            Button {
+                Layout.fillWidth: true
+                text: qsTr("Browse group chat services and rooms…")
+                enabled: chat.connected
+                onClicked: {
+                    chat.refreshMucServices()
+                    roomDirectoryDialog.open()
+                }
+            }
             RowLayout {
                 Layout.fillWidth: true
                 Item { Layout.fillWidth: true }
@@ -776,6 +862,78 @@ ApplicationWindow {
                     background: Rectangle { radius: 10; color: parent.enabled ? window.accent : "#c6c9d4" }
                     contentItem: Label { text: parent.text; color: "white"; horizontalAlignment: Text.AlignHCenter }
                 }
+            }
+        }
+    }
+
+    Dialog {
+        id: roomDirectoryDialog
+        title: qsTr("Discover group chat rooms")
+        modal: true
+        focus: true
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(window.width - 36, 500)
+        height: Math.min(window.height - 48, 600)
+        standardButtons: Dialog.NoButton
+        background: Rectangle { color: "white"; radius: 18; border.color: "#e7eaf1" }
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 18
+            spacing: 10
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Select a MUC service to query its public room directory. Servers may hide rooms or refuse directory requests.")
+                color: window.muted
+                wrapMode: Text.WordWrap
+            }
+            Label { text: qsTr("Group chat services"); color: window.ink; font.bold: true }
+            ListView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 110
+                clip: true
+                model: chat.mucServices
+                delegate: RowLayout {
+                    required property string modelData
+                    width: ListView.view.width
+                    Label { Layout.fillWidth: true; text: modelData; color: window.ink; elide: Text.ElideRight }
+                    Button {
+                        text: qsTr("Browse")
+                        onClicked: chat.discoverRooms(modelData)
+                    }
+                }
+                footer: Label {
+                    visible: chat.mucServices.length === 0
+                    text: qsTr("No MUC service has been advertised yet.")
+                    color: window.muted
+                }
+            }
+            Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+            RowLayout {
+                Layout.fillWidth: true
+                Label { text: qsTr("Public rooms"); color: window.ink; font.bold: true }
+                Item { Layout.fillWidth: true }
+                Label { text: chat.discoveredRooms.length; color: window.muted }
+            }
+            ListView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                model: chat.discoveredRooms
+                delegate: ItemDelegate {
+                    required property string jid
+                    required property string name
+                    width: ListView.view.width
+                    text: name + "  ·  " + jid
+                    onClicked: {
+                        roomJidField.text = jid
+                        roomDirectoryDialog.close()
+                    }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Button { text: qsTr("Close"); onClicked: roomDirectoryDialog.close() }
             }
         }
     }
@@ -841,6 +999,23 @@ ApplicationWindow {
             target: chat
             function onConnectedChanged() {
                 if (chat.connected) loginDialog.close()
+            }
+        }
+    }
+
+    Connections {
+        target: chat
+        function onRoomInvitationsChanged() {
+            if (chat.roomInvitations.length === 0) {
+                roomInvitationDialog.close()
+                window.activeInvitationRoom = ""
+            } else if (!roomInvitationDialog.opened) {
+                window.activeInvitationRoom = chat.roomInvitations[0].roomJid
+                invitationNicknameField.text = ""
+                roomInvitationDialog.open()
+            } else if (!chat.roomInvitations.some(invitation => invitation.roomJid === window.activeInvitationRoom)) {
+                window.activeInvitationRoom = chat.roomInvitations[0].roomJid
+                invitationNicknameField.text = ""
             }
         }
     }

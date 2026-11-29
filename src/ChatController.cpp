@@ -59,7 +59,7 @@ ChatController::ChatController(QObject *parent)
     m_rosterManager = m_client->findExtension<QXmppRosterManager>();
 
     // MUC v2 relies on service discovery, so register discovery first.
-    m_client->addNewExtension<QXmppDiscoveryManager>();
+    m_discoveryManager = m_client->addNewExtension<QXmppDiscoveryManager>();
     m_client->addNewExtension<QXmppCarbonManagerV2>();
     m_mamManager = m_client->addNewExtension<QXmppMamManager>();
     m_receiptManager = m_client->addNewExtension<QXmppMessageReceiptManager>();
@@ -69,6 +69,7 @@ ChatController::ChatController(QObject *parent)
     connect(m_client, &QXmppClient::connected, this, [this] {
         setConnecting(false);
         setConnected(true);
+        refreshMucServices();
         setStatus(tr("Connected securely; waiting for roster"));
     });
     connect(m_client, &QXmppClient::disconnected, this, [this] {
@@ -82,6 +83,13 @@ ChatController::ChatController(QObject *parent)
             m_activeUpload->cancel();
         m_joinedRooms.clear();
         m_roomNicknames.clear();
+        m_pendingRoomPasswords.clear();
+        m_pendingRoomInviters.clear();
+        m_roomInvitations.clear();
+        emit roomInvitationsChanged();
+        m_mucServices.clear();
+        m_discoveredRooms.clear();
+        emit mucDirectoryChanged();
         setSelectedIsRoom(false);
         setStatus(tr("Disconnected"));
     });
@@ -94,6 +102,31 @@ ChatController::ChatController(QObject *parent)
     connect(m_client, &QXmppClient::messageReceived,
             this, &ChatController::handleIncomingMessage);
     if (m_mucManager) {
+        m_mucServicesNotifier = m_mucManager->mucServices().addNotifier(
+            [this] { refreshMucServices(); });
+        connect(m_mucManager, &QXmppMucManagerV2::invitationReceived,
+                this, [this](const QString &roomJid, const QXmpp::Muc::Invite &invite,
+                             const QString &password) {
+                    const QString cleanRoom = roomJid.section(u'/', 0, 0);
+                    m_pendingRoomPasswords.insert(cleanRoom, password);
+                    m_pendingRoomInviters.insert(cleanRoom, invite.from());
+                    QVariantMap entry {
+                        {QStringLiteral("roomJid"), cleanRoom},
+                        {QStringLiteral("inviter"), invite.from()},
+                        {QStringLiteral("reason"), invite.reason()}
+                    };
+                    for (qsizetype i = 0; i < m_roomInvitations.size(); ++i) {
+                        if (m_roomInvitations.at(i).toMap().value(QStringLiteral("roomJid")).toString() == cleanRoom) {
+                            m_roomInvitations[i] = entry;
+                            emit roomInvitationsChanged();
+                            setStatus(tr("Updated invitation to %1").arg(cleanRoom));
+                            return;
+                        }
+                    }
+                    m_roomInvitations.append(entry);
+                    emit roomInvitationsChanged();
+                    setStatus(tr("New group chat invitation from %1").arg(invite.from()));
+                });
         connect(m_mucManager, &QXmppMucManagerV2::messageReceived,
                 this, &ChatController::handleRoomMessage);
         connect(m_mucManager, &QXmppMucManagerV2::participantJoined,
@@ -428,6 +461,12 @@ void ChatController::startChat(const QString &jid)
 
 void ChatController::joinRoom(const QString &roomJid, const QString &nickname)
 {
+    joinRoomInternal(roomJid, nickname, {});
+}
+
+void ChatController::joinRoomInternal(const QString &roomJid, const QString &nickname,
+                                      const QString &password)
+{
     const QString cleanRoom = roomJid.trimmed().section(u'/', 0, 0);
     const QString cleanNickname = nickname.trimmed();
     if (!cleanRoom.contains(u'@') || cleanNickname.isEmpty()) {
@@ -441,7 +480,7 @@ void ChatController::joinRoom(const QString &roomJid, const QString &nickname)
     }
 
     setStatus(tr("Joining %1…").arg(cleanRoom));
-    m_mucManager->joinRoom(cleanRoom, cleanNickname).then(
+    m_mucManager->joinRoom(cleanRoom, cleanNickname, std::nullopt, password).then(
         this, [this, cleanRoom, cleanNickname](auto result) {
             if (const auto *room = std::get_if<QXmppMucRoomV2>(&result)) {
                 Q_UNUSED(room)
@@ -455,6 +494,7 @@ void ChatController::joinRoom(const QString &roomJid, const QString &nickname)
 
             m_joinedRooms.insert(cleanRoom);
             m_roomNicknames.insert(cleanRoom, cleanNickname);
+            removeRoomInvitation(cleanRoom);
             if (!m_contacts.contains(cleanRoom)) {
                 m_contacts.append(cleanRoom);
                 m_contacts.sort(Qt::CaseInsensitive);
@@ -465,11 +505,146 @@ void ChatController::joinRoom(const QString &roomJid, const QString &nickname)
             fetchArchivedHistory();
         });
 #else
-    Q_UNUSED(cleanNickname)
+    Q_UNUSED(password)
     setStatus(tr("QXmpp support is unavailable in this build"));
 #endif
 }
 
+void ChatController::removeRoomInvitation(const QString &roomJid)
+{
+    m_pendingRoomPasswords.remove(roomJid);
+    m_pendingRoomInviters.remove(roomJid);
+    for (qsizetype i = m_roomInvitations.size() - 1; i >= 0; --i) {
+        if (m_roomInvitations.at(i).toMap().value(QStringLiteral("roomJid")).toString() == roomJid)
+            m_roomInvitations.removeAt(i);
+    }
+    emit roomInvitationsChanged();
+}
+
+void ChatController::inviteRoomParticipant(const QString &jid, const QString &reason)
+{
+    const QString invitee = jid.trimmed().section(u'/', 0, 0);
+    if (!invitee.contains(u'@')) {
+        setStatus(tr("Enter a valid invitee JID"));
+        return;
+    }
+#if ASTERIA_WITH_QXMPP
+    if (!m_selectedIsRoom || !m_mucManager || !m_client || !m_client->isConnected()) {
+        setStatus(tr("Select a joined group chat first"));
+        return;
+    }
+    auto room = m_mucManager->findRoom(m_selectedPeer);
+    if (!room || !room->joined().value()) {
+        setStatus(tr("The group chat is no longer joined"));
+        return;
+    }
+
+    QXmpp::Muc::Invite invitation;
+    invitation.setTo(invitee);
+    invitation.setReason(reason.trimmed());
+    const QString roomJid = m_selectedPeer;
+    setStatus(tr("Inviting %1…").arg(invitee));
+    room->inviteUser(std::move(invitation)).then(this, [this, invitee](auto result) {
+        if (const auto *error = std::get_if<QXmppError>(&result)) {
+            setStatus(tr("Could not invite %1: %2").arg(invitee, error->description));
+            return;
+        }
+        setStatus(tr("Invitation sent to %1").arg(invitee));
+    });
+#else
+    Q_UNUSED(reason)
+    setStatus(tr("QXmpp support is unavailable in this build"));
+#endif
+}
+
+void ChatController::acceptRoomInvitation(const QString &roomJid, const QString &nickname)
+{
+    const QString cleanRoom = roomJid.trimmed().section(u'/', 0, 0);
+    if (!m_pendingRoomPasswords.contains(cleanRoom)
+        && !m_pendingRoomInviters.contains(cleanRoom)) {
+        setStatus(tr("This room invitation is no longer available"));
+        return;
+    }
+    const QString password = m_pendingRoomPasswords.value(cleanRoom);
+    joinRoomInternal(cleanRoom, nickname, password);
+}
+
+void ChatController::declineRoomInvitation(const QString &roomJid)
+{
+    const QString cleanRoom = roomJid.trimmed().section(u'/', 0, 0);
+    const QString inviter = m_pendingRoomInviters.value(cleanRoom);
+    if (inviter.isEmpty() || !m_mucManager || !m_client || !m_client->isConnected()) {
+        setStatus(tr("This room invitation is no longer available"));
+        return;
+    }
+
+    QXmpp::Muc::Decline decline;
+    decline.setTo(inviter);
+    decline.setReason(tr("Invitation declined"));
+    setStatus(tr("Declining invitation to %1…").arg(cleanRoom));
+    m_mucManager->declineInvitation(cleanRoom, std::move(decline)).then(
+        this, [this, cleanRoom](auto result) {
+            if (const auto *error = std::get_if<QXmppError>(&result)) {
+                setStatus(tr("Could not decline invitation: %1").arg(error->description));
+                return;
+            }
+            removeRoomInvitation(cleanRoom);
+            setStatus(tr("Invitation declined"));
+        });
+}
+
+void ChatController::refreshMucServices()
+{
+#if ASTERIA_WITH_QXMPP
+    if (!m_mucManager || !m_client || !m_client->isConnected())
+        return;
+    const QStringList services = m_mucManager->mucServices().value();
+    if (m_mucServices != services) {
+        m_mucServices = services;
+        emit mucDirectoryChanged();
+    }
+#endif
+}
+
+void ChatController::discoverRooms(const QString &serviceJid)
+{
+    const QString service = serviceJid.trimmed().section(u'/', 0, 0);
+    if (service.isEmpty() || service.contains(u' ')) {
+        setStatus(tr("Choose a valid group chat service"));
+        return;
+    }
+#if ASTERIA_WITH_QXMPP
+    if (!m_discoveryManager || !m_client || !m_client->isConnected()) {
+        setStatus(tr("Connect an XMPP account before discovering rooms"));
+        return;
+    }
+
+    setStatus(tr("Discovering rooms on %1…").arg(service));
+    m_discoveredRooms.clear();
+    emit mucDirectoryChanged();
+    m_discoveryManager->items(service).then(this, [this, service](auto result) {
+        if (const auto *items = std::get_if<QList<QXmppDiscoItem>>(&result)) {
+            QVariantList discovered;
+            discovered.reserve(items->size());
+            for (const auto &item : *items) {
+                discovered.append(QVariantMap {
+                    {QStringLiteral("jid"), item.jid()},
+                    {QStringLiteral("name"), item.name().isEmpty() ? item.jid() : item.name()}
+                });
+            }
+            m_discoveredRooms = std::move(discovered);
+            emit mucDirectoryChanged();
+            setStatus(tr("Found %1 rooms on %2").arg(m_discoveredRooms.size()).arg(service));
+        } else if (const auto *error = std::get_if<QXmppError>(&result)) {
+            setStatus(tr("Could not discover rooms: %1").arg(error->description));
+        } else {
+            setStatus(tr("Could not discover rooms: unexpected response"));
+        }
+    });
+#else
+    setStatus(tr("QXmpp support is unavailable in this build"));
+#endif
+}
 
 
 void ChatController::setRoomSubject(const QString &subject)
