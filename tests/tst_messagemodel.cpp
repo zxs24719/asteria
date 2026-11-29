@@ -135,6 +135,24 @@ private slots:
         QCOMPARE(model.rowCount(), 2);
     }
 
+
+    void exposesOutOfBandFileUrl()
+    {
+        MessageModel model;
+        model.setConversation(QStringLiteral("alice@example.org"));
+        const QString fileUrl = QStringLiteral("https://files.example.org/share/report.pdf");
+        QVERIFY(model.append({QStringLiteral("bob@example.org"),
+                              QStringLiteral("alice@example.org"),
+                              QStringLiteral("report.pdf\\n") + fileUrl,
+                              QStringLiteral("file-message-1"),
+                              QDateTime::currentDateTimeUtc(),
+                              false, false, false,
+                              QStringLiteral("alice@example.org"),
+                              fileUrl}));
+        QCOMPARE(model.data(model.index(0, 0), MessageModel::OutOfBandUrlRole).toString(),
+                 fileUrl);
+    }
+
     void deliveryReceiptUpdatesOnlyTheMatchingMessage()
     {
         MessageModel model;
