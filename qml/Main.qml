@@ -697,18 +697,12 @@ ApplicationWindow {
                 Item { Layout.fillWidth: true }
                 Button {
                     text: qsTr("Decline")
-                    onClicked: {
-                        chat.declineRoomInvitation(window.activeInvitationRoom)
-                        roomInvitationDialog.close()
-                    }
+                    onClicked: chat.declineRoomInvitation(window.activeInvitationRoom)
                 }
                 Button {
                     text: qsTr("Accept invitation")
                     enabled: invitationNicknameField.text.trim().length > 0
-                    onClicked: {
-                        chat.acceptRoomInvitation(window.activeInvitationRoom, invitationNicknameField.text)
-                        roomInvitationDialog.close()
-                    }
+                    onClicked: chat.acceptRoomInvitation(window.activeInvitationRoom, invitationNicknameField.text)
                 }
             }
         }
@@ -1012,10 +1006,16 @@ ApplicationWindow {
     Connections {
         target: chat
         function onRoomInvitationsChanged() {
-            if (chat.roomInvitations.length > 0 && !roomInvitationDialog.opened) {
+            if (chat.roomInvitations.length === 0) {
+                roomInvitationDialog.close()
+                window.activeInvitationRoom = ""
+            } else if (!roomInvitationDialog.opened) {
                 window.activeInvitationRoom = chat.roomInvitations[0].roomJid
                 invitationNicknameField.text = ""
                 roomInvitationDialog.open()
+            } else if (!chat.roomInvitations.some(invitation => invitation.roomJid === window.activeInvitationRoom)) {
+                window.activeInvitationRoom = chat.roomInvitations[0].roomJid
+                invitationNicknameField.text = ""
             }
         }
     }
