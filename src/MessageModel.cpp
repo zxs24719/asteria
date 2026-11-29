@@ -74,6 +74,7 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
     case OutgoingRole: return message.outgoing;
     case DeliveredRole: return message.delivered;
     case ArchivedRole: return message.archived;
+    case OutOfBandUrlRole: return message.outOfBandUrl;
     default: return {};
     }
 }
@@ -88,7 +89,8 @@ QHash<int, QByteArray> MessageModel::roleNames() const
         {TimeRole, "time"},
         {OutgoingRole, "outgoing"},
         {DeliveredRole, "delivered"},
-        {ArchivedRole, "archived"}
+        {ArchivedRole, "archived"},
+        {OutOfBandUrlRole, "outOfBandUrl"}
     };
 }
 
