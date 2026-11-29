@@ -36,4 +36,45 @@
 <message><source>Connect</source><translation>连接</translation></message>
 <message><source>Conversation options</source><translation>会话选项</translation></message>
 </context>
+
+<context><name>ChatController</name>
+<message><source>Connected securely; waiting for roster</source><translation>已安全连接，正在等待联系人列表</translation></message>
+<message><source>Disconnected</source><translation>已断开连接</translation></message>
+<message><source>XMPP connection error (%1)</source><translation>XMPP 连接错误（%1）</translation></message>
+<message><source>Message delivered</source><translation>消息已送达</translation></message>
+<message><source>Archive history loaded</source><translation>已加载服务器存档历史</translation></message>
+<message><source>QXmpp did not provide a roster manager</source><translation>QXmpp 未提供联系人列表管理器</translation></message>
+<message><source>Built without QXmpp support</source><translation>此构建未启用 QXmpp 支持</translation></message>
+<message><source>Enter both a JID and a password</source><translation>请输入 JID 和密码</translation></message>
+<message><source>Connecting to %1…</source><translation>正在连接到 %1……</translation></message>
+<message><source>QXmpp was not found at build time. Install QXmpp and rebuild.</source><translation>构建时未找到 QXmpp。请安装 QXmpp 后重新构建。</translation></message>
+<message><source>Connected · %1 contacts</source><translation>已连接 · %1 位联系人</translation></message>
+<message><source>Enter a valid JID, for example alice@example.org</source><translation>请输入有效的 JID，例如 alice@example.org</translation></message>
+<message><source>Enter a room JID and a nickname</source><translation>请输入聊天室 JID 和昵称</translation></message>
+<message><source>Connect an XMPP account before joining a room</source><translation>加入聊天室前请先连接 XMPP 账户</translation></message>
+<message><source>Joining %1…</source><translation>正在加入 %1……</translation></message>
+<message><source>Could not join room: %1</source><translation>无法加入聊天室：%1</translation></message>
+<message><source>Could not join room: unexpected response</source><translation>无法加入聊天室：服务器返回了意外响应</translation></message>
+<message><source>Joined group chat %1</source><translation>已加入群聊 %1</translation></message>
+<message><source>QXmpp support is unavailable in this build</source><translation>此构建不提供 QXmpp 支持</translation></message>
+<message><source>Select a conversation while connected to load archive history</source><translation>连接后选择一个会话即可加载服务器存档历史</translation></message>
+<message><source>The server did not start an archive query</source><translation>服务器未能启动存档查询</translation></message>
+<message><source>Loading archive history…</source><translation>正在加载存档历史……</translation></message>
+<message><source>Archive support is unavailable in this build</source><translation>此构建不提供存档支持</translation></message>
+<message><source>Not connected</source><translation>未连接</translation></message>
+<message><source>The group chat is no longer joined</source><translation>当前已不在该群聊中</translation></message>
+<message><source>Could not send group message: %1</source><translation>无法发送群聊消息：%1</translation></message>
+<message><source>The message could not be queued for sending</source><translation>消息无法加入发送队列</translation></message>
+<message><source>XMPP support is unavailable in this build</source><translation>此构建不提供 XMPP 支持</translation></message>
+<message><source>No complete translation is bundled for %1; using English UI text</source><translation>尚未内置 %1 的完整翻译，将使用英语界面文本</translation></message>
+</context>
+<context><name>Main</name>
+<message><source>Group chat</source><translation>群聊</translation></message>
+<message><source>Join a group chat</source><translation>加入群聊</translation></message>
+<message><source>Load archived history</source><translation>加载存档历史</translation></message>
+<message><source>Enter the room address and the nickname to use in that room.</source><translation>请输入聊天室地址以及你在该聊天室中使用的昵称。</translation></message>
+<message><source>Nickname</source><translation>昵称</translation></message>
+<message><source>Join</source><translation>加入</translation></message>
+</context>
+
 </TS>
