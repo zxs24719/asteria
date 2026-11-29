@@ -56,6 +56,10 @@
 <message><source>Could not join room: %1</source><translation>无法加入聊天室：%1</translation></message>
 <message><source>Could not join room: unexpected response</source><translation>无法加入聊天室：服务器返回了意外响应</translation></message>
 <message><source>Joined group chat %1</source><translation>已加入群聊 %1</translation></message>
+<message><source>No active group chat is selected</source><translation>当前没有选中的群聊</translation></message>
+<message><source>Leaving %1…</source><translation>正在退出 %1……</translation></message>
+<message><source>Could not leave group chat: %1</source><translation>无法退出群聊：%1</translation></message>
+<message><source>Left group chat %1</source><translation>已退出群聊 %1</translation></message>
 <message><source>QXmpp support is unavailable in this build</source><translation>此构建不提供 QXmpp 支持</translation></message>
 <message><source>Select a conversation while connected to load archive history</source><translation>连接后选择一个会话即可加载服务器存档历史</translation></message>
 <message><source>The server did not start an archive query</source><translation>服务器未能启动存档查询</translation></message>
@@ -73,6 +77,7 @@
 <context><name>Main</name>
 <message><source>Group chat</source><translation>群聊</translation></message>
 <message><source>Join a group chat</source><translation>加入群聊</translation></message>
+<message><source>Leave group chat</source><translation>退出群聊</translation></message>
 <message><source>Load archived history</source><translation>加载存档历史</translation></message>
 <message><source>Enter the room address and the nickname to use in that room.</source><translation>请输入聊天室地址以及你在该聊天室中使用的昵称。</translation></message>
 <message><source>Nickname</source><translation>昵称</translation></message>
