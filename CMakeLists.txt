@@ -67,9 +67,12 @@ target_link_libraries(AsteriaXMPP PRIVATE
     Qt6::QuickControls2
 )
 
+# New locale catalogues added under translations/ are picked up automatically.
+file(GLOB ASTERIA_TRANSLATION_FILES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/translations/asteria_*.ts"
+)
 qt_add_translations(AsteriaXMPP
-    TS_FILES
-        translations/asteria_zh_CN.ts
+    TS_FILES ${ASTERIA_TRANSLATION_FILES}
     RESOURCE_PREFIX "/i18n"
 )
 
