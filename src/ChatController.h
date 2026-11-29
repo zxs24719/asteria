@@ -92,6 +92,7 @@ private:
     QStringList m_contacts;
     QSet<QString> m_joinedRooms;
     QHash<QString, QString> m_roomNicknames;
+    QString m_historyQueryId;
     QString m_language = QStringLiteral("en_GB");
     QTranslator m_translator;
     QQmlEngine *m_engine = nullptr;
