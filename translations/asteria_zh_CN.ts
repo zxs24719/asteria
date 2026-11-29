@@ -116,4 +116,7 @@
 <message><source>Cancel</source><translation>取消</translation></message>
 <message><source>Upload</source><translation>上传</translation></message>
 </context>
+<context><name>ChatController</name>
+<message><source>The file service returned an insecure link; it was not shared</source><translation>文件服务返回了不安全的链接，因此未分享该文件</translation></message>
+</context>
 </TS>
