@@ -204,6 +204,14 @@ ApplicationWindow {
                     }
                     Item { Layout.fillWidth: true }
                     ToolButton {
+                        visible: chat.selectedIsRoom
+                        text: "↪"
+                        font.pixelSize: 20
+                        onClicked: chat.leaveSelectedRoom()
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Leave group chat")
+                    }
+                    ToolButton {
                         text: chat.historyLoading ? "…" : "↻"; font.pixelSize: 20
                         enabled: chat.connected && chat.selectedPeer.length > 0 && !chat.historyLoading
                         onClicked: chat.fetchArchivedHistory()
