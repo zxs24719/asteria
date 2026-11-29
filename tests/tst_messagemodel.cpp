@@ -143,7 +143,7 @@ private slots:
         const QString fileUrl = QStringLiteral("https://files.example.org/share/report.pdf");
         QVERIFY(model.append({QStringLiteral("bob@example.org"),
                               QStringLiteral("alice@example.org"),
-                              QStringLiteral("report.pdf\\n") + fileUrl,
+                              QStringLiteral("report.pdf\n") + fileUrl,
                               QStringLiteral("file-message-1"),
                               QDateTime::currentDateTimeUtc(),
                               false, false, false,
