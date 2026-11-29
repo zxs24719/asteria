@@ -43,6 +43,7 @@
 <message><source>XMPP connection error (%1)</source><translation>XMPP 连接错误（%1）</translation></message>
 <message><source>Message delivered</source><translation>消息已送达</translation></message>
 <message><source>Archive history loaded</source><translation>已加载服务器存档历史</translation></message>
+<message><source>Archive history loaded; more messages may be available</source><translation>已加载部分存档历史，可能还有更多消息</translation></message>
 <message><source>QXmpp did not provide a roster manager</source><translation>QXmpp 未提供联系人列表管理器</translation></message>
 <message><source>Built without QXmpp support</source><translation>此构建未启用 QXmpp 支持</translation></message>
 <message><source>Enter both a JID and a password</source><translation>请输入 JID 和密码</translation></message>
