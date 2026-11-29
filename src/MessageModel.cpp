@@ -11,7 +11,7 @@ QString messageIdentityKey(const ChatMessage &message)
         return {};
 
     // XMPP stanza IDs are not globally unique. Scope de-duplication to the
-    // normalised sender/recipient pair so unrelated conversations cannot clash.
+    // conversation and sender so MUC echoes can match optimistic local sends.
     constexpr QChar separator(0x1f);
     const QString conversation = message.conversationJid.isEmpty()
         ? message.to.section(u'/', 0, 0)
