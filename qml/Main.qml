@@ -319,6 +319,7 @@ ApplicationWindow {
                     visible: chat.downloading
                     ProgressBar {
                         Layout.fillWidth: true
+                        indeterminate: chat.downloadProgress <= 0
                         value: chat.downloadProgress
                     }
                     Button {
@@ -493,7 +494,7 @@ ApplicationWindow {
             }
             Label {
                 Layout.fillWidth: true
-                text: window.pendingDownloadUrl.host
+                text: window.pendingDownloadUrl.toString()
                 color: window.ink
                 elide: Text.ElideMiddle
             }
