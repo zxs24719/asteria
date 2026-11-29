@@ -15,7 +15,7 @@ Asteria is a Qt Quick / C++20 XMPP client project built around QXmpp. Its goal i
 - XEP-0184 delivery-receipt requests and delivery-state indicators.
 - Basic XEP-0045 group chat: join a room using its JID and nickname, then exchange text messages.
 - On-demand XEP-0313 archive retrieval for the selected conversation.
-- Basic XEP-0363 HTTP file upload with progress/cancellation and share-link delivery.
+- Basic XEP-0363 HTTP file upload with progress/cancellation and XEP-0066 share-link metadata.
 - Message de-duplication by message ID and chronological insertion of archive results.
 - A Qt Test target for the message model and a Debian Unstable build/test workflow.
 
