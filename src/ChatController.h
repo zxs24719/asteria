@@ -94,7 +94,7 @@ public:
     Q_INVOKABLE void setRoomNickname(const QString &nickname);
     Q_INVOKABLE void kickRoomParticipant(const QString &nickname);
     Q_INVOKABLE void inviteRoomParticipant(const QString &jid, const QString &reason);
-    Q_INVOKABLE void acceptRoomInvitation(const QString &roomJid);
+    Q_INVOKABLE void acceptRoomInvitation(const QString &roomJid, const QString &nickname);
     Q_INVOKABLE void declineRoomInvitation(const QString &roomJid);
     Q_INVOKABLE void refreshMucServices();
     Q_INVOKABLE void discoverRooms(const QString &serviceJid);
