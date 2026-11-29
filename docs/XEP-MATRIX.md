@@ -1,37 +1,38 @@
-# XEP implementation roadmap
+# XEP and protocol support matrix
 
-This is deliberately a scope ledger, not a claim that every XEP listed is implemented. Gajim and Conversations have different platform targets, plugin sets, release histories and XEP support matrices. “Everything they support” is not a single static protocol profile; it needs a release-by-release comparison and conformance tests.
+This is an implementation ledger for Asteria, not a claim of feature parity with Gajim or Conversations. Those applications have different release histories, platform targets and optional/plugin capabilities. Any future parity statement must name exact versions and compare their published support matrices.
 
-## Registered in this prototype
+## Application paths in this branch
 
-| XEP | Title | Project status |
+| Standard | Feature | Asteria status |
 |---|---|---|
-| XEP-0280 | Message Carbons | QXmpp `QXmppCarbonManagerV2` registered. |
-| XEP-0313 | Message Archive Management | QXmpp `QXmppMamManager` registered; no archive UI yet. |
-| XEP-0045 | Multi-User Chat | QXmpp `QXmppMucManagerV2` registered; no room UI yet. |
+| RFC 6120 | XMPP core stream, authentication and transport | Delegated to QXmpp; basic sign-in path exists. |
+| RFC 6121 | Instant messaging and presence | Direct text messaging and roster retrieval are wired; presence controls and full state handling remain incomplete. |
+| XEP-0030 | Service Discovery | QXmpp discovery manager registered; no general discovery UI. |
+| XEP-0045 | Multi-User Chat | Basic join-by-JID, room text sending and incoming message display. No room discovery, occupant list, invitations, leave or moderation workflow. |
+| XEP-0184 | Message Delivery Receipts | Direct messages request a delivery receipt; the receipt manager updates sent-message delivery status. Not a read receipt. |
+| XEP-0280 | Message Carbons | QXmpp Carbon manager registered; multi-resource behaviour still needs tests. |
+| XEP-0313 | Message Archive Management | User-triggered archive retrieval for the selected JID. The current flow is not paginated and uses QXmpp's legacy signal API. |
+| XEP-0359 | Unique and Stable Stanza IDs | Outgoing messages set an origin ID; message IDs are used to de-duplicate incoming and archived entries when supplied. Partial integration; full stanza-ID authority and forwarding semantics are not implemented. |
 
-## Basic application paths
+## Known library capabilities not yet exposed as complete Asteria workflows
 
-| Standard / feature | Project status |
-|---|---|
-| RFC 6120 / RFC 6121 core stream and client behaviour | Delegated to QXmpp; basic account path wired. |
-| XEP-0030 Service Discovery | QXmpp default extension; no dedicated discovery UI. |
-| XEP-0198 Stream Management | QXmpp supports stream management; resume/session UX not exposed. |
-| Roster management | QXmpp roster manager; list display and updates wired. |
-| Presence | QXmpp client presence support; dedicated presence controls not yet added. |
+QXmpp exposes APIs for additional features, including (depending on the exact QXmpp version) OMEMO 2 and trust management (XEP-0384 family), HTTP File Upload (XEP-0363), message reactions (XEP-0444), chat markers (XEP-0333), corrections (XEP-0308), replies (XEP-0461), blocking (XEP-0191), bookmarks (XEP-0402), PubSub (XEP-0060), Jingle (XEP-0166), SOCKS5/IBB file transfer (XEP-0065 / XEP-0047) and MIX (XEP-0369).
 
-## QXmpp capabilities to evaluate for later milestones
+These are **not complete features in Asteria** merely because QXmpp has corresponding classes. Each requires actual registration, data handling, persistence where required, a user-facing workflow, error handling, security and privacy review, and interoperability tests.
 
-QXmpp's 1.15.1 documentation lists manager APIs for message receipts (XEP-0184), attention (XEP-0224), roster/vCards, user location (XEP-0080), user tune (XEP-0118), software version (XEP-0092), entity time (XEP-0202), MUC (XEP-0045), MIX (XEP-0369), HTTP upload (XEP-0363), file sharing (XEP-0447), IBB/SOCKS5 transfers (XEP-0047/XEP-0065), OMEMO 2 (XEP-0384), trust management, Jingle (XEP-0166), bookmarks (XEP-0402), PubSub (XEP-0060), blocking (XEP-0191), external service discovery (XEP-0215), registration (XEP-0077) and account migration helpers. Each still needs integration, UI, persistence, security review and interoperability tests before Asteria can claim support.
-
-## Definition of “supported” for future releases
+## Definition of “supported”
 
 A feature will only be marked complete after:
 
-1. Its XEP revision and required dependencies are recorded.
-2. The protocol manager is actually enabled and exercised against a compatible server.
+1. Its XEP revision and dependencies are recorded.
+2. The protocol manager is enabled and exercised against a compatible server.
 3. User-visible workflows, error states, permissions and accessibility are implemented.
 4. Interoperability tests cover at least two independent server implementations where practical.
-5. Security and privacy implications are documented, particularly for encryption, file handling and archived content.
+5. Security and privacy implications are documented, especially for encryption, local storage and file handling.
+6. Automated tests cover the relevant parsing and state transitions.
 
-See the upstream reference documentation at <https://doc.qxmpp.org/qxmpp-dev/> and the XMPP Standards Foundation directory at <https://xmpp.org/extensions/>.
+## References
+
+- [QXmpp reference documentation](https://doc.qxmpp.org/qxmpp-dev/)
+- [XMPP Standards Foundation extension directory](https://xmpp.org/extensions/)
