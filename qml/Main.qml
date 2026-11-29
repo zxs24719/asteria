@@ -227,11 +227,19 @@ ApplicationWindow {
                         ToolTip.text: qsTr("Leave group chat")
                     }
                     ToolButton {
-                        text: chat.historyLoading ? "…" : "↻"; font.pixelSize: 20
+                        text: chat.historyLoading ? "…" : (chat.historyHasMore ? "↑" : "↻")
+                        font.pixelSize: 20
                         enabled: chat.connected && chat.selectedPeer.length > 0 && !chat.historyLoading
-                        onClicked: chat.fetchArchivedHistory()
+                        onClicked: {
+                            if (chat.historyHasMore)
+                                chat.loadOlderHistory()
+                            else
+                                chat.fetchArchivedHistory()
+                        }
                         ToolTip.visible: hovered
-                        ToolTip.text: qsTr("Load archived history")
+                        ToolTip.text: chat.historyHasMore
+                            ? qsTr("Load older archive messages")
+                            : qsTr("Load recent archive history")
                     }
                 }
                 Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
