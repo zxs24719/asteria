@@ -16,6 +16,7 @@
 #include <QXmppMessage.h>
 #include <QXmppMessageReceiptManager.h>
 #include <QXmppMucManagerV2.h>
+#include <QXmppMucRoomV2.h>
 #include <QXmppRosterManager.h>
 #endif
 
@@ -261,8 +262,13 @@ void ChatController::joinRoom(const QString &roomJid, const QString &nickname)
     setStatus(QStringLiteral("Joining %1…").arg(cleanRoom));
     m_mucManager->joinRoom(cleanRoom, cleanNickname).then(
         this, [this, cleanRoom, cleanNickname](auto result) {
-            if (const auto *error = std::get_if<QXmppError>(&result)) {
+            if (const auto *room = std::get_if<QXmppMucRoomV2>(&result)) {
+                Q_UNUSED(room)
+            } else if (const auto *error = std::get_if<QXmppError>(&result)) {
                 setStatus(QStringLiteral("Could not join room: %1").arg(error->description));
+                return;
+            } else {
+                setStatus(QStringLiteral("Could not join room: unexpected response"));
                 return;
             }
 
@@ -325,7 +331,17 @@ bool ChatController::sendMessage(const QString &body)
     if (!m_selectedIsRoom)
         message.setReceiptRequested(true);
 
-    if (!m_client->sendPacket(message)) {
+    if (m_selectedIsRoom) {
+        const auto room = m_mucManager ? m_mucManager->room(m_selectedPeer) : QXmppMucRoomV2{};
+        if (!room.isValid()) {
+            setStatus(QStringLiteral("The group chat is no longer joined"));
+            return false;
+        }
+        room.sendMessage(std::move(message)).then(this, [this](auto result) {
+            if (const auto *error = std::get_if<QXmppError>(&result))
+                setStatus(QStringLiteral("Could not send group message: %1").arg(error->description));
+        });
+    } else if (!m_client->sendPacket(message)) {
         setStatus(QStringLiteral("The message could not be queued for sending"));
         return false;
     }
