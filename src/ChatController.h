@@ -32,6 +32,7 @@ class ChatController final : public QObject
     Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
     Q_PROPERTY(bool connecting READ connecting NOTIFY connectingChanged)
     Q_PROPERTY(bool historyLoading READ historyLoading NOTIFY historyLoadingChanged)
+    Q_PROPERTY(bool historyHasMore READ historyHasMore NOTIFY historyHasMoreChanged)
     Q_PROPERTY(bool selectedIsRoom READ selectedIsRoom NOTIFY selectedIsRoomChanged)
     Q_PROPERTY(QVariantList roomParticipants READ roomParticipants NOTIFY roomParticipantsChanged)
     Q_PROPERTY(QString roomSubject READ roomSubject NOTIFY roomDetailsChanged)
@@ -60,6 +61,7 @@ public:
     bool connected() const { return m_connected; }
     bool connecting() const { return m_connecting; }
     bool historyLoading() const { return m_historyLoading; }
+    bool historyHasMore() const { return m_historyHasMore; }
     bool selectedIsRoom() const { return m_selectedIsRoom; }
     QVariantList roomParticipants() const { return m_roomParticipants; }
     QString roomSubject() const { return m_roomSubject; }
@@ -99,6 +101,7 @@ public:
     Q_INVOKABLE void refreshMucServices();
     Q_INVOKABLE void discoverRooms(const QString &serviceJid);
     Q_INVOKABLE void fetchArchivedHistory();
+    Q_INVOKABLE void loadOlderHistory();
     Q_INVOKABLE bool sendMessage(const QString &body);
     Q_INVOKABLE void uploadFile(const QUrl &localFileUrl);
     Q_INVOKABLE void cancelFileUpload();
@@ -110,6 +113,7 @@ signals:
     void connectedChanged();
     void connectingChanged();
     void historyLoadingChanged();
+    void historyHasMoreChanged();
     void selectedIsRoomChanged();
     void roomParticipantsChanged();
     void roomDetailsChanged();
@@ -130,6 +134,8 @@ private:
     void setConnected(bool connected);
     void setConnecting(bool connecting);
     void setHistoryLoading(bool loading);
+    void setHistoryHasMore(bool hasMore);
+    void retrieveArchivePage(const QString &peer, const QString &beforeCursor);
     void setSelectedIsRoom(bool isRoom);
     void setRoomParticipants(QVariantList participants);
     void setRoomDetails(const QString &subject, const QString &nickname,
@@ -177,13 +183,16 @@ private:
     QString m_roomNickname;
     QSet<QString> m_joinedRooms;
     QHash<QString, QString> m_roomNicknames;
-    QString m_historyQueryId;
+    QHash<QString, QString> m_archiveBeforeCursor;
+    QHash<QString, bool> m_archiveHasMoreByPeer;
+    quint64 m_historyRequestSerial = 0;
     QString m_language = QStringLiteral("en_GB");
     QTranslator m_translator;
     QQmlEngine *m_engine = nullptr;
     bool m_connected = false;
     bool m_connecting = false;
     bool m_historyLoading = false;
+    bool m_historyHasMore = false;
     bool m_selectedIsRoom = false;
     bool m_canChangeRoomSubject = false;
     bool m_canSetRoomRoles = false;
