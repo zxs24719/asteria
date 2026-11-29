@@ -123,6 +123,16 @@ private slots:
                                now, true, false, false,
                                QStringLiteral("room@conference.example.org")}));
         QCOMPARE(model.rowCount(), 1);
+
+        // Another room occupant is a different sender even though the bare
+        // room JID is the same and the stanza ID happens to collide.
+        QVERIFY(model.append({QStringLiteral("room@conference.example.org/bob"),
+                              QStringLiteral("alice@example.org"),
+                              QStringLiteral("A different occupant message"),
+                              QStringLiteral("room-message-1"),
+                              now, false, false, false,
+                              QStringLiteral("room@conference.example.org")}));
+        QCOMPARE(model.rowCount(), 2);
     }
 
     void deliveryReceiptUpdatesOnlyTheMatchingMessage()
