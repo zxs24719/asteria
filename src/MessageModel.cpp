@@ -41,8 +41,11 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
     case FromRole: return message.from;
     case ToRole: return message.to;
     case BodyRole: return message.body;
+    case IdRole: return message.id;
     case TimeRole: return message.timestamp.toLocalTime().toString(QStringLiteral("HH:mm"));
     case OutgoingRole: return message.outgoing;
+    case DeliveredRole: return message.delivered;
+    case ArchivedRole: return message.archived;
     default: return {};
     }
 }
@@ -53,8 +56,11 @@ QHash<int, QByteArray> MessageModel::roleNames() const
         {FromRole, "from"},
         {ToRole, "to"},
         {BodyRole, "body"},
+        {IdRole, "messageId"},
         {TimeRole, "time"},
-        {OutgoingRole, "outgoing"}
+        {OutgoingRole, "outgoing"},
+        {DeliveredRole, "delivered"},
+        {ArchivedRole, "archived"}
     };
 }
 
@@ -67,22 +73,51 @@ void MessageModel::setConversation(const QString &bareJid)
     endResetModel();
 }
 
-void MessageModel::append(ChatMessage message)
+bool MessageModel::append(ChatMessage message)
 {
+    if (!message.id.isEmpty() && m_knownIds.contains(message.id))
+        return false;
+
     const bool visible = m_conversation.isEmpty()
         || message.from.section(u'/', 0, 0) == m_conversation
         || message.to.section(u'/', 0, 0) == m_conversation;
     const int row = visible ? rowCount() : -1;
     if (visible)
         beginInsertRows({}, row, row);
+    if (!message.id.isEmpty())
+        m_knownIds.insert(message.id);
     m_messages.append(std::move(message));
     if (visible)
         endInsertRows();
+    return true;
+}
+
+bool MessageModel::markDelivered(const QString &messageId)
+{
+    if (messageId.isEmpty())
+        return false;
+
+    for (qsizetype i = 0; i < m_messages.size(); ++i) {
+        auto &message = m_messages[i];
+        if (message.id != messageId || message.delivered)
+            continue;
+        message.delivered = true;
+        const auto visible = visibleMessageIndices();
+        const auto it = std::find(visible.cbegin(), visible.cend(), static_cast<int>(i));
+        if (it != visible.cend()) {
+            const int row = static_cast<int>(std::distance(visible.cbegin(), it));
+            const auto modelIndex = index(row, 0);
+            emit dataChanged(modelIndex, modelIndex, {DeliveredRole});
+        }
+        return true;
+    }
+    return false;
 }
 
 void MessageModel::clearAll()
 {
     beginResetModel();
     m_messages.clear();
+    m_knownIds.clear();
     endResetModel();
 }
