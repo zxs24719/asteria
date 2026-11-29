@@ -19,19 +19,19 @@ find_package(PkgConfig QUIET)
 
 # QXmpp installs a pkg-config file. Debian's Qt 6 development package uses
 # the module name QXmppQt6; other packagers may use a lower-case name.
-# QXmpp 1.14.1+ provides the task-based MUC API and manager interfaces used here.
+# QXmpp 1.16+ provides the task-based MUC API and manager interfaces used here.
 if(PkgConfig_FOUND)
-    pkg_check_modules(QXMPP QUIET IMPORTED_TARGET "QXmppQt6>=1.14.1")
+    pkg_check_modules(QXMPP QUIET IMPORTED_TARGET "QXmppQt6>=1.16")
     if(NOT QXMPP_FOUND)
-        pkg_check_modules(QXMPP QUIET IMPORTED_TARGET "qxmpp-qt6>=1.14.1")
+        pkg_check_modules(QXMPP QUIET IMPORTED_TARGET "qxmpp-qt6>=1.16")
     endif()
     if(NOT QXMPP_FOUND)
-        pkg_check_modules(QXMPP QUIET IMPORTED_TARGET "qxmpp>=1.14.1")
+        pkg_check_modules(QXMPP QUIET IMPORTED_TARGET "qxmpp>=1.16")
     endif()
 endif()
 if(NOT QXMPP_FOUND AND ASTERIA_REQUIRE_QXMPP)
     message(FATAL_ERROR
-        "QXmpp 1.14.1+ was not found. Install a Qt 6 build of QXmpp and ensure its "
+        "QXmpp 1.16+ was not found. Install a Qt 6 build of QXmpp and ensure its "
         ".pc file is visible through PKG_CONFIG_PATH. See docs/BUILDING.md.")
 endif()
 
