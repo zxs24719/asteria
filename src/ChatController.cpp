@@ -3,8 +3,10 @@
 
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QFileInfo>
 #include <QLocale>
 #include <QQmlEngine>
+#include <QUrl>
 #include <QUuid>
 
 #if ASTERIA_WITH_QXMPP
@@ -12,6 +14,7 @@
 #include <QXmppClient.h>
 #include <QXmppDiscoveryManager.h>
 #include <QXmppError.h>
+#include <QXmppHttpUploadManager.h>
 #include <QXmppMamManager.h>
 #include <QXmppMessage.h>
 #include <QXmppMessageReceiptManager.h>
@@ -35,6 +38,7 @@ ChatController::ChatController(QObject *parent)
     m_mamManager = m_client->addNewExtension<QXmppMamManager>();
     m_receiptManager = m_client->addNewExtension<QXmppMessageReceiptManager>();
     m_mucManager = m_client->addNewExtension<QXmppMucManagerV2>();
+    m_httpUploadManager = m_client->addNewExtension<QXmppHttpUploadManager>();
 
     connect(m_client, &QXmppClient::connected, this, [this] {
         setConnecting(false);
@@ -45,6 +49,11 @@ ChatController::ChatController(QObject *parent)
         setConnecting(false);
         setConnected(false);
         setHistoryLoading(false);
+        if (m_activeUpload)
+            m_activeUpload->cancel();
+        setUploading(false);
+        setUploadProgress(0.0);
+        m_activeUpload.reset();
         m_joinedRooms.clear();
         m_roomNicknames.clear();
         setSelectedIsRoom(false);
@@ -65,8 +74,8 @@ ChatController::ChatController(QObject *parent)
 
     if (m_receiptManager) {
         connect(m_receiptManager, &QXmppMessageReceiptManager::messageDelivered,
-                this, [this](const QString &, const QString &id) {
-                    if (m_messages.markDelivered(id))
+                this, [this](const QString &jid, const QString &id) {
+                    if (m_messages.markDelivered(jid, id))
                         setStatus(tr("Message delivered"));
                 });
     }
@@ -151,6 +160,24 @@ void ChatController::setHistoryLoading(bool loading)
         return;
     m_historyLoading = loading;
     emit historyLoadingChanged();
+}
+
+
+void ChatController::setUploading(bool uploading)
+{
+    if (m_uploading == uploading)
+        return;
+    m_uploading = uploading;
+    emit uploadingChanged();
+}
+
+void ChatController::setUploadProgress(qreal progress)
+{
+    const qreal bounded = qBound<qreal>(0.0, progress, 1.0);
+    if (qFuzzyCompare(m_uploadProgress + 1.0, bounded + 1.0))
+        return;
+    m_uploadProgress = bounded;
+    emit uploadProgressChanged();
 }
 
 void ChatController::setSelectedIsRoom(bool isRoom)
@@ -359,10 +386,16 @@ void ChatController::fetchArchivedHistory()
 #endif
 }
 
+
 bool ChatController::sendMessage(const QString &body)
 {
+    return sendMessageTo(m_selectedPeer, m_selectedIsRoom, body);
+}
+
+bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QString &body)
+{
     const QString text = body.trimmed();
-    if (text.isEmpty() || m_selectedPeer.isEmpty())
+    if (text.isEmpty() || peer.isEmpty())
         return false;
 #if ASTERIA_WITH_QXMPP
     if (!m_client || !m_client->isConnected()) {
@@ -370,8 +403,6 @@ bool ChatController::sendMessage(const QString &body)
         return false;
     }
 
-    const QString peer = m_selectedPeer;
-    const bool isRoom = m_selectedIsRoom;
     const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     const QDateTime sentAt = QDateTime::currentDateTimeUtc();
 
@@ -417,8 +448,90 @@ bool ChatController::sendMessage(const QString &body)
     }
     return true;
 #else
+    Q_UNUSED(isRoom)
     setStatus(tr("XMPP support is unavailable in this build"));
     return false;
+#endif
+}
+
+void ChatController::uploadFile(const QUrl &localFileUrl)
+{
+#if ASTERIA_WITH_QXMPP
+    if (!m_client || !m_client->isConnected() || !m_httpUploadManager) {
+        setStatus(tr("Connect an XMPP account before uploading a file"));
+        return;
+    }
+    if (m_selectedPeer.isEmpty()) {
+        setStatus(tr("Select a conversation before uploading a file"));
+        return;
+    }
+    if (m_uploading) {
+        setStatus(tr("A file upload is already in progress"));
+        return;
+    }
+    if (!localFileUrl.isLocalFile()) {
+        setStatus(tr("Choose a local file to upload"));
+        return;
+    }
+
+    const QFileInfo fileInfo(localFileUrl.toLocalFile());
+    if (!fileInfo.exists() || !fileInfo.isFile() || !fileInfo.isReadable()) {
+        setStatus(tr("The selected file cannot be read"));
+        return;
+    }
+    if (m_httpUploadManager->support() == QXmppHttpUploadManager::Support::Unsupported) {
+        setStatus(tr("This XMPP server does not advertise HTTP file upload"));
+        return;
+    }
+
+    const QString peer = m_selectedPeer;
+    const bool isRoom = m_selectedIsRoom;
+    m_activeUpload = m_httpUploadManager->uploadFile(fileInfo);
+    if (!m_activeUpload) {
+        setStatus(tr("The file upload could not be started"));
+        return;
+    }
+
+    setUploadProgress(0.0);
+    setUploading(true);
+    setStatus(tr("Uploading %1…").arg(fileInfo.fileName()));
+
+    connect(m_activeUpload.get(), &QXmppHttpUpload::progressChanged,
+            this, [this] {
+                if (m_activeUpload)
+                    setUploadProgress(m_activeUpload->progress());
+            });
+    connect(m_activeUpload.get(), &QXmppHttpUpload::finished,
+            this, [this, peer, isRoom, fileInfo](const QXmppHttpUpload::Result &result) {
+                const auto completedUpload = m_activeUpload;
+                m_activeUpload.reset();
+                setUploading(false);
+                setUploadProgress(0.0);
+
+                if (const auto *url = std::get_if<QUrl>(&result)) {
+                    const QString shareMessage = QStringLiteral("%1\n%2")
+                        .arg(fileInfo.fileName(), url->toString());
+                    sendMessageTo(peer, isRoom, shareMessage);
+                    return;
+                }
+                if (const auto *error = std::get_if<QXmppError>(&result)) {
+                    setStatus(tr("File upload failed: %1").arg(error->description));
+                    return;
+                }
+                setStatus(tr("File upload was cancelled"));
+                Q_UNUSED(completedUpload)
+            });
+#else
+    Q_UNUSED(localFileUrl)
+    setStatus(tr("File upload support is unavailable in this build"));
+#endif
+}
+
+void ChatController::cancelFileUpload()
+{
+#if ASTERIA_WITH_QXMPP
+    if (m_activeUpload)
+        m_activeUpload->cancel();
 #endif
 }
 
