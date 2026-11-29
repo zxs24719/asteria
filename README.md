@@ -27,7 +27,7 @@ Asteria is still an early preview. In particular:
 - **MAM is basic.** The current query is a one-shot archive fetch. Pagination, date-range controls and full encrypted-archive handling are not implemented.
 - **MUC is basic.** Room join and text send/receive are present; room discovery UI, participants, invitations, leaving a room, room configuration and moderation are not complete.
 - **Carbons are registered through QXmpp**, but a full multi-resource interoperability test suite is still needed.
-- File downloads, voice/video calls, local persistent chat storage, encrypted local database, multiple simultaneous accounts, push notifications and background mobile sessions are not complete. HTTP upload currently shares the resulting HTTPS URL as plain message text and is not end-to-end encrypted.
+- File downloads, voice/video calls, local persistent chat storage, encrypted local database, multiple simultaneous accounts, push notifications and background mobile sessions are not complete. HTTP upload sends XEP-0066 OOB URL metadata alongside a human-readable message and is not end-to-end encrypted.
 - The locale selector contains a broad set of locale identifiers, but that is **not** the same as completed translations. British English is the source language and Simplified Chinese is a partial sample translation. Untranslated strings fall back to English.
 - The code has not been built and tested on all five target platforms. CI currently targets GNU/Linux only. HarmonyOS support depends on the Qt kit and toolchain available for the target release.
 
