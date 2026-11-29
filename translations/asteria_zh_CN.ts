@@ -106,4 +106,14 @@
 <message><source>Upload a file</source><translation>上传文件</translation></message>
 <message><source>Choose a file to upload</source><translation>选择要上传的文件</translation></message>
 </context>
+
+<context><name>ChatController</name>
+<message><source>The account changed during upload; the share link was not sent</source><translation>上传期间账户发生变化，因此未发送分享链接</translation></message>
+</context>
+<context><name>Main</name>
+<message><source>Upload this file?</source><translation>上传此文件？</translation></message>
+<message><source>A copy of this file will be uploaded to the XMPP server's HTTP upload service. The server and anyone with the resulting link may be able to access it. This upload is not end-to-end encrypted.</source><translation>此文件的副本将上传到 XMPP 服务器的 HTTP 上传服务。服务器以及任何获得分享链接的人都可能访问该文件。此次上传不提供端到端加密。</translation></message>
+<message><source>Cancel</source><translation>取消</translation></message>
+<message><source>Upload</source><translation>上传</translation></message>
+</context>
 </TS>
