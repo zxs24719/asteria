@@ -114,7 +114,7 @@ private slots:
         QVERIFY(!model.markDelivered(QStringLiteral("bob@example.org"), QStringLiteral("unknown")));
         QVERIFY(model.markDelivered(QStringLiteral("bob@example.org"), QStringLiteral("receipt-1")));
         QVERIFY(model.data(model.index(0, 0), MessageModel::DeliveredRole).toBool());
-        QVERIFY(!model.markDelivered(QStringLiteral("receipt-1")));
+        QVERIFY(!model.markDelivered(QStringLiteral("bob@example.org"), QStringLiteral("receipt-1")));
     }
 };
 
