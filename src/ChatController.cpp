@@ -289,6 +289,46 @@ void ChatController::joinRoom(const QString &roomJid, const QString &nickname)
 #endif
 }
 
+
+void ChatController::leaveSelectedRoom()
+{
+#if ASTERIA_WITH_QXMPP
+    if (!m_selectedIsRoom || !m_mucManager || !m_client || !m_client->isConnected()) {
+        setStatus(tr("No active group chat is selected"));
+        return;
+    }
+
+    const QString roomJid = m_selectedPeer;
+    const auto room = m_mucManager->room(roomJid);
+    if (!room.isValid()) {
+        setStatus(tr("The group chat is no longer joined"));
+        return;
+    }
+
+    setStatus(tr("Leaving %1…").arg(roomJid));
+    room.leave().then(this, [this, roomJid](auto result) {
+        if (const auto *error = std::get_if<QXmppError>(&result)) {
+            setStatus(tr("Could not leave group chat: %1").arg(error->description));
+            return;
+        }
+
+        m_joinedRooms.remove(roomJid);
+        m_roomNicknames.remove(roomJid);
+        m_contacts.removeAll(roomJid);
+        emit contactsChanged();
+
+        m_selectedPeer.clear();
+        m_historyQueryId.clear();
+        m_messages.setConversation(QString());
+        emit selectedPeerChanged();
+        setSelectedIsRoom(false);
+        setStatus(tr("Left group chat %1").arg(roomJid));
+    });
+#else
+    setStatus(tr("XMPP support is unavailable in this build"));
+#endif
+}
+
 void ChatController::fetchArchivedHistory()
 {
 #if ASTERIA_WITH_QXMPP
