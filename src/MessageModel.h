@@ -14,6 +14,7 @@ struct ChatMessage final {
     bool outgoing = false;
     bool delivered = false;
     bool archived = false;
+    QString conversationJid;
 };
 
 class MessageModel final : public QAbstractListModel
