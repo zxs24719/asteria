@@ -287,7 +287,7 @@ ApplicationWindow {
                                     textFormat: Text.PlainText
                                 }
                                 Button {
-                                    visible: outOfBandUrl.length > 0
+                                    visible: outOfBandUrl.toLowerCase().startsWith("https://")
                                     text: qsTr("Save file…")
                                     Layout.alignment: Qt.AlignLeft
                                     onClicked: {
