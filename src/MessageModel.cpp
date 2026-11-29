@@ -13,8 +13,11 @@ QString messageIdentityKey(const ChatMessage &message)
     // XMPP stanza IDs are not globally unique. Scope de-duplication to the
     // normalised sender/recipient pair so unrelated conversations cannot clash.
     constexpr QChar separator(0x1f);
-    return message.from.section(u'/', 0, 0) + separator
-        + message.to.section(u'/', 0, 0) + separator + message.id;
+    const QString conversation = message.conversationJid.isEmpty()
+        ? message.to.section(u'/', 0, 0)
+        : message.conversationJid.section(u'/', 0, 0);
+    return conversation + separator
+        + message.from.section(u'/', 0, 0) + separator + message.id;
 }
 } // namespace
 
@@ -30,8 +33,10 @@ QVector<int> MessageModel::visibleMessageIndices() const
     for (qsizetype i = 0; i < m_messages.size(); ++i) {
         const auto &message = m_messages.at(i);
         if (m_conversation.isEmpty()
-            || message.from.section(u'/', 0, 0) == m_conversation
-            || message.to.section(u'/', 0, 0) == m_conversation) {
+            || (!message.conversationJid.isEmpty()
+                ? message.conversationJid.section(u'/', 0, 0) == m_conversation
+                : (message.from.section(u'/', 0, 0) == m_conversation
+                   || message.to.section(u'/', 0, 0) == m_conversation))) {
             indices.append(static_cast<int>(i));
         }
     }
@@ -110,8 +115,10 @@ bool MessageModel::append(ChatMessage message)
 
     const auto belongsToConversation = [this](const ChatMessage &candidate) {
         return m_conversation.isEmpty()
-            || candidate.from.section(u'/', 0, 0) == m_conversation
-            || candidate.to.section(u'/', 0, 0) == m_conversation;
+            || (!candidate.conversationJid.isEmpty()
+                ? candidate.conversationJid.section(u'/', 0, 0) == m_conversation
+                : (candidate.from.section(u'/', 0, 0) == m_conversation
+                   || candidate.to.section(u'/', 0, 0) == m_conversation));
     };
     const bool visible = belongsToConversation(message);
 
