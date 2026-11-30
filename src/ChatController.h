@@ -89,6 +89,7 @@ public:
     Q_INVOKABLE void connectAccount(const QString &jid, const QString &password);
     Q_INVOKABLE void disconnectAccount();
     Q_INVOKABLE void selectContact(const QString &jid);
+    Q_INVOKABLE bool isKnownRoomJid(const QString &jid) const;
     Q_INVOKABLE void startChat(const QString &jid);
     Q_INVOKABLE void joinRoom(const QString &roomJid, const QString &nickname);
     Q_INVOKABLE void leaveSelectedRoom();
@@ -191,6 +192,7 @@ private:
     QString m_roomSubject;
     QString m_roomNickname;
     QSet<QString> m_joinedRooms;
+    QSet<QString> m_knownRoomJids;
     QHash<QString, QString> m_roomNicknames;
     QHash<QString, QString> m_archiveBeforeCursor;
     QHash<QString, bool> m_archiveHasMoreByPeer;
