@@ -30,4 +30,4 @@ This file records verified repository work so a later development session can re
 - Incoming requests retain the requester's status text and any verified old-JID metadata supplied by QXmpp; acceptance is a conscious user action and does not silently subscribe the user back.
 - Added a pure presence snapshot helper and regression tests for offline contacts, highest-priority aggregation and deterministic tie ordering.
 - Multi-server interoperability, moved-account verification, full subscription lifecycle and multi-resource Carbon behaviour remain open.
-- PR and CI results: pending.
+- Earlier PR #10 implementation snapshot `b7a3ee21bd81837949df87e959dfd5e15b549d61` passed Debian Unstable + QXmpp 1.17.2 build/configure and all three Qt Test executables (3/3). Subsequent fixes for translated resource labels, self-subscription rejection, account-safe initial presence and clearing transient requests on disconnect are in the final PR head; final-head CI is pending.
