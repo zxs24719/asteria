@@ -12,8 +12,9 @@ This is an implementation ledger for Asteria, not a claim of feature parity with
 | XEP-0045 | Multi-User Chat | Join/leave, group messages, participant list (nickname and disclosed JID, role, affiliation), subject/nickname changes, permission-aware role-none kick, mediated invitation send/receive/accept/decline and password-aware joining. Ban/affiliation management and room configuration remain incomplete. |
 | XEP-0066 | Out of Band Data | Outbound URLs carry OOB metadata. Incoming HTTPS URLs can be saved manually with a 256 MiB cap, progress/cancellation and atomic save. No previews; downloaded files are never opened automatically. |
 | XEP-0184 | Message Delivery Receipts | Direct messages request a receipt; received receipts update visible and persisted message delivery state, including messages not currently in the open conversation. This is not a read receipt. |
-| XEP-0280 | Message Carbons | QXmpp Carbon manager is registered; multi-resource behaviour still needs interoperability tests. |
+| XEP-0280 | Message Carbons | QXmpp's Carbon Manager handles capability negotiation and routes supported carbon messages into the client message stream; Asteria exposes the manager's enabled state. Independent multi-resource/client interoperability tests remain outstanding. |
 | XEP-0313 | Message Archive Management | User-triggered asynchronous retrieval in 50-result RSM pages, using QXmpp's modern task API and per-conversation cursors. Retrieved messages are cached in local SQLite history. QXmpp attempts decryption when a suitable E2EE handler is configured; Asteria does not yet integrate OMEMO key/session management. Date filters and complete synchronisation remain incomplete. |
+| XEP-0333 | Displayed Markers | Basic direct-message support: outgoing messages request markers; with the privacy preference enabled (off by default), the client sends one marker for the newest incoming markable message visible in the active conversation. Markers address the sender's bare JID and advance outgoing displayed state through the referenced message. MUC/thread support and independent-client interoperability tests remain outstanding. |
 | XEP-0359 | Unique and Stable Stanza IDs | Outgoing messages set an Origin ID; de-duplication is scoped to the normalised sender/recipient pair. Full stanza-ID authority and forwarding semantics are not implemented. |
 | XEP-0363 | HTTP File Upload | Basic server-mediated upload with progress/cancellation and an OOB share URL. The upload is not end-to-end encrypted; the server and anyone with the link may access the uploaded copy. |
 
@@ -33,7 +34,6 @@ The maturity shown below is the status of the XEP document, not the status of As
 | XEP-0166 | Jingle | Stable | No voice/video workflow. Needs a free-software media backend and platform-specific tests. |
 | XEP-0191 | Blocking Command | Stable | Not implemented. |
 | XEP-0308 | Last Message Correction | Stable | Not implemented. |
-| XEP-0333 | Displayed Markers | Stable | Not implemented. Distinct from XEP-0184 delivery receipts. |
 | XEP-0357 | Push Notifications | Deferred | Not implemented. Version 0.4.1 (2020-02-11) warns against production deployment. Track as exploratory interoperability work, not a mature production foundation. |
 | XEP-0364 | Current Off-the-Record Messaging Usage | Deferred (Informational) | No OTR implementation. This document is usage guidance and explicitly notes OTR's limitations; it does not define a current OTR wire protocol. |
 | XEP-0369 | Mediated Information eXchange (MIX) | Experimental | Not implemented. |
