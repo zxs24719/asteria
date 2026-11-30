@@ -172,6 +172,7 @@ private:
     void writeDownloadChunk();
     bool sendMessageTo(const QString &peer, bool isRoom, const QString &body, const QString &outOfBandUrl = {});
     void refreshRoster();
+    QString presenceDisplayName(const QString &state) const;
     void refreshContactPresence(const QString &bareJid);
     void refreshAllContactPresence();
     void refreshContactSubscriptions();
