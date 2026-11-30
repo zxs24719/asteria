@@ -198,13 +198,19 @@ private slots:
                               QStringLiteral("alice@example.org")};
         incoming.markable = true;
         incoming.markerId = QStringLiteral("wire-id");
-        ChatMessage outgoing = sampleMessage(QStringLiteral("outgoing-id"),
-                                              QStringLiteral("Outgoing"), QDateTime::currentDateTimeUtc());
+        const QDateTime beforeTime(QDate(2026, 11, 30), QTime(9, 0), Qt::UTC);
+        const QDateTime targetTime(QDate(2026, 11, 30), QTime(10, 0), Qt::UTC);
+        const QDateTime afterTime(QDate(2026, 11, 30), QTime(11, 0), Qt::UTC);
+        ChatMessage before = sampleMessage(QStringLiteral("before-id"), QStringLiteral("Before"), beforeTime);
+        ChatMessage outgoing = sampleMessage(QStringLiteral("outgoing-id"), QStringLiteral("Target"), targetTime);
+        ChatMessage after = sampleMessage(QStringLiteral("after-id"), QStringLiteral("After"), afterTime);
         ChatHistoryStore store;
         QString error;
         QVERIFY2(store.open(databasePath(directory), &error), qPrintable(error));
         QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), incoming, &error), qPrintable(error));
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), before, &error), qPrintable(error));
         QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), outgoing, &error), qPrintable(error));
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), after, &error), qPrintable(error));
         QVERIFY2(store.markIncomingMarkerSent(QStringLiteral("me@example.org"),
                                               QStringLiteral("alice@example.org"),
                                               QStringLiteral("origin-id"), &error), qPrintable(error));
@@ -220,9 +226,14 @@ private slots:
         QCOMPARE(incomingRows.constFirst().markerId, QStringLiteral("wire-id"));
         const auto outgoingRows = store.loadMessages(QStringLiteral("me@example.org"),
                                                      QStringLiteral("bob@example.org"));
-        QCOMPARE(outgoingRows.size(), 1);
-        QVERIFY(outgoingRows.constFirst().displayed);
-        QVERIFY(!outgoingRows.constFirst().markable);
+        QCOMPARE(outgoingRows.size(), 3);
+        QCOMPARE(outgoingRows.at(0).id, QStringLiteral("before-id"));
+        QVERIFY(outgoingRows.at(0).displayed);
+        QCOMPARE(outgoingRows.at(1).id, QStringLiteral("outgoing-id"));
+        QVERIFY(outgoingRows.at(1).displayed);
+        QCOMPARE(outgoingRows.at(2).id, QStringLiteral("after-id"));
+        QVERIFY(!outgoingRows.at(2).displayed);
+        QVERIFY(!outgoingRows.at(1).markable);
     }
 
     void migratesVersionOneDatabaseAndPreservesDeliveryState()
