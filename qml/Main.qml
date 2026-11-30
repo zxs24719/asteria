@@ -395,7 +395,7 @@ ApplicationWindow {
                     }
                     Button {
                         text: qsTr("Send")
-                        enabled: chat.connected && composer.text.trim().length > 0
+                        enabled: composer.text.trim().length > 0 && (chat.connected || (!chat.selectedIsRoom && chat.ownJid.length > 0))
                         Layout.preferredHeight: 48
                         onClicked: { if (chat.sendMessage(composer.text)) composer.text = "" }
                         background: Rectangle { radius: 12; color: parent.enabled ? window.accent : "#c6c9d4" }
