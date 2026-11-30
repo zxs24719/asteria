@@ -144,8 +144,9 @@ ApplicationWindow {
                                 Rectangle {
                                     width: 10; height: 10; radius: 5
                                     anchors.right: parent.right; anchors.bottom: parent.bottom
-                                    color: presenceInfo.state === "offline" ? "#9299a8"
-                                         : presenceInfo.state === "dnd" ? "#d05b5b" : "#299a58"
+                                    color: presenceInfo.state === "offline" || presenceInfo.state === "invisible" ? "#9299a8"
+                                         : presenceInfo.state === "dnd" ? "#d05b5b"
+                                         : presenceInfo.state === "away" || presenceInfo.state === "xa" ? "#d79a19" : "#299a58"
                                     border.width: 1; border.color: "white"
                                 }
                             }
