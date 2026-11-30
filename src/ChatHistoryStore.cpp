@@ -278,7 +278,10 @@ bool ChatHistoryStore::saveMessage(const QString &accountJid,
     query.addBindValue(message.displayed);
     query.addBindValue(message.markable);
     query.addBindValue(message.markerSent);
-    query.addBindValue(message.markerId);
+    // A null QString is bound as SQL NULL by Qt's SQLite driver, while the
+    // schema deliberately keeps marker_id NOT NULL. Use an empty text value
+    // for messages which do not carry a wire stanza ID.
+    query.addBindValue(message.markerId.isEmpty() ? QStringLiteral("") : message.markerId);
 
     if (query.exec())
         return true;
