@@ -26,6 +26,18 @@ ApplicationWindow {
     property color accent: "#6658d3"
     property color panel: "#ffffff"
 
+    onActiveChanged: {
+        if (active)
+            Qt.callLater(function() { messageList.markVisibleMessagesDisplayed() })
+    }
+
+    Connections {
+        target: chat
+        function onSelectedPeerChanged() {
+            Qt.callLater(function() { messageList.markVisibleMessagesDisplayed() })
+        }
+    }
+
     header: ToolBar {
         height: 66
         background: Rectangle { color: "#ffffff"; border.color: "#e7eaf1" }
@@ -232,6 +244,11 @@ ApplicationWindow {
                             elide: Text.ElideRight
                             Layout.maximumWidth: 420
                         }
+                        Label {
+                            visible: chat.carbonEnabled
+                            text: qsTr("Multi-device message synchronisation enabled")
+                            color: window.muted; font.pixelSize: 9
+                        }
                     }
                     Item { Layout.fillWidth: true }
                     ToolButton {
@@ -309,8 +326,23 @@ ApplicationWindow {
                     clip: true
                     spacing: 11
                     model: chat.messages
-                    onCountChanged: positionViewAtEnd()
+                    function markVisibleMessagesDisplayed() {
+                        if (!window.active || !visible)
+                            return
+                        for (let i = 0; i < count; ++i) {
+                            const item = itemAtIndex(i)
+                            if (item && item.markIfVisible)
+                                item.markIfVisible()
+                        }
+                    }
+                    onCountChanged: {
+                        positionViewAtEnd()
+                        Qt.callLater(function() { markVisibleMessagesDisplayed() })
+                    }
+                    onContentYChanged: Qt.callLater(function() { markVisibleMessagesDisplayed() })
+                    onHeightChanged: Qt.callLater(function() { markVisibleMessagesDisplayed() })
                     delegate: RowLayout {
+                        required property string from
                         required property string body
                         required property string time
                         required property bool outgoing
@@ -318,6 +350,23 @@ ApplicationWindow {
                         required property string messageStatus
                         required property bool archived
                         required property string outOfBandUrl
+                        required property string messageId
+                        required property string markerId
+                        required property bool markable
+                        required property bool displayed
+                        function markIfVisible() {
+                            const intersectsViewport = y + height > messageList.contentY
+                                && y < messageList.contentY + messageList.height
+                            if (window.active && messageList.visible && intersectsViewport
+                                && !outgoing && !archived && markable && !displayed
+                                && markerId.length > 0) {
+                                chat.markMessageDisplayed(from, messageId, markerId)
+                            }
+                        }
+                        Component.onCompleted: Qt.callLater(markIfVisible)
+                        onYChanged: markIfVisible()
+                        onHeightChanged: markIfVisible()
+                        onMessageIdChanged: Qt.callLater(markIfVisible)
                         width: messageList.width
                         layoutDirection: outgoing ? Qt.RightToLeft : Qt.LeftToRight
                         spacing: 8
@@ -354,7 +403,8 @@ ApplicationWindow {
                                 Label {
                                     Layout.alignment: Qt.AlignRight
                                     text: time + (outgoing
-                                        ? (messageStatus === "delivered" ? "  ✓✓"
+                                        ? (displayed ? "  ✓✓✓"
+                                           : messageStatus === "delivered" ? "  ✓✓"
                                            : messageStatus === "sent" ? "  ✓"
                                            : messageStatus === "sending" ? "  " + qsTr("Sending")
                                            : messageStatus === "queued" ? "  " + qsTr("Queued")
