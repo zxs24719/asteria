@@ -169,6 +169,11 @@ private slots:
             QVERIFY2(store.markDelivered(QStringLiteral("me@example.org"),
                                          QStringLiteral("bob@example.org"),
                                          QStringLiteral("receipt-1"), &error), qPrintable(error));
+            // An out-of-order send callback must never downgrade a receipt.
+            QVERIFY2(store.updateMessageStatus(QStringLiteral("me@example.org"),
+                                                QStringLiteral("bob@example.org"),
+                                                QStringLiteral("receipt-1"),
+                                                ChatMessageStatus::Failed, &error), qPrintable(error));
         }
 
         ChatHistoryStore reopened;
