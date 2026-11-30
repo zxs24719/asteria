@@ -16,6 +16,7 @@ qt_add_executable(tst_chathistorystore
     tst_chathistorystore.cpp
     ../src/ChatHistoryStore.cpp
     ../src/ChatHistoryStore.h
+    ../src/MessageModel.cpp
     ../src/MessageModel.h
 )
 

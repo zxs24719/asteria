@@ -11,5 +11,5 @@ This file records verified repository work so a later development session can re
 - Integrated persistence for successfully queued outgoing messages, incoming direct and room messages, and messages returned by MAM. The latest 500 local messages are restored when a conversation is selected.
 - Added unit tests for schema creation, field round-tripping, chronological ordering, account/conversation isolation, duplicate IDs, delivery-state persistence and rejection of a database with a newer schema version.
 - Local chat bodies are currently stored as ordinary SQLite data. This is not an encrypted database and is not an OMEMO key/session/trust store. Configurable retention, backup/export, date-filtered retrieval and local search remain open P1 work.
-- Validation: source and build configuration updated; this execution environment could not reach `github.com` to clone the repository and has no Qt 6 development packages, so local compilation was unavailable. The pull-request CI result must be checked before merge.
-- Pull request and merge commit: pending.
+- CI validation: the application target and both test source files compiled successfully. The first CI attempts failed while linking the history-test target because its `MessageModel` Q_OBJECT dependency was not linked; the test target now includes `MessageModel.cpp`. CI must pass again before merge.
+- Pull request: #8. CI failure diagnosis and correction committed; final CI result and merge commit are pending.
