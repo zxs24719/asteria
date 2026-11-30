@@ -218,6 +218,25 @@
 <message><source>Message state could not be saved: %1</source><translation>无法保存消息状态：%1</translation></message>
 <message><source>Could not recover queued messages: %1</source><translation>无法恢复待发送消息：%1</translation></message>
 <message><source>Could not reload queued messages: %1</source><translation>无法重新加载待发送消息：%1</translation></message>
+<message><source>Presence subscription request from %1</source><translation>收到来自 %1 的在线状态订阅请求</translation></message>
+<message><source>Connect an account before changing your presence</source><translation>更改在线状态前请先连接账户</translation></message>
+<message><source>Choose a valid availability status</source><translation>请选择有效的在线状态</translation></message>
+<message><source>Your presence is now %1</source><translation>你的在线状态已更改为 %1</translation></message>
+<message><source>Presence support is unavailable in this build</source><translation>此构建不提供在线状态支持</translation></message>
+<message><source>Enter a valid contact JID</source><translation>请输入有效的联系人 JID</translation></message>
+<message><source>Connect an account before requesting a presence subscription</source><translation>请求订阅在线状态前请先连接账户</translation></message>
+<message><source>You already receive presence from %1</source><translation>你已经可以接收 %1 的在线状态</translation></message>
+<message><source>Requesting presence from %1…</source><translation>正在请求订阅 %1 的在线状态……</translation></message>
+<message><source>Could not request presence from %1: %2</source><translation>无法请求订阅 %1 的在线状态：%2</translation></message>
+<message><source>Presence subscription requested from %1</source><translation>已向 %1 请求在线状态订阅</translation></message>
+<message><source>Connect an account before responding to subscription requests</source><translation>回复在线状态订阅请求前请先连接账户</translation></message>
+<message><source>Accepted the presence subscription request from %1</source><translation>已接受来自 %1 的在线状态订阅请求</translation></message>
+<message><source>Could not accept the presence subscription request from %1</source><translation>无法接受来自 %1 的在线状态订阅请求</translation></message>
+<message><source>Refused the presence subscription request from %1</source><translation>已拒绝来自 %1 的在线状态订阅请求</translation></message>
+<message><source>Could not refuse the presence subscription request from %1</source><translation>无法拒绝来自 %1 的在线状态订阅请求</translation></message>
+<message><source>%1 · 1 resource</source><translation>%1 · 1 个设备</translation></message>
+<message><source>%1 · %2 resources</source><translation>%1 · %2 个设备</translation></message>
+<message><source>No active resources</source><translation>没有在线设备</translation></message>
 </context>
 <context><name>Main</name>
 <message><source>Invite someone</source><translation>邀请成员</translation></message>
@@ -239,5 +258,20 @@
 <message><source>Sending</source><translation>正在发送</translation></message>
 <message><source>Queued</source><translation>排队中</translation></message>
 <message><source>Failed</source><translation>发送失败</translation></message>
+<message><source>Available</source><translation>在线</translation></message>
+<message><source>Free to chat</source><translation>可聊天</translation></message>
+<message><source>Away</source><translation>暂时离开</translation></message>
+<message><source>Extended away</source><translation>长时间离开</translation></message>
+<message><source>Do not disturb</source><translation>请勿打扰</translation></message>
+<message><source>Optional status message</source><translation>可选的状态消息</translation></message>
+<message><source>Update availability</source><translation>更新在线状态</translation></message>
+<message><source>Presence requests (%1)</source><translation>在线状态请求（%1）</translation></message>
+<message><source>Request presence subscription</source><translation>请求订阅在线状态</translation></message>
+<message><source>Presence subscription requests</source><translation>在线状态订阅请求</translation></message>
+<message><source>People asking to receive your presence. Accepting grants them access to your availability; it does not automatically subscribe you to theirs.</source><translation>以下用户请求接收你的在线状态。接受后，对方可以看到你的在线状态；这不会自动替你订阅对方的状态。</translation></message>
+<message><source>Account moved from %1</source><translation>账户已从 %1 迁移</translation></message>
+<message><source>Refuse</source><translation>拒绝</translation></message>
+<message><source>Accept</source><translation>接受</translation></message>
+<message><source>No pending presence requests.</source><translation>没有待处理的在线状态请求。</translation></message>
 </context>
 </TS>
