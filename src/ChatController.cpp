@@ -111,7 +111,9 @@ ChatController::ChatController(QObject *parent)
 
     // MUC v2 relies on service discovery, so register discovery first.
     m_discoveryManager = m_client->addNewExtension<QXmppDiscoveryManager>();
-    m_client->addNewExtension<QXmppCarbonManagerV2>();
+    m_carbonManager = m_client->addNewExtension<QXmppCarbonManagerV2>();
+    m_carbonEnabledNotifier = m_carbonManager->enabled().addNotifier(
+        [this] { emit carbonEnabledChanged(); });
     m_mamManager = m_client->addNewExtension<QXmppMamManager>();
     m_receiptManager = m_client->addNewExtension<QXmppMessageReceiptManager>();
     m_mucManager = m_client->addNewExtension<QXmppMucManagerV2>();
@@ -329,12 +331,24 @@ void ChatController::setStatus(const QString &status)
     emit statusChanged();
 }
 
+bool ChatController::carbonEnabled() const
+{
+#if ASTERIA_WITH_QXMPP
+    return m_connected && m_carbonManager && m_carbonManager->enabled().value();
+#else
+    return false;
+#endif
+}
+
 void ChatController::setConnected(bool connected)
 {
     if (m_connected == connected)
         return;
+    const bool wasCarbonEnabled = carbonEnabled();
     m_connected = connected;
     emit connectedChanged();
+    if (wasCarbonEnabled != carbonEnabled())
+        emit carbonEnabledChanged();
 }
 
 void ChatController::setConnecting(bool connecting)
@@ -1698,6 +1712,7 @@ void ChatController::sendQueuedMessage(const ChatMessage &message)
     stanza.setOriginId(message.id);
     stanza.setType(QXmppMessage::Chat);
     stanza.setReceiptRequested(true);
+    stanza.setMarkable(true);
     if (!message.outOfBandUrl.isEmpty())
         stanza.setOutOfBandUrl(message.outOfBandUrl);
 
@@ -1825,9 +1840,24 @@ void ChatController::appendArchivedMessage(const QXmppMessage &message, const QS
 
 void ChatController::handleIncomingMessage(const QXmppMessage &message)
 {
-    // Receipt stanzas have no body; the receipt manager consumes them separately.
+    // Delivery receipts and displayed markers are metadata stanzas, not chat text.
     if (!message.receiptId().isEmpty())
         return;
+
+    if (message.marker() == QXmppMessage::Displayed && !message.markedId().isEmpty()) {
+        const QString peer = message.from().section(u'/', 0, 0);
+        const bool visibleMessageUpdated = m_messages.markDisplayed(peer, message.markedId());
+        QString historyError;
+        if (m_historyStore.isOpen()
+            && !m_historyStore.markDisplayed(m_ownJid, peer, message.markedId(), &historyError)) {
+            setStatus(tr("Displayed marker received, but local history could not be updated: %1")
+                          .arg(historyError));
+        } else if (visibleMessageUpdated) {
+            setStatus(tr("A contact displayed your message"));
+        }
+        return;
+    }
+
     const QString body = messageBodyWithOutOfBandUrl(message);
     if (body.isEmpty())
         return;
@@ -1855,9 +1885,60 @@ void ChatController::handleIncomingMessage(const QXmppMessage &message)
            : (message.stanzaIds().isEmpty() ? QString() : message.stanzaIds().constFirst().id));
     const QDateTime timestamp = message.stamp().isValid()
         ? message.stamp() : QDateTime::currentDateTimeUtc();
-    appendMessage({from, message.to(), body, stableId,
-                       timestamp, outgoing, false, false, conversationJid,
-                       message.outOfBandUrl()});
+    ChatMessage incoming {from, message.to(), body, stableId,
+                          timestamp, outgoing, false, false, conversationJid,
+                          message.outOfBandUrl()};
+    incoming.markerId = message.id();
+    incoming.markable = message.isMarkable() && !outgoing && !isRoomMessage
+        && !stableId.isEmpty() && !incoming.markerId.isEmpty();
+    appendMessage(std::move(incoming));
+}
+
+void ChatController::markMessageDisplayed(const QString &senderJid,
+                                          const QString &messageId,
+                                          const QString &markerId)
+{
+#if ASTERIA_WITH_QXMPP
+    const QString peer = senderJid.section(u'/', 0, 0);
+    if (!m_client || !m_client->isConnected() || m_selectedIsRoom
+        || peer.isEmpty() || peer == m_ownJid || peer != m_selectedPeer
+        || messageId.isEmpty() || markerId.isEmpty()
+        || !m_messages.isIncomingMarkable(peer, messageId, markerId))
+        return;
+    const QString key = peer + QChar(0x1f) + messageId;
+    if (m_displayedMarkerInFlight.contains(key))
+        return;
+    m_displayedMarkerInFlight.insert(key);
+    QXmppMessage marker;
+    marker.setTo(senderJid);
+    marker.setType(QXmppMessage::Chat);
+    marker.setMarker(QXmppMessage::Displayed);
+    marker.setMarkerId(markerId);
+    const quint64 generation = m_sessionGeneration;
+    m_client->send(std::move(marker)).then(
+        this, [this, peer, messageId, key, generation](auto result) {
+            m_displayedMarkerInFlight.remove(key);
+            if (generation != m_sessionGeneration || !m_client || !m_client->isConnected())
+                return;
+            if (const auto *error = std::get_if<QXmppError>(&result)) {
+                setStatus(tr("Could not send displayed marker: %1").arg(error->description));
+                return;
+            }
+            m_messages.markIncomingDisplayed(peer, messageId);
+            QString historyError;
+            if (!m_historyStore.isOpen()) {
+                setStatus(tr("Displayed marker sent, but local history is unavailable"));
+            } else if (!m_historyStore.markIncomingDisplayed(m_ownJid, peer, messageId,
+                                                               &historyError)) {
+                setStatus(tr("Displayed marker sent, but local history could not be updated: %1")
+                              .arg(historyError));
+            }
+        });
+#else
+    Q_UNUSED(senderJid)
+    Q_UNUSED(messageId)
+    Q_UNUSED(markerId)
+#endif
 }
 #endif
 
