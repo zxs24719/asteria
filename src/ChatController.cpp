@@ -508,6 +508,10 @@ void ChatController::requestContactSubscription(const QString &jid)
         setStatus(tr("Enter a valid contact JID"));
         return;
     }
+    if (bareJid == m_ownJid) {
+        setStatus(tr("You cannot request a presence subscription from yourself"));
+        return;
+    }
     if (!m_client || !m_client->isConnected() || !m_rosterManager) {
         setStatus(tr("Connect an account before requesting a presence subscription"));
         return;
@@ -519,8 +523,11 @@ void ChatController::requestContactSubscription(const QString &jid)
         return;
     }
 
+    const quint64 generation = m_sessionGeneration;
     setStatus(tr("Requesting presence from %1…").arg(bareJid));
-    m_rosterManager->subscribeTo(bareJid).then(this, [this, bareJid](auto result) {
+    m_rosterManager->subscribeTo(bareJid).then(this, [this, bareJid, generation](auto result) {
+        if (generation != m_sessionGeneration)
+            return;
         if (const auto *error = std::get_if<QXmppError>(&result)) {
             setStatus(tr("Could not request presence from %1: %2")
                           .arg(bareJid, error->description));
@@ -610,6 +617,17 @@ void ChatController::refreshRoster()
 #endif
 }
 
+QString ChatController::presenceDisplayName(const QString &state) const
+{
+    if (state == QStringLiteral("chat")) return tr("Free to chat");
+    if (state == QStringLiteral("online")) return tr("Online");
+    if (state == QStringLiteral("away")) return tr("Away");
+    if (state == QStringLiteral("xa")) return tr("Extended away");
+    if (state == QStringLiteral("dnd")) return tr("Do not disturb");
+    if (state == QStringLiteral("invisible")) return tr("Invisible");
+    return tr("Offline");
+}
+
 void ChatController::refreshContactPresence(const QString &bareJid)
 {
 #if ASTERIA_WITH_QXMPP
@@ -624,9 +642,11 @@ void ChatController::refreshContactPresence(const QString &bareJid)
     const auto presences = m_rosterManager->getAllPresencesForBareJid(jid);
     for (auto it = presences.cbegin(); it != presences.cend(); ++it) {
         const auto &presence = it.value();
+        const QString state = presenceStateName(presence);
         resources.append(QVariantMap {
             {QStringLiteral("resource"), it.key()},
-            {QStringLiteral("state"), presenceStateName(presence)},
+            {QStringLiteral("state"), state},
+            {QStringLiteral("displayState"), presenceDisplayName(state)},
             {QStringLiteral("statusText"), presence.statusText()},
             {QStringLiteral("priority"), presence.priority()}
         });
@@ -634,7 +654,7 @@ void ChatController::refreshContactPresence(const QString &bareJid)
 
     QVariantMap value = Asteria::buildPresenceSnapshot(std::move(resources));
     const int count = value.value(QStringLiteral("resourceCount")).toInt();
-    const QString state = value.value(QStringLiteral("state")).toString();
+    const QString state = presenceDisplayName(value.value(QStringLiteral("state")).toString());
     value.insert(QStringLiteral("summary"), count == 0
         ? tr("Offline")
         : count == 1 ? tr("%1 · 1 resource").arg(state)
@@ -664,9 +684,11 @@ void ChatController::refreshAllContactPresence()
             const auto presences = m_rosterManager->getAllPresencesForBareJid(jid);
             for (auto it = presences.cbegin(); it != presences.cend(); ++it) {
                 const auto &presence = it.value();
+                const QString state = presenceStateName(presence);
                 resources.append(QVariantMap {
                     {QStringLiteral("resource"), it.key()},
-                    {QStringLiteral("state"), presenceStateName(presence)},
+                    {QStringLiteral("state"), state},
+            {QStringLiteral("displayState"), presenceDisplayName(state)},
                     {QStringLiteral("statusText"), presence.statusText()},
                     {QStringLiteral("priority"), presence.priority()}
                 });
@@ -674,7 +696,7 @@ void ChatController::refreshAllContactPresence()
 
             QVariantMap value = Asteria::buildPresenceSnapshot(std::move(resources));
             const int count = value.value(QStringLiteral("resourceCount")).toInt();
-            const QString state = value.value(QStringLiteral("state")).toString();
+            const QString state = presenceDisplayName(value.value(QStringLiteral("state")).toString());
             value.insert(QStringLiteral("summary"), count == 0
                 ? tr("Offline")
                 : count == 1 ? tr("%1 · 1 resource").arg(state)
