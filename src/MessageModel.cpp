@@ -91,6 +91,7 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
     case StatusRole: return statusName(message.status);
     case DisplayedRole: return message.displayed;
     case MarkableRole: return message.markable;
+    case MarkerSentRole: return message.markerSent;
     case MarkerIdRole: return message.markerId;
     default: return {};
     }
@@ -111,6 +112,7 @@ QHash<int, QByteArray> MessageModel::roleNames() const
         {StatusRole, "messageStatus"},
         {DisplayedRole, "displayed"},
         {MarkableRole, "markable"},
+        {MarkerSentRole, "markerSent"},
         {MarkerIdRole, "markerId"}
     };
 }
@@ -185,22 +187,39 @@ bool MessageModel::markDisplayed(const QString &peerJid, const QString &messageI
     const QString peer = peerJid.section(u'/', 0, 0);
     if (peer.isEmpty() || messageId.isEmpty())
         return false;
+
+    qsizetype markerPosition = -1;
     for (qsizetype i = 0; i < m_messages.size(); ++i) {
+        const auto &message = m_messages.at(i);
+        if (message.outgoing && message.id == messageId
+            && message.to.section(u'/', 0, 0) == peer) {
+            markerPosition = i;
+            break;
+        }
+    }
+    if (markerPosition < 0)
+        return false;
+
+    // A displayed marker covers all messages up to and including its target.
+    // Earlier/reordered markers cannot clear a newer displayed state.
+    bool changed = false;
+    const auto visible = visibleMessageIndices();
+    for (qsizetype i = 0; i <= markerPosition; ++i) {
         auto &message = m_messages[i];
-        if (!message.outgoing || message.id != messageId
-            || message.to.section(u'/', 0, 0) != peer || message.displayed)
+        if (!message.outgoing || message.displayed
+            || message.to.section(u'/', 0, 0) != peer)
             continue;
         message.displayed = true;
-        const auto visible = visibleMessageIndices();
+        changed = true;
+
         const auto it = std::find(visible.cbegin(), visible.cend(), static_cast<int>(i));
         if (it != visible.cend()) {
             const int row = static_cast<int>(std::distance(visible.cbegin(), it));
             const auto modelIndex = index(row, 0);
             emit dataChanged(modelIndex, modelIndex, {DisplayedRole});
         }
-        return true;
     }
-    return false;
+    return changed;
 }
 
 bool MessageModel::isIncomingMarkable(const QString &peerJid, const QString &messageId,
@@ -211,7 +230,7 @@ bool MessageModel::isIncomingMarkable(const QString &peerJid, const QString &mes
         return false;
     for (const auto &message : m_messages) {
         if (!message.outgoing && !message.archived && message.markable
-            && !message.displayed && message.id == messageId
+            && !message.markerSent && message.id == messageId
             && message.markerId == markerId
             && message.from.section(u'/', 0, 0) == peer
             && message.conversationJid.section(u'/', 0, 0) == peer)
@@ -220,7 +239,7 @@ bool MessageModel::isIncomingMarkable(const QString &peerJid, const QString &mes
     return false;
 }
 
-bool MessageModel::markIncomingDisplayed(const QString &peerJid, const QString &messageId)
+bool MessageModel::markIncomingMarkerSent(const QString &peerJid, const QString &messageId)
 {
     const QString peer = peerJid.section(u'/', 0, 0);
     if (peer.isEmpty() || messageId.isEmpty())
@@ -231,15 +250,15 @@ bool MessageModel::markIncomingDisplayed(const QString &peerJid, const QString &
             || message.id != messageId
             || message.from.section(u'/', 0, 0) != peer
             || message.conversationJid.section(u'/', 0, 0) != peer
-            || message.displayed)
+            || message.markerSent)
             continue;
-        message.displayed = true;
+        message.markerSent = true;
         const auto visible = visibleMessageIndices();
         const auto it = std::find(visible.cbegin(), visible.cend(), static_cast<int>(i));
         if (it != visible.cend()) {
             const int row = static_cast<int>(std::distance(visible.cbegin(), it));
             const auto modelIndex = index(row, 0);
-            emit dataChanged(modelIndex, modelIndex, {DisplayedRole});
+            emit dataChanged(modelIndex, modelIndex, {MarkerSentRole});
         }
         return true;
     }
