@@ -36,6 +36,7 @@ class ChatController final : public QObject
     Q_PROPERTY(bool historyLoading READ historyLoading NOTIFY historyLoadingChanged)
     Q_PROPERTY(bool historyHasMore READ historyHasMore NOTIFY historyHasMoreChanged)
     Q_PROPERTY(bool carbonEnabled READ carbonEnabled NOTIFY carbonEnabledChanged)
+    Q_PROPERTY(bool sendDisplayedMarkersEnabled READ sendDisplayedMarkersEnabled NOTIFY sendDisplayedMarkersEnabledChanged)
     Q_PROPERTY(bool selectedIsRoom READ selectedIsRoom NOTIFY selectedIsRoomChanged)
     Q_PROPERTY(QVariantList roomParticipants READ roomParticipants NOTIFY roomParticipantsChanged)
     Q_PROPERTY(QString roomSubject READ roomSubject NOTIFY roomDetailsChanged)
@@ -71,6 +72,7 @@ public:
     bool historyLoading() const { return m_historyLoading; }
     bool historyHasMore() const { return m_historyHasMore; }
     bool carbonEnabled() const;
+    bool sendDisplayedMarkersEnabled() const { return m_sendDisplayedMarkersEnabled; }
     bool selectedIsRoom() const { return m_selectedIsRoom; }
     QVariantList roomParticipants() const { return m_roomParticipants; }
     QString roomSubject() const { return m_roomSubject; }
@@ -124,6 +126,7 @@ public:
     Q_INVOKABLE void markMessageDisplayed(const QString &senderJid,
                                           const QString &messageId,
                                           const QString &markerId);
+    Q_INVOKABLE void setSendDisplayedMarkersEnabled(bool enabled);
     Q_INVOKABLE bool sendMessage(const QString &body);
     Q_INVOKABLE void uploadFile(const QUrl &localFileUrl);
     Q_INVOKABLE void cancelFileUpload();
@@ -137,6 +140,7 @@ signals:
     void historyLoadingChanged();
     void historyHasMoreChanged();
     void carbonEnabledChanged();
+    void sendDisplayedMarkersEnabledChanged();
     void selectedIsRoomChanged();
     void roomParticipantsChanged();
     void roomDetailsChanged();
@@ -242,6 +246,7 @@ private:
     bool m_connecting = false;
     bool m_historyLoading = false;
     bool m_historyHasMore = false;
+    bool m_sendDisplayedMarkersEnabled = false;
     bool m_selectedIsRoom = false;
     bool m_canChangeRoomSubject = false;
     bool m_canSetRoomRoles = false;
