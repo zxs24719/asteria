@@ -89,6 +89,9 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
     case ArchivedRole: return message.archived;
     case OutOfBandUrlRole: return message.outOfBandUrl;
     case StatusRole: return statusName(message.status);
+    case DisplayedRole: return message.displayed;
+    case MarkableRole: return message.markable;
+    case MarkerIdRole: return message.markerId;
     default: return {};
     }
 }
@@ -105,7 +108,10 @@ QHash<int, QByteArray> MessageModel::roleNames() const
         {DeliveredRole, "delivered"},
         {ArchivedRole, "archived"},
         {OutOfBandUrlRole, "outOfBandUrl"},
-        {StatusRole, "messageStatus"}
+        {StatusRole, "messageStatus"},
+        {DisplayedRole, "displayed"},
+        {MarkableRole, "markable"},
+        {MarkerIdRole, "markerId"}
     };
 }
 
@@ -172,6 +178,72 @@ bool MessageModel::append(ChatMessage message)
 bool MessageModel::markDelivered(const QString &peerJid, const QString &messageId)
 {
     return setMessageStatus(peerJid, messageId, ChatMessageStatus::Delivered);
+}
+
+bool MessageModel::markDisplayed(const QString &peerJid, const QString &messageId)
+{
+    const QString peer = peerJid.section(u'/', 0, 0);
+    if (peer.isEmpty() || messageId.isEmpty())
+        return false;
+    for (qsizetype i = 0; i < m_messages.size(); ++i) {
+        auto &message = m_messages[i];
+        if (!message.outgoing || message.id != messageId
+            || message.to.section(u'/', 0, 0) != peer || message.displayed)
+            continue;
+        message.displayed = true;
+        const auto visible = visibleMessageIndices();
+        const auto it = std::find(visible.cbegin(), visible.cend(), static_cast<int>(i));
+        if (it != visible.cend()) {
+            const int row = static_cast<int>(std::distance(visible.cbegin(), it));
+            const auto modelIndex = index(row, 0);
+            emit dataChanged(modelIndex, modelIndex, {DisplayedRole});
+        }
+        return true;
+    }
+    return false;
+}
+
+bool MessageModel::isIncomingMarkable(const QString &peerJid, const QString &messageId,
+                                      const QString &markerId) const
+{
+    const QString peer = peerJid.section(u'/', 0, 0);
+    if (peer.isEmpty() || messageId.isEmpty() || markerId.isEmpty())
+        return false;
+    for (const auto &message : m_messages) {
+        if (!message.outgoing && !message.archived && message.markable
+            && !message.displayed && message.id == messageId
+            && message.markerId == markerId
+            && message.from.section(u'/', 0, 0) == peer
+            && message.conversationJid.section(u'/', 0, 0) == peer)
+            return true;
+    }
+    return false;
+}
+
+bool MessageModel::markIncomingDisplayed(const QString &peerJid, const QString &messageId)
+{
+    const QString peer = peerJid.section(u'/', 0, 0);
+    if (peer.isEmpty() || messageId.isEmpty())
+        return false;
+    for (qsizetype i = 0; i < m_messages.size(); ++i) {
+        auto &message = m_messages[i];
+        if (message.outgoing || message.archived || !message.markable
+            || message.id != messageId
+            || message.from.section(u'/', 0, 0) != peer
+            || message.conversationJid.section(u'/', 0, 0) != peer
+            || message.displayed)
+            continue;
+        message.displayed = true;
+        const auto visible = visibleMessageIndices();
+        const auto it = std::find(visible.cbegin(), visible.cend(), static_cast<int>(i));
+        if (it != visible.cend()) {
+            const int row = static_cast<int>(std::distance(visible.cbegin(), it));
+            const auto modelIndex = index(row, 0);
+            emit dataChanged(modelIndex, modelIndex, {DisplayedRole});
+        }
+        return true;
+    }
+    return false;
 }
 
 bool MessageModel::setMessageStatus(const QString &peerJid, const QString &messageId,
