@@ -13,6 +13,7 @@
 #include <QLocale>
 #include <QQmlEngine>
 #include <QUrl>
+#include <algorithm>
 #include <QUuid>
 
 #if ASTERIA_WITH_QXMPP
@@ -26,6 +27,8 @@
 #include <QXmppMessage.h>
 #include <QXmppMessageReceiptManager.h>
 #include <QXmppMucManagerV2.h>
+#include <QXmppPresence.h>
+#include <QXmppRosterIq.h>
 #include <QXmppRosterManager.h>
 #endif
 
@@ -48,6 +51,37 @@ protected:
         return false;
     }
 };
+
+#if ASTERIA_WITH_QXMPP
+QString presenceStateName(const QXmppPresence &presence)
+{
+    if (presence.type() == QXmppPresence::Unavailable)
+        return QStringLiteral("offline");
+
+    switch (presence.availableStatusType()) {
+    case QXmppPresence::Chat: return QStringLiteral("chat");
+    case QXmppPresence::Online: return QStringLiteral("online");
+    case QXmppPresence::Away: return QStringLiteral("away");
+    case QXmppPresence::XA: return QStringLiteral("xa");
+    case QXmppPresence::DND: return QStringLiteral("dnd");
+    case QXmppPresence::Invisible: return QStringLiteral("invisible");
+    }
+    return QStringLiteral("online");
+}
+
+QString subscriptionTypeName(QXmppRosterIq::Item::SubscriptionType type)
+{
+    switch (type) {
+    case QXmppRosterIq::Item::None: return QStringLiteral("none");
+    case QXmppRosterIq::Item::From: return QStringLiteral("from");
+    case QXmppRosterIq::Item::To: return QStringLiteral("to");
+    case QXmppRosterIq::Item::Both: return QStringLiteral("both");
+    case QXmppRosterIq::Item::Remove: return QStringLiteral("remove");
+    case QXmppRosterIq::Item::NotSet: return QStringLiteral("not-set");
+    }
+    return QStringLiteral("none");
+}
+#endif
 }
 
 ChatController::ChatController(QObject *parent)
@@ -106,6 +140,7 @@ ChatController::ChatController(QObject *parent)
         m_discoveredRooms.clear();
         emit mucDirectoryChanged();
         setSelectedIsRoom(false);
+        refreshAllContactPresence();
         setStatus(tr("Disconnected"));
     });
     connect(m_client, &QXmppClient::error, this, [this](QXmppClient::Error error) {
@@ -201,6 +236,32 @@ ChatController::ChatController(QObject *parent)
                 this, [this](const QString &) { refreshRoster(); });
         connect(m_rosterManager, &QXmppRosterManager::itemChanged,
                 this, [this](const QString &) { refreshRoster(); });
+        connect(m_rosterManager, &QXmppRosterManager::presenceChanged,
+                this, [this](const QString &bareJid, const QString &) {
+                    refreshContactPresence(bareJid);
+                });
+        connect(m_rosterManager, &QXmppRosterManager::subscriptionRequestReceived,
+                this, [this](const QString &bareJid, const QXmppPresence &presence) {
+                    const QString cleanJid = bareJid.section(u'/', 0, 0);
+                    QVariantMap request {
+                        {QStringLiteral("jid"), cleanJid},
+                        {QStringLiteral("statusText"), presence.statusText()},
+                        {QStringLiteral("oldJid"), presence.oldJid()}
+                    };
+                    bool replaced = false;
+                    for (qsizetype i = 0; i < m_subscriptionRequests.size(); ++i) {
+                        if (m_subscriptionRequests.at(i).toMap()
+                                .value(QStringLiteral("jid")).toString() == cleanJid) {
+                            m_subscriptionRequests[i] = request;
+                            replaced = true;
+                            break;
+                        }
+                    }
+                    if (!replaced)
+                        m_subscriptionRequests.append(request);
+                    emit subscriptionRequestsChanged();
+                    setStatus(tr("Presence subscription request from %1").arg(cleanJid));
+                });
     } else {
         setStatus(tr("QXmpp did not provide a roster manager"));
     }
@@ -356,6 +417,12 @@ void ChatController::connectAccount(const QString &jid, const QString &password)
     emit ownJidChanged();
     ++m_historyRequestSerial;
     m_contacts.clear();
+    m_contactPresence.clear();
+    m_contactSubscriptions.clear();
+    m_subscriptionRequests.clear();
+    emit contactPresenceChanged();
+    emit contactSubscriptionsChanged();
+    emit subscriptionRequestsChanged();
     m_joinedRooms.clear();
     m_roomNicknames.clear();
     m_archiveBeforeCursor.clear();
@@ -402,11 +469,195 @@ void ChatController::refreshRoster()
         m_contacts = merged;
         emit contactsChanged();
     }
+    refreshAllContactPresence();
+    refreshContactSubscriptions();
     if (m_selectedPeer.isEmpty() && !m_contacts.isEmpty())
         selectContact(m_contacts.constFirst());
     setStatus(tr("Connected · %1 contacts").arg(m_contacts.size()));
 #endif
 }
+
+void ChatController::refreshContactPresence(const QString &bareJid)
+{
+#if ASTERIA_WITH_QXMPP
+    if (!m_rosterManager)
+        return;
+
+    const QString jid = bareJid.section(u'/', 0, 0);
+    if (jid.isEmpty() || m_knownRoomJids.contains(jid))
+        return;
+
+    QVariantList resources;
+    const auto presences = m_rosterManager->getAllPresencesForBareJid(jid);
+    for (auto it = presences.cbegin(); it != presences.cend(); ++it) {
+        const auto &presence = it.value();
+        resources.append(QVariantMap {
+            {QStringLiteral("resource"), it.key()},
+            {QStringLiteral("state"), presenceStateName(presence)},
+            {QStringLiteral("statusText"), presence.statusText()},
+            {QStringLiteral("priority"), presence.priority()}
+        });
+    }
+
+    std::sort(resources.begin(), resources.end(), [](const QVariant &left, const QVariant &right) {
+        const QVariantMap a = left.toMap();
+        const QVariantMap b = right.toMap();
+        const int aPriority = a.value(QStringLiteral("priority")).toInt();
+        const int bPriority = b.value(QStringLiteral("priority")).toInt();
+        if (aPriority != bPriority)
+            return aPriority > bPriority;
+        return a.value(QStringLiteral("resource")).toString()
+            < b.value(QStringLiteral("resource")).toString();
+    });
+
+    QString state = QStringLiteral("offline");
+    QString statusText;
+    QStringList resourceDescriptions;
+    if (!resources.isEmpty()) {
+        const QVariantMap primary = resources.constFirst().toMap();
+        state = primary.value(QStringLiteral("state")).toString();
+        statusText = primary.value(QStringLiteral("statusText")).toString();
+        for (const QVariant &entry : resources) {
+            const QVariantMap resource = entry.toMap();
+            QString description = resource.value(QStringLiteral("resource")).toString()
+                + QStringLiteral(": ") + resource.value(QStringLiteral("state")).toString();
+            const QString resourceText = resource.value(QStringLiteral("statusText")).toString();
+            if (!resourceText.isEmpty())
+                description += QStringLiteral(" · ") + resourceText;
+            resourceDescriptions.append(description);
+        }
+    }
+
+    const QString summary = resources.isEmpty()
+        ? tr("Offline")
+        : resources.size() == 1
+            ? tr("%1 · 1 resource").arg(state)
+            : tr("%1 · %2 resources").arg(state).arg(resources.size());
+    const QString resourceSummary = resources.isEmpty()
+        ? tr("No active resources")
+        : resourceDescriptions.join(QStringLiteral("  |  "));
+
+    const QVariantMap value {
+        {QStringLiteral("state"), state},
+        {QStringLiteral("summary"), summary},
+        {QStringLiteral("statusText"), statusText},
+        {QStringLiteral("resourceCount"), resources.size()},
+        {QStringLiteral("resourceSummary"), resourceSummary},
+        {QStringLiteral("resources"), resources}
+    };
+    if (m_contactPresence.value(jid).toMap() == value)
+        return;
+    m_contactPresence.insert(jid, value);
+    emit contactPresenceChanged();
+#else
+    Q_UNUSED(bareJid)
+#endif
+}
+
+void ChatController::refreshAllContactPresence()
+{
+#if ASTERIA_WITH_QXMPP
+    QVariantMap updated;
+    if (m_rosterManager) {
+        for (const QString &jid : m_rosterManager->getRosterBareJids()) {
+            if (m_knownRoomJids.contains(jid))
+                continue;
+
+            QVariantList resources;
+            const auto presences = m_rosterManager->getAllPresencesForBareJid(jid);
+            for (auto it = presences.cbegin(); it != presences.cend(); ++it) {
+                const auto &presence = it.value();
+                resources.append(QVariantMap {
+                    {QStringLiteral("resource"), it.key()},
+                    {QStringLiteral("state"), presenceStateName(presence)},
+                    {QStringLiteral("statusText"), presence.statusText()},
+                    {QStringLiteral("priority"), presence.priority()}
+                });
+            }
+            std::sort(resources.begin(), resources.end(), [](const QVariant &left, const QVariant &right) {
+                const int a = left.toMap().value(QStringLiteral("priority")).toInt();
+                const int b = right.toMap().value(QStringLiteral("priority")).toInt();
+                if (a != b)
+                    return a > b;
+                return left.toMap().value(QStringLiteral("resource")).toString()
+                    < right.toMap().value(QStringLiteral("resource")).toString();
+            });
+
+            QString state = QStringLiteral("offline");
+            QString statusText;
+            QStringList resourceDescriptions;
+            if (!resources.isEmpty()) {
+                const QVariantMap primary = resources.constFirst().toMap();
+                state = primary.value(QStringLiteral("state")).toString();
+                statusText = primary.value(QStringLiteral("statusText")).toString();
+                for (const QVariant &entry : resources) {
+                    const QVariantMap resource = entry.toMap();
+                    QString description = resource.value(QStringLiteral("resource")).toString()
+                        + QStringLiteral(": ") + resource.value(QStringLiteral("state")).toString();
+                    const QString resourceText = resource.value(QStringLiteral("statusText")).toString();
+                    if (!resourceText.isEmpty())
+                        description += QStringLiteral(" · ") + resourceText;
+                    resourceDescriptions.append(description);
+                }
+            }
+            updated.insert(jid, QVariantMap {
+                {QStringLiteral("state"), state},
+                {QStringLiteral("summary"), resources.isEmpty()
+                     ? tr("Offline")
+                     : resources.size() == 1
+                         ? tr("%1 · 1 resource").arg(state)
+                         : tr("%1 · %2 resources").arg(state).arg(resources.size())},
+                {QStringLiteral("statusText"), statusText},
+                {QStringLiteral("resourceCount"), resources.size()},
+                {QStringLiteral("resourceSummary"), resources.isEmpty()
+                     ? tr("No active resources")
+                     : resourceDescriptions.join(QStringLiteral("  |  "))},
+                {QStringLiteral("resources"), resources}
+            });
+        }
+    }
+
+    if (m_contactPresence != updated) {
+        m_contactPresence = std::move(updated);
+        emit contactPresenceChanged();
+    }
+#endif
+}
+
+void ChatController::refreshContactSubscriptions()
+{
+#if ASTERIA_WITH_QXMPP
+    if (!m_rosterManager)
+        return;
+
+    QVariantMap updated;
+    for (const QString &jid : m_rosterManager->getRosterBareJids()) {
+        if (m_knownRoomJids.contains(jid))
+            continue;
+        updated.insert(jid, subscriptionTypeName(
+            m_rosterManager->getRosterEntry(jid).subscriptionType()));
+    }
+    if (m_contactSubscriptions != updated) {
+        m_contactSubscriptions = std::move(updated);
+        emit contactSubscriptionsChanged();
+    }
+#endif
+}
+
+void ChatController::removeSubscriptionRequest(const QString &bareJid)
+{
+    bool changed = false;
+    for (qsizetype i = m_subscriptionRequests.size() - 1; i >= 0; --i) {
+        if (m_subscriptionRequests.at(i).toMap()
+                .value(QStringLiteral("jid")).toString() == bareJid) {
+            m_subscriptionRequests.removeAt(i);
+            changed = true;
+        }
+    }
+    if (changed)
+        emit subscriptionRequestsChanged();
+}
+
 
 void ChatController::selectContact(const QString &jid)
 {
