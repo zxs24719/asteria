@@ -280,6 +280,7 @@ ApplicationWindow {
                         required property string time
                         required property bool outgoing
                         required property bool delivered
+                        required property string messageStatus
                         required property bool archived
                         required property string outOfBandUrl
                         width: messageList.width
@@ -317,7 +318,14 @@ ApplicationWindow {
                                 }
                                 Label {
                                     Layout.alignment: Qt.AlignRight
-                                    text: time + (outgoing ? (delivered ? "  ✓✓" : "  ✓") : "")
+                                    text: time + (outgoing
+                                        ? (messageStatus === "delivered" ? "  ✓✓"
+                                           : messageStatus === "sent" ? "  ✓"
+                                           : messageStatus === "sending" ? "  " + qsTr("Sending")
+                                           : messageStatus === "queued" ? "  " + qsTr("Queued")
+                                           : messageStatus === "failed" ? "  " + qsTr("Failed")
+                                           : "")
+                                        : "")
                                     color: outgoing ? "#dedbff" : window.muted
                                     font.pixelSize: 10
                                 }
