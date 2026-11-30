@@ -237,12 +237,58 @@ private slots:
         QVERIFY(!model.isIncomingMarkable(QStringLiteral("alice@example.org"),
                                           QStringLiteral("origin-1"),
                                           QStringLiteral("wrong-wire-id")));
-        QVERIFY(model.markIncomingDisplayed(QStringLiteral("alice@example.org"),
-                                             QStringLiteral("origin-1")));
-        QVERIFY(model.data(model.index(0, 0), MessageModel::DisplayedRole).toBool());
+        QVERIFY(model.markIncomingMarkerSent(QStringLiteral("alice@example.org"),
+                                              QStringLiteral("origin-1")));
+        QVERIFY(model.data(model.index(0, 0), MessageModel::MarkerSentRole).toBool());
         QVERIFY(!model.isIncomingMarkable(QStringLiteral("alice@example.org"),
                                           QStringLiteral("origin-1"),
                                           QStringLiteral("wire-stanza-1")));
+    }
+
+    void displayedMarkersAdvanceThroughEarlierOutgoingMessages()
+    {
+        MessageModel model;
+        model.setConversation(QStringLiteral("bob@example.org"));
+        const QDateTime t1(QDate(2026, 11, 30), QTime(10, 0), Qt::UTC);
+        const QDateTime t2(QDate(2026, 11, 30), QTime(10, 1), Qt::UTC);
+        const QDateTime t3(QDate(2026, 11, 30), QTime(10, 2), Qt::UTC);
+        QVERIFY(model.append({QStringLiteral("me@example.org"), QStringLiteral("bob@example.org"),
+                              QStringLiteral("one"), QStringLiteral("one"), t1, true, false, false}));
+        QVERIFY(model.append({QStringLiteral("me@example.org"), QStringLiteral("carol@example.org"),
+                              QStringLiteral("unrelated"), QStringLiteral("other"), t2, true, false, false}));
+        QVERIFY(model.append({QStringLiteral("me@example.org"), QStringLiteral("bob@example.org"),
+                              QStringLiteral("two"), QStringLiteral("two"), t2, true, false, false}));
+        QVERIFY(model.append({QStringLiteral("me@example.org"), QStringLiteral("bob@example.org"),
+                              QStringLiteral("three"), QStringLiteral("three"), t3, true, false, false}));
+
+        QVERIFY(model.markDisplayed(QStringLiteral("bob@example.org"), QStringLiteral("two")));
+        QCOMPARE(model.rowCount(), 3);
+        QVERIFY(model.data(model.index(0, 0), MessageModel::DisplayedRole).toBool());
+        QVERIFY(model.data(model.index(1, 0), MessageModel::DisplayedRole).toBool());
+        QVERIFY(!model.data(model.index(2, 0), MessageModel::DisplayedRole).toBool());
+        QVERIFY(!model.markDisplayed(QStringLiteral("bob@example.org"), QStringLiteral("missing")));
+        QVERIFY(!model.markDisplayed(QStringLiteral("bob@example.org"), QStringLiteral("one")));
+        QVERIFY(model.data(model.index(0, 0), MessageModel::DisplayedRole).toBool());
+        QVERIFY(model.data(model.index(1, 0), MessageModel::DisplayedRole).toBool());
+    }
+
+    void doesNotTreatOwnOtherResourceMessagesAsIncoming()
+    {
+        MessageModel model;
+        model.setConversation(QStringLiteral("alice@example.org"));
+        ChatMessage carbonCopy {QStringLiteral("me@example.org/tablet"),
+                                QStringLiteral("alice@example.org"),
+                                QStringLiteral("Sent from another device"),
+                                QStringLiteral("origin-carbon"),
+                                QDateTime::currentDateTimeUtc(),
+                                true, false, false,
+                                QStringLiteral("alice@example.org")};
+        carbonCopy.markable = true;
+        carbonCopy.markerId = QStringLiteral("wire-carbon");
+        QVERIFY(model.append(carbonCopy));
+        QVERIFY(!model.isIncomingMarkable(QStringLiteral("me@example.org"),
+                                          QStringLiteral("origin-carbon"),
+                                          QStringLiteral("wire-carbon")));
     }
 
     void exposesAndUpdatesOutgoingMessageStatus()
