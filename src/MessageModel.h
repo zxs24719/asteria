@@ -26,6 +26,9 @@ struct ChatMessage final {
     QString conversationJid;
     QString outOfBandUrl;
     ChatMessageStatus status = ChatMessageStatus::Sent;
+    bool displayed = false;
+    bool markable = false;
+    QString markerId;
 };
 
 class MessageModel final : public QAbstractListModel
@@ -42,7 +45,10 @@ public:
         DeliveredRole,
         ArchivedRole,
         OutOfBandUrlRole,
-        StatusRole
+        StatusRole,
+        DisplayedRole,
+        MarkableRole,
+        MarkerIdRole
     };
     Q_ENUM(Roles)
 
@@ -55,6 +61,10 @@ public:
     void setConversation(const QString &bareJid);
     bool append(ChatMessage message);
     bool markDelivered(const QString &peerJid, const QString &messageId);
+    bool markDisplayed(const QString &peerJid, const QString &messageId);
+    bool isIncomingMarkable(const QString &peerJid, const QString &messageId,
+                            const QString &markerId) const;
+    bool markIncomingDisplayed(const QString &peerJid, const QString &messageId);
     bool setMessageStatus(const QString &peerJid, const QString &messageId,
                           ChatMessageStatus status);
     void clearAll();
