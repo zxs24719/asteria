@@ -198,6 +198,46 @@ private slots:
                  fileUrl);
     }
 
+    void exposesAndUpdatesOutgoingMessageStatus()
+    {
+        MessageModel model;
+        model.setConversation(QStringLiteral("bob@example.org"));
+
+        ChatMessage queued {QStringLiteral("alice@example.org"),
+                            QStringLiteral("bob@example.org"),
+                            QStringLiteral("Queued message"),
+                            QStringLiteral("queued-1"),
+                            QDateTime::currentDateTimeUtc(),
+                            true, false, false,
+                            QStringLiteral("bob@example.org")};
+        queued.status = ChatMessageStatus::Queued;
+        QVERIFY(model.append(queued));
+        QCOMPARE(model.data(model.index(0, 0), MessageModel::StatusRole).toString(),
+                 QStringLiteral("queued"));
+
+        QVERIFY(model.setMessageStatus(QStringLiteral("bob@example.org"),
+                                       QStringLiteral("queued-1"),
+                                       ChatMessageStatus::Sending));
+        QCOMPARE(model.data(model.index(0, 0), MessageModel::StatusRole).toString(),
+                 QStringLiteral("sending"));
+
+        QVERIFY(model.setMessageStatus(QStringLiteral("bob@example.org"),
+                                       QStringLiteral("queued-1"),
+                                       ChatMessageStatus::Sent));
+        QCOMPARE(model.data(model.index(0, 0), MessageModel::StatusRole).toString(),
+                 QStringLiteral("sent"));
+
+        QVERIFY(model.markDelivered(QStringLiteral("bob@example.org"),
+                                    QStringLiteral("queued-1")));
+        QCOMPARE(model.data(model.index(0, 0), MessageModel::StatusRole).toString(),
+                 QStringLiteral("delivered"));
+        QVERIFY(!model.setMessageStatus(QStringLiteral("bob@example.org"),
+                                        QStringLiteral("queued-1"),
+                                        ChatMessageStatus::Failed));
+        QCOMPARE(model.data(model.index(0, 0), MessageModel::StatusRole).toString(),
+                 QStringLiteral("delivered"));
+    }
+
     void deliveryReceiptUpdatesOnlyTheMatchingMessage()
     {
         MessageModel model;
