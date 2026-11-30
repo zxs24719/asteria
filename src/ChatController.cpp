@@ -1,4 +1,5 @@
 #include "ChatController.h"
+#include "ArchiveDateRange.h"
 #include "LanguageCatalog.h"
 #include "PresenceSnapshot.h"
 
@@ -164,6 +165,9 @@ ChatController::ChatController(QObject *parent)
         ++m_historyRequestSerial;
         m_archiveBeforeCursor.clear();
         m_archiveHasMoreByPeer.clear();
+        m_archiveStartByPeer.clear();
+        m_archiveEndByPeer.clear();
+        emit archiveDateFiltersChanged();
         setHistoryHasMore(false);
         setHistoryLoading(false);
         m_joinedRooms.clear();
@@ -505,6 +509,9 @@ void ChatController::connectAccount(const QString &jid, const QString &password)
     m_roomNicknames.clear();
     m_archiveBeforeCursor.clear();
     m_archiveHasMoreByPeer.clear();
+    m_archiveStartByPeer.clear();
+    m_archiveEndByPeer.clear();
+    emit archiveDateFiltersChanged();
     setHistoryHasMore(false);
     setHistoryLoading(false);
     m_messages.clearAll();
@@ -827,6 +834,7 @@ void ChatController::selectContact(const QString &jid)
         m_selectedPeer = bareJid;
         m_messages.setConversation(m_selectedPeer);
         restoreLocalHistory(m_selectedPeer);
+        emit archiveDateFiltersChanged();
         emit selectedPeerChanged();
     }
     setHistoryHasMore(m_archiveHasMoreByPeer.value(bareJid, false));
@@ -1252,6 +1260,18 @@ void ChatController::leaveSelectedRoom()
 #endif
 }
 
+QString ChatController::archiveStartDate() const
+{
+    const QDateTime start = m_archiveStartByPeer.value(m_selectedPeer);
+    return start.isValid() ? start.date().toString(Qt::ISODate) : QString();
+}
+
+QString ChatController::archiveEndDate() const
+{
+    const QDateTime end = m_archiveEndByPeer.value(m_selectedPeer);
+    return end.isValid() ? end.date().toString(Qt::ISODate) : QString();
+}
+
 void ChatController::fetchArchivedHistory()
 {
 #if ASTERIA_WITH_QXMPP
@@ -1263,11 +1283,67 @@ void ChatController::fetchArchivedHistory()
         return;
 
     const QString peer = m_selectedPeer;
+    m_archiveStartByPeer.remove(peer);
+    m_archiveEndByPeer.remove(peer);
+    emit archiveDateFiltersChanged();
     m_archiveBeforeCursor.remove(peer);
     m_archiveHasMoreByPeer.remove(peer);
     setHistoryHasMore(false);
     retrieveArchivePage(peer, QString());
 #else
+    setStatus(tr("Archive support is unavailable in this build"));
+#endif
+}
+
+void ChatController::fetchArchivedHistoryForRange(const QString &startDate,
+                                                   const QString &endDate)
+{
+#if ASTERIA_WITH_QXMPP
+    Asteria::ArchiveDateRangeError parseError = Asteria::ArchiveDateRangeError::None;
+    const auto range = Asteria::parseArchiveDateRange(startDate, endDate, &parseError);
+    if (!range) {
+        switch (parseError) {
+        case Asteria::ArchiveDateRangeError::InvalidStartDate:
+            setStatus(tr("Enter the start date as YYYY-MM-DD"));
+            return;
+        case Asteria::ArchiveDateRangeError::InvalidEndDate:
+            setStatus(tr("Enter the end date as YYYY-MM-DD"));
+            return;
+        case Asteria::ArchiveDateRangeError::StartAfterEnd:
+            setStatus(tr("The start date must not be after the end date"));
+            return;
+        case Asteria::ArchiveDateRangeError::None:
+            break;
+        }
+    }
+
+    if (!m_connected || !m_mamManager || m_selectedPeer.isEmpty()) {
+        setStatus(tr("Select a conversation while connected to load archive history"));
+        return;
+    }
+    if (m_historyLoading) {
+        setStatus(tr("Wait for the current archive page to finish before changing its date range"));
+        return;
+    }
+
+    const QString peer = m_selectedPeer;
+    if (range->startUtc.isValid())
+        m_archiveStartByPeer.insert(peer, range->startUtc);
+    else
+        m_archiveStartByPeer.remove(peer);
+    if (range->endUtc.isValid())
+        m_archiveEndByPeer.insert(peer, range->endUtc);
+    else
+        m_archiveEndByPeer.remove(peer);
+    emit archiveDateFiltersChanged();
+
+    m_archiveBeforeCursor.remove(peer);
+    m_archiveHasMoreByPeer.remove(peer);
+    setHistoryHasMore(false);
+    retrieveArchivePage(peer, QString());
+#else
+    Q_UNUSED(startDate)
+    Q_UNUSED(endDate)
     setStatus(tr("Archive support is unavailable in this build"));
 #endif
 }
@@ -1360,8 +1436,19 @@ void ChatController::retrieveArchivePage(const QString &peer, const QString &bef
                   ? tr("Loading recent archive messages…")
                   : tr("Loading older archive messages…"));
 
+    const QDateTime start = m_archiveStartByPeer.value(peer);
+    const QDateTime end = m_archiveEndByPeer.value(peer);
+    const bool hasDateFilter = start.isValid() || end.isValid();
+    if (beforeCursor.isEmpty() && hasDateFilter) {
+        setStatus(tr("Loading archive messages for the selected date range…"));
+    } else {
+        setStatus(beforeCursor.isEmpty()
+                      ? tr("Loading recent archive messages…")
+                      : tr("Loading older archive messages…"));
+    }
+
     m_mamManager->retrieveMessages(QString(), QString(), peer,
-                                   QDateTime(), QDateTime(), page)
+                                   start, end, page)
         .then(this, [this, peer, beforeCursor, requestSerial, sessionGeneration](auto result) {
             // Ignore a late response after the user changes account or conversation.
             if (sessionGeneration != m_sessionGeneration
