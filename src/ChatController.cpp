@@ -443,6 +443,126 @@ void ChatController::connectAccount(const QString &jid, const QString &password)
 #endif
 }
 
+void ChatController::setOwnPresence(const QString &status, const QString &statusText)
+{
+#if ASTERIA_WITH_QXMPP
+    if (!m_client || !m_client->isConnected()) {
+        setStatus(tr("Connect an account before changing your presence"));
+        return;
+    }
+
+    const QString requested = status.trimmed().toLower();
+    QXmppPresence::AvailableStatusType type = QXmppPresence::Online;
+    if (requested == QStringLiteral("online")) {
+        type = QXmppPresence::Online;
+    } else if (requested == QStringLiteral("chat")) {
+        type = QXmppPresence::Chat;
+    } else if (requested == QStringLiteral("away")) {
+        type = QXmppPresence::Away;
+    } else if (requested == QStringLiteral("xa")) {
+        type = QXmppPresence::XA;
+    } else if (requested == QStringLiteral("dnd")) {
+        type = QXmppPresence::DND;
+    } else {
+        setStatus(tr("Choose a valid availability status"));
+        return;
+    }
+
+    QXmppPresence presence = m_client->clientPresence();
+    presence.setType(QXmppPresence::Available);
+    presence.setAvailableStatusType(type);
+    presence.setStatusText(statusText.trimmed());
+    m_client->setClientPresence(presence);
+
+    if (m_ownPresenceStatus != requested || m_ownPresenceText != statusText.trimmed()) {
+        m_ownPresenceStatus = requested;
+        m_ownPresenceText = statusText.trimmed();
+        emit ownPresenceChanged();
+    }
+    setStatus(tr("Your presence is now %1").arg(requested));
+#else
+    Q_UNUSED(status)
+    Q_UNUSED(statusText)
+    setStatus(tr("Presence support is unavailable in this build"));
+#endif
+}
+
+void ChatController::requestContactSubscription(const QString &jid)
+{
+#if ASTERIA_WITH_QXMPP
+    const QString bareJid = jid.trimmed().section(u'/', 0, 0);
+    if (!bareJid.contains(u'@') || bareJid.contains(u' ')) {
+        setStatus(tr("Enter a valid contact JID"));
+        return;
+    }
+    if (!m_client || !m_client->isConnected() || !m_rosterManager) {
+        setStatus(tr("Connect an account before requesting a presence subscription"));
+        return;
+    }
+
+    const QString subscription = m_contactSubscriptions.value(bareJid).toString();
+    if (subscription == QStringLiteral("to") || subscription == QStringLiteral("both")) {
+        setStatus(tr("You already receive presence from %1").arg(bareJid));
+        return;
+    }
+
+    setStatus(tr("Requesting presence from %1…").arg(bareJid));
+    m_rosterManager->subscribeTo(bareJid).then(this, [this, bareJid](auto result) {
+        if (const auto *error = std::get_if<QXmppError>(&result)) {
+            setStatus(tr("Could not request presence from %1: %2")
+                          .arg(bareJid, error->description));
+            return;
+        }
+        setStatus(tr("Presence subscription requested from %1").arg(bareJid));
+        refreshRoster();
+    });
+#else
+    Q_UNUSED(jid)
+    setStatus(tr("Presence support is unavailable in this build"));
+#endif
+}
+
+void ChatController::acceptSubscriptionRequest(const QString &jid)
+{
+#if ASTERIA_WITH_QXMPP
+    const QString bareJid = jid.trimmed().section(u'/', 0, 0);
+    if (!m_client || !m_client->isConnected() || !m_rosterManager) {
+        setStatus(tr("Connect an account before responding to subscription requests"));
+        return;
+    }
+    if (m_rosterManager->acceptSubscription(bareJid)) {
+        removeSubscriptionRequest(bareJid);
+        refreshRoster();
+        setStatus(tr("Accepted the presence subscription request from %1").arg(bareJid));
+    } else {
+        setStatus(tr("Could not accept the presence subscription request from %1").arg(bareJid));
+    }
+#else
+    Q_UNUSED(jid)
+    setStatus(tr("Presence support is unavailable in this build"));
+#endif
+}
+
+void ChatController::refuseSubscriptionRequest(const QString &jid)
+{
+#if ASTERIA_WITH_QXMPP
+    const QString bareJid = jid.trimmed().section(u'/', 0, 0);
+    if (!m_client || !m_client->isConnected() || !m_rosterManager) {
+        setStatus(tr("Connect an account before responding to subscription requests"));
+        return;
+    }
+    if (m_rosterManager->refuseSubscription(bareJid)) {
+        removeSubscriptionRequest(bareJid);
+        setStatus(tr("Refused the presence subscription request from %1").arg(bareJid));
+    } else {
+        setStatus(tr("Could not refuse the presence subscription request from %1").arg(bareJid));
+    }
+#else
+    Q_UNUSED(jid)
+    setStatus(tr("Presence support is unavailable in this build"));
+#endif
+}
+
 void ChatController::disconnectAccount()
 {
     ++m_sessionGeneration;
