@@ -976,7 +976,15 @@ bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QStri
         ChatMessage queued {m_ownJid, peer, text, id, QDateTime::currentDateTimeUtc(),
                             true, false, false, peer, outOfBandUrl};
         queued.status = ChatMessageStatus::Queued;
-        appendMessage(std::move(queued));
+        if (!m_messages.append(queued))
+            return false;
+
+        QString historyError;
+        if (!m_historyStore.saveMessage(m_ownJid, queued, &historyError)) {
+            m_messages.setMessageStatus(peer, id, ChatMessageStatus::Failed);
+            setStatus(tr("Could not queue message locally: %1").arg(historyError));
+            return false;
+        }
         setStatus(tr("Message queued locally; it will be sent when the account reconnects"));
         return true;
     }
