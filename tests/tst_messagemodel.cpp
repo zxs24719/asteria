@@ -198,6 +198,53 @@ private slots:
                  fileUrl);
     }
 
+    void displayedMarkersUpdateOnlyTheMatchingOutgoingMessage()
+    {
+        MessageModel model;
+        model.setConversation(QStringLiteral("bob@example.org"));
+        QVERIFY(model.append({QStringLiteral("alice@example.org"),
+                              QStringLiteral("bob@example.org"),
+                              QStringLiteral("Hello"),
+                              QStringLiteral("stanza-1"),
+                              QDateTime::currentDateTimeUtc(),
+                              true, false, false}));
+        QVERIFY(!model.markDisplayed(QStringLiteral("carol@example.org"),
+                                     QStringLiteral("stanza-1")));
+        QVERIFY(model.markDisplayed(QStringLiteral("bob@example.org"),
+                                    QStringLiteral("stanza-1")));
+        QVERIFY(model.data(model.index(0, 0), MessageModel::DisplayedRole).toBool());
+        QVERIFY(!model.markDisplayed(QStringLiteral("bob@example.org"),
+                                     QStringLiteral("stanza-1")));
+    }
+
+    void incomingMarkableMessageCanBeAcknowledgedOnlyOnce()
+    {
+        MessageModel model;
+        model.setConversation(QStringLiteral("alice@example.org"));
+        ChatMessage incoming {QStringLiteral("alice@example.org/phone"),
+                              QStringLiteral("me@example.org"),
+                              QStringLiteral("Please display me"),
+                              QStringLiteral("origin-1"),
+                              QDateTime::currentDateTimeUtc(),
+                              false, false, false,
+                              QStringLiteral("alice@example.org")};
+        incoming.markable = true;
+        incoming.markerId = QStringLiteral("wire-stanza-1");
+        QVERIFY(model.append(incoming));
+        QVERIFY(model.isIncomingMarkable(QStringLiteral("alice@example.org"),
+                                         QStringLiteral("origin-1"),
+                                         QStringLiteral("wire-stanza-1")));
+        QVERIFY(!model.isIncomingMarkable(QStringLiteral("alice@example.org"),
+                                          QStringLiteral("origin-1"),
+                                          QStringLiteral("wrong-wire-id")));
+        QVERIFY(model.markIncomingDisplayed(QStringLiteral("alice@example.org"),
+                                             QStringLiteral("origin-1")));
+        QVERIFY(model.data(model.index(0, 0), MessageModel::DisplayedRole).toBool());
+        QVERIFY(!model.isIncomingMarkable(QStringLiteral("alice@example.org"),
+                                          QStringLiteral("origin-1"),
+                                          QStringLiteral("wire-stanza-1")));
+    }
+
     void exposesAndUpdatesOutgoingMessageStatus()
     {
         MessageModel model;
