@@ -28,6 +28,7 @@ struct ChatMessage final {
     ChatMessageStatus status = ChatMessageStatus::Sent;
     bool displayed = false;
     bool markable = false;
+    bool markerSent = false;
     QString markerId;
 };
 
@@ -48,6 +49,7 @@ public:
         StatusRole,
         DisplayedRole,
         MarkableRole,
+        MarkerSentRole,
         MarkerIdRole
     };
     Q_ENUM(Roles)
@@ -64,7 +66,7 @@ public:
     bool markDisplayed(const QString &peerJid, const QString &messageId);
     bool isIncomingMarkable(const QString &peerJid, const QString &messageId,
                             const QString &markerId) const;
-    bool markIncomingDisplayed(const QString &peerJid, const QString &messageId);
+    bool markIncomingMarkerSent(const QString &peerJid, const QString &messageId);
     bool setMessageStatus(const QString &peerJid, const QString &messageId,
                           ChatMessageStatus status);
     void clearAll();
