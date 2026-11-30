@@ -27,8 +27,11 @@ QVariantMap buildPresenceSnapshot(QVariantList resources)
         statusText = primary.value(QStringLiteral("statusText")).toString();
         for (const QVariant &entry : resources) {
             const QVariantMap resource = entry.toMap();
+            const QString displayState = resource.value(QStringLiteral("displayState")).toString();
+            const QString state = displayState.isEmpty()
+                ? resource.value(QStringLiteral("state")).toString() : displayState;
             QString description = resource.value(QStringLiteral("resource")).toString()
-                + QStringLiteral(": ") + resource.value(QStringLiteral("state")).toString();
+                + QStringLiteral(": ") + state;
             const QString resourceText = resource.value(QStringLiteral("statusText")).toString();
             if (!resourceText.isEmpty())
                 description += QStringLiteral(" · ") + resourceText;
