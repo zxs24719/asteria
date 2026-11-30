@@ -134,6 +134,9 @@ private:
     void setStatus(const QString &status);
     void appendMessage(ChatMessage message);
     void restoreLocalHistory(const QString &peer);
+    void flushQueuedMessages();
+    void sendQueuedMessage(const ChatMessage &message);
+    void requeueSendingMessages(const QString &accountJid);
     void setConnected(bool connected);
     void setConnecting(bool connecting);
     void setHistoryLoading(bool loading);
@@ -174,6 +177,8 @@ private:
     MessageModel m_messages;
     QString m_status = QStringLiteral("Not connected");
     QString m_ownJid;
+    QString m_connectedAccountJid;
+    QHash<QString, quint64> m_outgoingSendGenerations;
     QString m_selectedPeer;
     QStringList m_contacts;
     QVariantList m_roomParticipants;
