@@ -15,6 +15,7 @@ Asteria is a Qt Quick / C++20 XMPP client built around QXmpp. Its long-term ambi
 - XEP-0184 delivery-receipt requests and delivery-state indicators.
 - Basic XEP-0045 group chat: join and leave rooms, send and receive group messages, view participants and their roles, change subject/nickname when permitted, remove participants when permitted, send and receive mediated invitations, accept/decline invitations and browse advertised public MUC rooms.
 - On-demand XEP-0313 archive retrieval with 50-result XEP-0059 pages, per-conversation cursors, chronological merge and duplicate suppression.
+- Basic local conversation history backed by SQLite, scoped per account and conversation; the latest 500 locally stored messages are restored when a conversation is selected.
 - Basic XEP-0363 HTTP file upload and XEP-0066 file sharing. Incoming HTTPS links can be saved manually with progress, cancellation, a 256 MiB cap and atomic file replacement.
 - Message de-duplication by message ID and chronological insertion of archive results.
 - Qt Test coverage for the message model and a Debian Unstable build/test workflow.
@@ -24,11 +25,11 @@ Asteria is a Qt Quick / C++20 XMPP client built around QXmpp. Its long-term ambi
 Asteria is still an early preview:
 
 - **OMEMO is not implemented.** TLS protects the connection to the server; it does not provide end-to-end encryption. Do not use this preview for sensitive conversations.
-- **MAM is still partial.** Archive retrieval uses QXmpp's task-based API and RSM pagination; decryption is attempted by QXmpp when a suitable end-to-end encryption handler is configured. Asteria does not yet ship OMEMO device/key management, and date filters and durable local history remain incomplete.
+- **MAM is still partial.** Archive retrieval uses QXmpp's task-based API and RSM pagination; retrieved messages are cached in SQLite, while date filters and complete archive synchronisation remain incomplete. Decryption is attempted by QXmpp when a suitable end-to-end encryption handler is configured. Asteria does not yet ship OMEMO device/key management.
 - **MUC is basic rather than complete.** Invitations, public room discovery, participant display and some moderation actions exist. Room bans, complete affiliation management, room configuration and broader interoperability tests remain.
 - **Carbons are registered through QXmpp**, but multi-resource behaviour still needs interoperability testing.
 - **File uploads are not end-to-end encrypted.** The server and anyone with the share link may be able to access an uploaded file. Downloads are manual, HTTPS-only and size-limited; files are never opened automatically.
-- Local persistent/encrypted chat storage, multiple simultaneous accounts, push notifications, background mobile sessions, reactions, location sharing, voice/video calls and account registration are not complete.
+- Local history is an early SQLite implementation without database encryption; configurable retention, backup/export and local search are not complete. Multiple simultaneous accounts, push notifications, background mobile sessions, reactions, location sharing, voice/video calls and account registration are also not complete.
 - The locale selector and locale catalogue are not equivalent to 200 completed translations. British English is the source language and Simplified Chinese is a partial sample translation; other strings fall back to English.
 - The code has not been built and tested on all five target platforms. CI currently targets GNU/Linux only. HarmonyOS support depends on the Qt kit and toolchain available for the target release.
 

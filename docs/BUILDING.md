@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Qt 6.8 or newer with Core, Gui, QML, Quick, Quick Controls 2 and LinguistTools. Qt 6.12 is a suggested baseline for supported desktop and Android kits.
+- Qt 6.8 or newer with Core, Gui, Network, Sql, QML, Quick, Quick Controls 2 and LinguistTools. The Qt SQLite SQL driver plugin is required at runtime. Qt 6.12 is a suggested baseline for supported desktop and Android kits.
 - C++20 compiler, CMake 3.24+, Ninja (recommended) and pkg-config.
 - QXmpp 1.16+ built for the same target platform, Qt version/ABI and compiler toolchain.
 - A working TLS backend provided by the Qt/QXmpp build.
@@ -63,7 +63,7 @@ For a system package on Debian Unstable, check whether the available QXmpp build
 ~~~sh
 sudo apt install build-essential cmake ninja-build pkg-config \
   qt6-base-dev qt6-declarative-dev qt6-tools-dev qt6-tools-dev-tools \
-  libqxmppqt6-dev
+  libqt6sql6-sqlite libqxmppqt6-dev
 ~~~
 
 Other distributions may split Qt Quick Controls 2, LinguistTools and QXmpp into different development packages. Install the development packages for all CMake components listed in CMakeLists.txt.
@@ -134,5 +134,6 @@ This source tree does not include a vendor SDK, signing credentials, application
 - **QXmpp not found:** ensure a Qt 6 QXmpp build is installed, pkg-config --list-all | grep -i qxmpp returns a module, and PKG_CONFIG_PATH points to its .pc directory.
 - **Headers found, linker errors:** Qt version, compiler ABI, architecture or QXmpp build likely differs. Rebuild with one consistent kit.
 - **QML module not found:** install the matching Qt Quick and Quick Controls 2 modules and use Qt 6.8+.
+- **SQLite driver not found:** install the Qt SQLite SQL driver plugin for the same Qt installation; on Debian this is provided by `libqt6sql6-sqlite`.
 - **Certificate/TLS errors:** verify the server hostname, system trust store and Qt TLS backend. Do not disable certificate validation as a workaround.
 - **No OMEMO indicator:** OMEMO is not implemented in this preview.
