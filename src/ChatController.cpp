@@ -687,8 +687,8 @@ void ChatController::refreshAllContactPresence()
                 const QString state = presenceStateName(presence);
                 resources.append(QVariantMap {
                     {QStringLiteral("resource"), it.key()},
-                    {QStringLiteral("state"), state},
-            {QStringLiteral("displayState"), presenceDisplayName(state)},
+                            {QStringLiteral("state"), state},
+                    {QStringLiteral("displayState"), presenceDisplayName(state)},
                     {QStringLiteral("statusText"), presence.statusText()},
                     {QStringLiteral("priority"), presence.priority()}
                 });
