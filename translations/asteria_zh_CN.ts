@@ -118,6 +118,7 @@
 <message><source>File upload support is unavailable in this build</source><translation>此构建不支持文件上传</translation></message>
 </context>
 <context><name>Main</name>
+<message><source>Multi-device message synchronisation enabled</source><translation>已启用多设备消息同步</translation></message>
 <message><source>Cancel upload</source><translation>取消上传</translation></message>
 <message><source>Upload a file</source><translation>上传文件</translation></message>
 <message><source>Choose a file to upload</source><translation>选择要上传的文件</translation></message>
