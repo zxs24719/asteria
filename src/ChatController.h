@@ -35,6 +35,7 @@ class ChatController final : public QObject
     Q_PROPERTY(bool connecting READ connecting NOTIFY connectingChanged)
     Q_PROPERTY(bool historyLoading READ historyLoading NOTIFY historyLoadingChanged)
     Q_PROPERTY(bool historyHasMore READ historyHasMore NOTIFY historyHasMoreChanged)
+    Q_PROPERTY(bool historySearchActive READ historySearchActive NOTIFY historySearchChanged)
     Q_PROPERTY(bool carbonEnabled READ carbonEnabled NOTIFY carbonEnabledChanged)
     Q_PROPERTY(bool sendDisplayedMarkersEnabled READ sendDisplayedMarkersEnabled NOTIFY sendDisplayedMarkersEnabledChanged)
     Q_PROPERTY(bool selectedIsRoom READ selectedIsRoom NOTIFY selectedIsRoomChanged)
@@ -60,6 +61,7 @@ class ChatController final : public QObject
     Q_PROPERTY(QString ownPresenceStatus READ ownPresenceStatus NOTIFY ownPresenceChanged)
     Q_PROPERTY(QString ownPresenceText READ ownPresenceText NOTIFY ownPresenceChanged)
     Q_PROPERTY(MessageModel *messages READ messages CONSTANT)
+    Q_PROPERTY(MessageModel *historySearchResults READ historySearchResults CONSTANT)
     Q_PROPERTY(QVariantList languages READ languages CONSTANT)
     Q_PROPERTY(QString language READ language NOTIFY languageChanged)
 
@@ -71,6 +73,7 @@ public:
     bool connecting() const { return m_connecting; }
     bool historyLoading() const { return m_historyLoading; }
     bool historyHasMore() const { return m_historyHasMore; }
+    bool historySearchActive() const { return m_historySearchActive; }
     bool carbonEnabled() const;
     bool sendDisplayedMarkersEnabled() const { return m_sendDisplayedMarkersEnabled; }
     bool selectedIsRoom() const { return m_selectedIsRoom; }
@@ -96,6 +99,7 @@ public:
     QString ownPresenceStatus() const { return m_ownPresenceStatus; }
     QString ownPresenceText() const { return m_ownPresenceText; }
     MessageModel *messages() { return &m_messages; }
+    MessageModel *historySearchResults() { return &m_historySearchResults; }
     QVariantList languages() const;
     QString language() const { return m_language; }
 
@@ -123,6 +127,8 @@ public:
     Q_INVOKABLE void discoverRooms(const QString &serviceJid);
     Q_INVOKABLE void fetchArchivedHistory();
     Q_INVOKABLE void loadOlderHistory();
+    Q_INVOKABLE void searchLocalHistory(const QString &searchText);
+    Q_INVOKABLE void clearLocalHistorySearch();
     Q_INVOKABLE void markMessageDisplayed(const QString &senderJid,
                                           const QString &messageId,
                                           const QString &markerId);
@@ -139,6 +145,7 @@ signals:
     void connectingChanged();
     void historyLoadingChanged();
     void historyHasMoreChanged();
+    void historySearchChanged();
     void carbonEnabledChanged();
     void sendDisplayedMarkersEnabledChanged();
     void displayedMarkerSent();
@@ -212,6 +219,7 @@ private:
     std::shared_ptr<QXmppHttpUpload> m_activeUpload;
     ChatHistoryStore m_historyStore;
     MessageModel m_messages;
+    MessageModel m_historySearchResults;
     QString m_status = QStringLiteral("Not connected");
     QString m_ownJid;
     QString m_connectedAccountJid;
@@ -247,6 +255,7 @@ private:
     bool m_connecting = false;
     bool m_historyLoading = false;
     bool m_historyHasMore = false;
+    bool m_historySearchActive = false;
     bool m_sendDisplayedMarkersEnabled = false;
     bool m_selectedIsRoom = false;
     bool m_canChangeRoomSubject = false;

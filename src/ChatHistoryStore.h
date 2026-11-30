@@ -28,6 +28,11 @@ public:
                                       const QString &conversationJid,
                                       int limit = 500,
                                       QString *error = nullptr);
+    QVector<ChatMessage> searchMessages(const QString &accountJid,
+                                        const QString &conversationJid,
+                                        const QString &searchText,
+                                        int limit = 200,
+                                        QString *error = nullptr);
     bool markDelivered(const QString &accountJid, const QString &peerJid,
                        const QString &messageId, QString *error = nullptr);
     bool markDisplayed(const QString &accountJid, const QString &peerJid,

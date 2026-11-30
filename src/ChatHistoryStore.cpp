@@ -356,6 +356,82 @@ QVector<ChatMessage> ChatHistoryStore::loadMessages(const QString &accountJid,
     return messages;
 }
 
+QVector<ChatMessage> ChatHistoryStore::searchMessages(const QString &accountJid,
+                                                      const QString &conversationJid,
+                                                      const QString &searchText,
+                                                      int limit, QString *error)
+{
+    if (error)
+        error->clear();
+
+    QVector<ChatMessage> messages;
+    if (!isOpen()) {
+        setError(error, QStringLiteral("The local history database is not open"));
+        return messages;
+    }
+
+    const QString account = bareJid(accountJid);
+    const QString conversation = bareJid(conversationJid);
+    const QString needle = searchText.trimmed();
+    if (account.isEmpty() || conversation.isEmpty()) {
+        setError(error, QStringLiteral("A message history search needs an account and conversation JID"));
+        return messages;
+    }
+    if (needle.isEmpty())
+        return messages;
+
+    // Treat %, _ and backslash as literal characters, not LIKE wildcards.
+    QString escapedNeedle = needle;
+    escapedNeedle.replace(u'\\', QStringLiteral("\\\\"));
+    escapedNeedle.replace(u'%', QStringLiteral("\\%"));
+    escapedNeedle.replace(u'_', QStringLiteral("\\_"));
+    const QString pattern = QStringLiteral("%") + escapedNeedle + QStringLiteral("%");
+
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral(
+        "SELECT sender_jid, recipient_jid, body, message_id, sent_at_utc, "
+        "outgoing, delivered, archived, out_of_band_url, status, "
+        "displayed, markable, marker_sent, marker_id "
+        "FROM messages WHERE account_jid = ? AND conversation_jid = ? "
+        "AND (body LIKE ? ESCAPE '\\' COLLATE NOCASE "
+        "OR out_of_band_url LIKE ? ESCAPE '\\' COLLATE NOCASE) "
+        "ORDER BY sent_at_utc DESC, row_id DESC LIMIT ?"));
+    query.addBindValue(account);
+    query.addBindValue(conversation);
+    query.addBindValue(pattern);
+    query.addBindValue(pattern);
+    query.addBindValue(qBound(1, limit, 500));
+
+    if (!query.exec()) {
+        setError(error, query.lastError().text());
+        return messages;
+    }
+
+    while (query.next()) {
+        ChatMessage message;
+        message.from = query.value(0).toString();
+        message.to = query.value(1).toString();
+        message.body = query.value(2).toString();
+        message.id = query.value(3).toString();
+        message.timestamp = QDateTime::fromString(query.value(4).toString(),
+                                                  Qt::ISODateWithMs);
+        message.outgoing = query.value(5).toBool();
+        message.delivered = query.value(6).toBool();
+        message.archived = query.value(7).toBool();
+        message.conversationJid = conversation;
+        message.outOfBandUrl = query.value(8).toString();
+        message.status = static_cast<ChatMessageStatus>(query.value(9).toInt());
+        message.displayed = query.value(10).toBool();
+        message.markable = query.value(11).toBool();
+        message.markerSent = query.value(12).toBool();
+        message.markerId = query.value(13).toString();
+        messages.append(std::move(message));
+    }
+
+    std::reverse(messages.begin(), messages.end());
+    return messages;
+}
+
 bool ChatHistoryStore::markDelivered(const QString &accountJid, const QString &peerJid,
                                      const QString &messageId, QString *error)
 {

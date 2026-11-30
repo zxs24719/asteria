@@ -130,6 +130,89 @@ private slots:
                                     QStringLiteral("bob@example.org")).size(), 1);
     }
 
+    void searchesLiteralTextWithinOneAccountAndConversation()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+
+        ChatHistoryStore store;
+        QString error;
+        QVERIFY2(store.open(databasePath(directory), &error), qPrintable(error));
+
+        const QDateTime older(QDate(2026, 11, 30), QTime(8, 0), Qt::UTC);
+        const QDateTime newer(QDate(2026, 11, 30), QTime(9, 0), Qt::UTC);
+        ChatMessage olderMatch = sampleMessage(QStringLiteral("match-old"),
+                                               QStringLiteral("The needle is here"), older);
+        olderMatch.outOfBandUrl.clear();
+        ChatMessage newerMatch = sampleMessage(QStringLiteral("match-new"),
+                                               QStringLiteral("A 100% complete result"), newer);
+        ChatMessage nonMatch = sampleMessage(QStringLiteral("non-match"),
+                                              QStringLiteral("A 100x complete result"), newer);
+        ChatMessage anotherConversation = sampleMessage(QStringLiteral("other-peer"),
+                                                          QStringLiteral("The needle is elsewhere"), newer);
+        anotherConversation.conversationJid = QStringLiteral("carol@example.org");
+        anotherConversation.to = QStringLiteral("carol@example.org");
+        ChatMessage anotherAccount = sampleMessage(QStringLiteral("other-account"),
+                                                     QStringLiteral("The needle is elsewhere"), newer);
+
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), olderMatch, &error), qPrintable(error));
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), newerMatch, &error), qPrintable(error));
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), nonMatch, &error), qPrintable(error));
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), anotherConversation, &error), qPrintable(error));
+        QVERIFY2(store.saveMessage(QStringLiteral("other@example.org"), anotherAccount, &error), qPrintable(error));
+
+        const auto needleResults = store.searchMessages(QStringLiteral("me@example.org"),
+                                                        QStringLiteral("bob@example.org"),
+                                                        QStringLiteral("NEEDLE"), 20, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QCOMPARE(needleResults.size(), 1);
+        QCOMPARE(needleResults.constFirst().id, QStringLiteral("match-old"));
+
+        const auto percentResults = store.searchMessages(QStringLiteral("me@example.org"),
+                                                         QStringLiteral("bob@example.org"),
+                                                         QStringLiteral("100%"), 20, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QCOMPARE(percentResults.size(), 1);
+        QCOMPARE(percentResults.constFirst().id, QStringLiteral("match-new"));
+
+        const auto urlResults = store.searchMessages(QStringLiteral("me@example.org"),
+                                                      QStringLiteral("bob@example.org"),
+                                                      QStringLiteral("report.pdf"), 20, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QCOMPARE(urlResults.size(), 2);
+        QCOMPARE(urlResults.first().id, QStringLiteral("match-new"));
+        QCOMPARE(urlResults.last().id, QStringLiteral("non-match"));
+    }
+
+    void searchReturnsChronologicalResultsAndHonoursLimit()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        ChatHistoryStore store;
+        QString error;
+        QVERIFY2(store.open(databasePath(directory), &error), qPrintable(error));
+        for (int i = 0; i < 4; ++i) {
+            const auto timestamp = QDateTime::fromSecsSinceEpoch(1796032800 + i * 60, Qt::UTC);
+            ChatMessage message = sampleMessage(QStringLiteral("hit-%1").arg(i),
+                                                 QStringLiteral("repeatable hit %1").arg(i),
+                                                 timestamp);
+            message.outOfBandUrl.clear();
+            QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), message, &error),
+                     qPrintable(error));
+        }
+        const auto results = store.searchMessages(QStringLiteral("me@example.org"),
+                                                  QStringLiteral("bob@example.org"),
+                                                  QStringLiteral("repeatable"), 2, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QCOMPARE(results.size(), 2);
+        QCOMPARE(results.at(0).id, QStringLiteral("hit-2"));
+        QCOMPARE(results.at(1).id, QStringLiteral("hit-3"));
+        QVERIFY(store.searchMessages(QStringLiteral("me@example.org"),
+                                     QStringLiteral("bob@example.org"),
+                                     QString(), 20, &error).isEmpty());
+        QVERIFY(error.isEmpty());
+    }
+
     void ignoresDuplicateStableMessageIdentifiers()
     {
         QTemporaryDir directory;
