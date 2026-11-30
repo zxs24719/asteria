@@ -2,13 +2,17 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
+#include <QFileDevice>
 #include <QFileInfo>
 #include <QSqlError>
 #include <QSqlQuery>
+#include <QStringList>
 #include <QStandardPaths>
 #include <QUuid>
 
 #include <algorithm>
+#include <utility>
 
 namespace {
 void setError(QString *error, const QString &message)
@@ -67,6 +71,17 @@ bool ChatHistoryStore::open(const QString &databasePath, QString *error)
         return false;
     }
 
+#if defined(Q_OS_UNIX)
+    // Keep message history private on shared Unix systems. The parent directory
+    // also protects SQLite's WAL and shared-memory sidecar files.
+    constexpr auto directoryPermissions = QFileDevice::ReadOwner
+        | QFileDevice::WriteOwner | QFileDevice::ExeOwner;
+    if (!QFile::setPermissions(fileInfo.absolutePath(), directoryPermissions)) {
+        setError(error, QStringLiteral("Could not restrict permissions on the local history directory"));
+        return false;
+    }
+#endif
+
     m_connectionName = QStringLiteral("asteria-history-%1")
                            .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
     m_database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), m_connectionName);
@@ -79,6 +94,15 @@ bool ChatHistoryStore::open(const QString &databasePath, QString *error)
         setError(error, message);
         return false;
     }
+
+#if defined(Q_OS_UNIX)
+    if (!QFile::setPermissions(databasePath,
+                               QFileDevice::ReadOwner | QFileDevice::WriteOwner)) {
+        close();
+        setError(error, QStringLiteral("Could not restrict permissions on the local history database"));
+        return false;
+    }
+#endif
 
     if (!execute(m_database, QStringLiteral("PRAGMA foreign_keys = ON"), error)
         || !execute(m_database, QStringLiteral("PRAGMA journal_mode = WAL"), error)
