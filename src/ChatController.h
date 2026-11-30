@@ -24,6 +24,7 @@ class QXmppMessage;
 class QXmppMamManager;
 class QXmppMessageReceiptManager;
 class QXmppMucManagerV2;
+class QXmppCarbonManagerV2;
 class QXmppDiscoveryManager;
 class QXmppRosterManager;
 
@@ -34,6 +35,8 @@ class ChatController final : public QObject
     Q_PROPERTY(bool connecting READ connecting NOTIFY connectingChanged)
     Q_PROPERTY(bool historyLoading READ historyLoading NOTIFY historyLoadingChanged)
     Q_PROPERTY(bool historyHasMore READ historyHasMore NOTIFY historyHasMoreChanged)
+    Q_PROPERTY(bool carbonEnabled READ carbonEnabled NOTIFY carbonEnabledChanged)
+    Q_PROPERTY(bool sendDisplayedMarkersEnabled READ sendDisplayedMarkersEnabled NOTIFY sendDisplayedMarkersEnabledChanged)
     Q_PROPERTY(bool selectedIsRoom READ selectedIsRoom NOTIFY selectedIsRoomChanged)
     Q_PROPERTY(QVariantList roomParticipants READ roomParticipants NOTIFY roomParticipantsChanged)
     Q_PROPERTY(QString roomSubject READ roomSubject NOTIFY roomDetailsChanged)
@@ -68,6 +71,8 @@ public:
     bool connecting() const { return m_connecting; }
     bool historyLoading() const { return m_historyLoading; }
     bool historyHasMore() const { return m_historyHasMore; }
+    bool carbonEnabled() const;
+    bool sendDisplayedMarkersEnabled() const { return m_sendDisplayedMarkersEnabled; }
     bool selectedIsRoom() const { return m_selectedIsRoom; }
     QVariantList roomParticipants() const { return m_roomParticipants; }
     QString roomSubject() const { return m_roomSubject; }
@@ -118,6 +123,10 @@ public:
     Q_INVOKABLE void discoverRooms(const QString &serviceJid);
     Q_INVOKABLE void fetchArchivedHistory();
     Q_INVOKABLE void loadOlderHistory();
+    Q_INVOKABLE void markMessageDisplayed(const QString &senderJid,
+                                          const QString &messageId,
+                                          const QString &markerId);
+    Q_INVOKABLE void setSendDisplayedMarkersEnabled(bool enabled);
     Q_INVOKABLE bool sendMessage(const QString &body);
     Q_INVOKABLE void uploadFile(const QUrl &localFileUrl);
     Q_INVOKABLE void cancelFileUpload();
@@ -130,6 +139,9 @@ signals:
     void connectingChanged();
     void historyLoadingChanged();
     void historyHasMoreChanged();
+    void carbonEnabledChanged();
+    void sendDisplayedMarkersEnabledChanged();
+    void displayedMarkerSent();
     void selectedIsRoomChanged();
     void roomParticipantsChanged();
     void roomDetailsChanged();
@@ -187,6 +199,7 @@ private:
     QXmppClient *m_client = nullptr;
     QXmppRosterManager *m_rosterManager = nullptr;
     QXmppMamManager *m_mamManager = nullptr;
+    QXmppCarbonManagerV2 *m_carbonManager = nullptr;
     QXmppMessageReceiptManager *m_receiptManager = nullptr;
     QXmppMucManagerV2 *m_mucManager = nullptr;
     QXmppDiscoveryManager *m_discoveryManager = nullptr;
@@ -217,6 +230,8 @@ private:
     QHash<QString, QString> m_pendingRoomPasswords;
     QHash<QString, QString> m_pendingRoomInviters;
     QPropertyNotifier m_mucServicesNotifier;
+    QPropertyNotifier m_carbonEnabledNotifier;
+    QSet<QString> m_displayedMarkerInFlight;
     QString m_roomSubject;
     QString m_roomNickname;
     QSet<QString> m_joinedRooms;
@@ -232,6 +247,7 @@ private:
     bool m_connecting = false;
     bool m_historyLoading = false;
     bool m_historyHasMore = false;
+    bool m_sendDisplayedMarkersEnabled = false;
     bool m_selectedIsRoom = false;
     bool m_canChangeRoomSubject = false;
     bool m_canSetRoomRoles = false;

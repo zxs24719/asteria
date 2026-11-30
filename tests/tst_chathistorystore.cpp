@@ -185,6 +185,80 @@ private slots:
         QVERIFY(messages.constFirst().delivered);
     }
 
+    void persistsDisplayedMarkersAndTheWireStanzaIdentifier()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QDateTime incomingBeforeTime(QDate(2026, 11, 30), QTime(8, 0), Qt::UTC);
+        const QDateTime incomingTargetTime(QDate(2026, 11, 30), QTime(9, 0), Qt::UTC);
+        const QDateTime incomingAfterTime(QDate(2026, 11, 30), QTime(10, 0), Qt::UTC);
+        ChatMessage incomingBefore {QStringLiteral("alice@example.org/phone"),
+                                    QStringLiteral("me@example.org"), QStringLiteral("Before"),
+                                    QStringLiteral("origin-before"), incomingBeforeTime,
+                                    false, false, false, QStringLiteral("alice@example.org")};
+        incomingBefore.markable = true;
+        incomingBefore.markerId = QStringLiteral("wire-before");
+        ChatMessage incoming {QStringLiteral("alice@example.org/phone"),
+                              QStringLiteral("me@example.org"),
+                              QStringLiteral("Displayed later"),
+                              QStringLiteral("origin-id"),
+                              incomingTargetTime,
+                              false, false, false,
+                              QStringLiteral("alice@example.org")};
+        incoming.markable = true;
+        incoming.markerId = QStringLiteral("wire-id");
+        ChatMessage incomingAfter {QStringLiteral("alice@example.org/phone"),
+                                   QStringLiteral("me@example.org"), QStringLiteral("After"),
+                                   QStringLiteral("origin-after"), incomingAfterTime,
+                                   false, false, false, QStringLiteral("alice@example.org")};
+        incomingAfter.markable = true;
+        incomingAfter.markerId = QStringLiteral("wire-after");
+        const QDateTime beforeTime(QDate(2026, 11, 30), QTime(9, 0), Qt::UTC);
+        const QDateTime targetTime(QDate(2026, 11, 30), QTime(10, 0), Qt::UTC);
+        const QDateTime afterTime(QDate(2026, 11, 30), QTime(11, 0), Qt::UTC);
+        ChatMessage before = sampleMessage(QStringLiteral("before-id"), QStringLiteral("Before"), beforeTime);
+        ChatMessage outgoing = sampleMessage(QStringLiteral("outgoing-id"), QStringLiteral("Target"), targetTime);
+        ChatMessage after = sampleMessage(QStringLiteral("after-id"), QStringLiteral("After"), afterTime);
+        ChatHistoryStore store;
+        QString error;
+        QVERIFY2(store.open(databasePath(directory), &error), qPrintable(error));
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), incomingBefore, &error), qPrintable(error));
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), incoming, &error), qPrintable(error));
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), incomingAfter, &error), qPrintable(error));
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), before, &error), qPrintable(error));
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), outgoing, &error), qPrintable(error));
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), after, &error), qPrintable(error));
+        QVERIFY2(store.markIncomingMarkerSent(QStringLiteral("me@example.org"),
+                                              QStringLiteral("alice@example.org"),
+                                              QStringLiteral("origin-id"), &error), qPrintable(error));
+        QVERIFY2(store.markDisplayed(QStringLiteral("me@example.org"),
+                                     QStringLiteral("bob@example.org"),
+                                     QStringLiteral("outgoing-id"), &error), qPrintable(error));
+        const auto incomingRows = store.loadMessages(QStringLiteral("me@example.org"),
+                                                     QStringLiteral("alice@example.org"));
+        QCOMPARE(incomingRows.size(), 3);
+        QCOMPARE(incomingRows.at(0).id, QStringLiteral("origin-before"));
+        QVERIFY(incomingRows.at(0).markable);
+        QVERIFY(incomingRows.at(0).markerSent);
+        QCOMPARE(incomingRows.at(1).id, QStringLiteral("origin-id"));
+        QVERIFY(incomingRows.at(1).markable);
+        QVERIFY(incomingRows.at(1).markerSent);
+        QVERIFY(!incomingRows.at(1).displayed);
+        QCOMPARE(incomingRows.at(1).markerId, QStringLiteral("wire-id"));
+        QCOMPARE(incomingRows.at(2).id, QStringLiteral("origin-after"));
+        QVERIFY(!incomingRows.at(2).markerSent);
+        const auto outgoingRows = store.loadMessages(QStringLiteral("me@example.org"),
+                                                     QStringLiteral("bob@example.org"));
+        QCOMPARE(outgoingRows.size(), 3);
+        QCOMPARE(outgoingRows.at(0).id, QStringLiteral("before-id"));
+        QVERIFY(outgoingRows.at(0).displayed);
+        QCOMPARE(outgoingRows.at(1).id, QStringLiteral("outgoing-id"));
+        QVERIFY(outgoingRows.at(1).displayed);
+        QCOMPARE(outgoingRows.at(2).id, QStringLiteral("after-id"));
+        QVERIFY(!outgoingRows.at(2).displayed);
+        QVERIFY(!outgoingRows.at(1).markable);
+    }
+
     void migratesVersionOneDatabaseAndPreservesDeliveryState()
     {
         QTemporaryDir directory;
@@ -230,7 +304,7 @@ private slots:
         ChatHistoryStore store;
         QString error;
         QVERIFY2(store.open(path, &error), qPrintable(error));
-        QCOMPARE(store.schemaVersion(&error), 2);
+        QCOMPARE(store.schemaVersion(&error), 3);
         const auto messages = store.loadMessages(QStringLiteral("me@example.org"),
                                                  QStringLiteral("bob@example.org"),
                                                  50, &error);
@@ -309,6 +383,60 @@ private slots:
         const auto queued = store.loadQueuedMessages(QStringLiteral("me@example.org"), 50, &error);
         QCOMPARE(queued.size(), 1);
         QCOMPARE(queued.constFirst().status, ChatMessageStatus::Queued);
+    }
+
+    void migratesVersionTwoDatabaseWithDisplayedMarkerColumns()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = databasePath(directory);
+        const QString connectionName = QStringLiteral("version-two-history-test");
+        {
+            QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connectionName);
+            database.setDatabaseName(path);
+            QVERIFY(database.open());
+            {
+                QSqlQuery query(database);
+                QVERIFY(query.exec(QStringLiteral(
+                    "CREATE TABLE messages ("
+                    "row_id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                    "account_jid TEXT NOT NULL,"
+                    "conversation_jid TEXT NOT NULL,"
+                    "sender_jid TEXT NOT NULL,"
+                    "recipient_jid TEXT NOT NULL,"
+                    "body TEXT NOT NULL,"
+                    "message_id TEXT NOT NULL DEFAULT '',"
+                    "sent_at_utc TEXT NOT NULL,"
+                    "outgoing INTEGER NOT NULL,"
+                    "delivered INTEGER NOT NULL DEFAULT 0,"
+                    "archived INTEGER NOT NULL DEFAULT 0,"
+                    "out_of_band_url TEXT NOT NULL DEFAULT '',"
+                    "status INTEGER NOT NULL DEFAULT 3)")));
+                QVERIFY(query.exec(QStringLiteral(
+                    "INSERT INTO messages "
+                    "(account_jid, conversation_jid, sender_jid, recipient_jid, body, "
+                    "message_id, sent_at_utc, outgoing, delivered, archived, out_of_band_url, status) "
+                    "VALUES ('me@example.org', 'bob@example.org', 'me@example.org', "
+                    "'bob@example.org', 'Old message', 'v2-id', "
+                    "'2026-11-29T10:00:00.000Z', 1, 0, 0, '', 3)")));
+                QVERIFY(query.exec(QStringLiteral("PRAGMA user_version = 2")));
+            }
+            database.close();
+            database = QSqlDatabase();
+        }
+        QSqlDatabase::removeDatabase(connectionName);
+        ChatHistoryStore store;
+        QString error;
+        QVERIFY2(store.open(path, &error), qPrintable(error));
+        QCOMPARE(store.schemaVersion(&error), 3);
+        const auto messages = store.loadMessages(QStringLiteral("me@example.org"),
+                                                 QStringLiteral("bob@example.org"), 50, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QCOMPARE(messages.size(), 1);
+        QVERIFY(!messages.constFirst().displayed);
+        QVERIFY(!messages.constFirst().markable);
+        QVERIFY(!messages.constFirst().markerSent);
+        QVERIFY(messages.constFirst().markerId.isEmpty());
     }
 
     void rejectsDatabaseFromANewerSchemaVersion()

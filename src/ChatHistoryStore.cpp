@@ -26,6 +26,11 @@ QString bareJid(const QString &jid)
     return jid.trimmed().section(u'/', 0, 0);
 }
 
+QString nonNullText(const QString &value)
+{
+    return value.isNull() ? QStringLiteral("") : value;
+}
+
 bool execute(QSqlDatabase &database, const QString &statement, QString *error)
 {
     QSqlQuery query(database);
@@ -176,7 +181,11 @@ bool ChatHistoryStore::migrate(QString *error)
                 "delivered INTEGER NOT NULL DEFAULT 0,"
                 "archived INTEGER NOT NULL DEFAULT 0,"
                 "out_of_band_url TEXT NOT NULL DEFAULT '',"
-                "status INTEGER NOT NULL DEFAULT 3)"),
+                "status INTEGER NOT NULL DEFAULT 3,"
+                "displayed INTEGER NOT NULL DEFAULT 0,"
+                "markable INTEGER NOT NULL DEFAULT 0,"
+                "marker_sent INTEGER NOT NULL DEFAULT 0,"
+                "marker_id TEXT NOT NULL DEFAULT '')"),
             QStringLiteral(
                 "CREATE UNIQUE INDEX messages_identity ON messages "
                 "(account_jid, conversation_jid, sender_jid, message_id) "
@@ -192,7 +201,18 @@ bool ChatHistoryStore::migrate(QString *error)
                 "UPDATE messages SET status = CASE "
                 "WHEN outgoing = 0 THEN 0 "
                 "WHEN delivered <> 0 THEN 4 "
-                "ELSE 3 END")
+                "ELSE 3 END"),
+            QStringLiteral("ALTER TABLE messages ADD COLUMN displayed INTEGER NOT NULL DEFAULT 0"),
+            QStringLiteral("ALTER TABLE messages ADD COLUMN markable INTEGER NOT NULL DEFAULT 0"),
+            QStringLiteral("ALTER TABLE messages ADD COLUMN marker_sent INTEGER NOT NULL DEFAULT 0"),
+            QStringLiteral("ALTER TABLE messages ADD COLUMN marker_id TEXT NOT NULL DEFAULT ''")
+        };
+    } else if (version == 2) {
+        migrationStatements = {
+            QStringLiteral("ALTER TABLE messages ADD COLUMN displayed INTEGER NOT NULL DEFAULT 0"),
+            QStringLiteral("ALTER TABLE messages ADD COLUMN markable INTEGER NOT NULL DEFAULT 0"),
+            QStringLiteral("ALTER TABLE messages ADD COLUMN marker_sent INTEGER NOT NULL DEFAULT 0"),
+            QStringLiteral("ALTER TABLE messages ADD COLUMN marker_id TEXT NOT NULL DEFAULT ''")
         };
     }
 
@@ -203,7 +223,7 @@ bool ChatHistoryStore::migrate(QString *error)
         }
     }
 
-    if (!execute(m_database, QStringLiteral("PRAGMA user_version = 2"), error)) {
+    if (!execute(m_database, QStringLiteral("PRAGMA user_version = 3"), error)) {
         m_database.rollback();
         return false;
     }
@@ -245,20 +265,28 @@ bool ChatHistoryStore::saveMessage(const QString &accountJid,
     query.prepare(QStringLiteral(
         "INSERT OR IGNORE INTO messages "
         "(account_jid, conversation_jid, sender_jid, recipient_jid, body, message_id, "
-        "sent_at_utc, outgoing, delivered, archived, out_of_band_url, status) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
+        "sent_at_utc, outgoing, delivered, archived, out_of_band_url, status, "
+        "displayed, markable, marker_sent, marker_id) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
     query.addBindValue(account);
     query.addBindValue(conversation);
-    query.addBindValue(message.from);
-    query.addBindValue(message.to);
-    query.addBindValue(message.body);
-    query.addBindValue(message.id);
+    query.addBindValue(nonNullText(message.from));
+    query.addBindValue(nonNullText(message.to));
+    query.addBindValue(nonNullText(message.body));
+    query.addBindValue(nonNullText(message.id));
     query.addBindValue(timestamp.toString(Qt::ISODateWithMs));
     query.addBindValue(message.outgoing);
     query.addBindValue(message.delivered);
     query.addBindValue(message.archived);
-    query.addBindValue(message.outOfBandUrl);
+    query.addBindValue(nonNullText(message.outOfBandUrl));
     query.addBindValue(static_cast<int>(message.status));
+    query.addBindValue(message.displayed);
+    query.addBindValue(message.markable);
+    query.addBindValue(message.markerSent);
+    // A null QString is bound as SQL NULL by Qt's SQLite driver, while the
+    // schema deliberately keeps marker_id NOT NULL. Use an empty text value
+    // for messages which do not carry a wire stanza ID.
+    query.addBindValue(nonNullText(message.markerId));
 
     if (query.exec())
         return true;
@@ -290,7 +318,8 @@ QVector<ChatMessage> ChatHistoryStore::loadMessages(const QString &accountJid,
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral(
         "SELECT sender_jid, recipient_jid, body, message_id, sent_at_utc, "
-        "outgoing, delivered, archived, out_of_band_url, status "
+        "outgoing, delivered, archived, out_of_band_url, status, "
+        "displayed, markable, marker_sent, marker_id "
         "FROM messages WHERE account_jid = ? AND conversation_jid = ? "
         "ORDER BY sent_at_utc DESC, row_id DESC LIMIT ?"));
     query.addBindValue(account);
@@ -316,6 +345,10 @@ QVector<ChatMessage> ChatHistoryStore::loadMessages(const QString &accountJid,
         message.conversationJid = conversation;
         message.outOfBandUrl = query.value(8).toString();
         message.status = static_cast<ChatMessageStatus>(query.value(9).toInt());
+        message.displayed = query.value(10).toBool();
+        message.markable = query.value(11).toBool();
+        message.markerSent = query.value(12).toBool();
+        message.markerId = query.value(13).toString();
         messages.append(std::move(message));
     }
 
@@ -328,6 +361,74 @@ bool ChatHistoryStore::markDelivered(const QString &accountJid, const QString &p
 {
     return updateMessageStatus(accountJid, peerJid, messageId,
                                ChatMessageStatus::Delivered, error);
+}
+
+bool ChatHistoryStore::markDisplayed(const QString &accountJid, const QString &peerJid,
+                                     const QString &messageId, QString *error)
+{
+    if (error)
+        error->clear();
+    if (!isOpen()) {
+        setError(error, QStringLiteral("The local history database is not open"));
+        return false;
+    }
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral(
+        "UPDATE messages AS candidate SET displayed = 1 "
+        "WHERE candidate.account_jid = ? AND candidate.conversation_jid = ? "
+        "AND candidate.outgoing = 1 AND EXISTS ("
+        "SELECT 1 FROM messages AS target "
+        "WHERE target.account_jid = candidate.account_jid "
+        "AND target.conversation_jid = candidate.conversation_jid "
+        "AND target.message_id = ? AND target.outgoing = 1 "
+        "AND (candidate.sent_at_utc < target.sent_at_utc OR "
+        "(candidate.sent_at_utc = target.sent_at_utc AND candidate.row_id <= target.row_id)))"));
+    query.addBindValue(bareJid(accountJid));
+    query.addBindValue(bareJid(peerJid));
+    query.addBindValue(messageId);
+    if (!query.exec()) {
+        setError(error, query.lastError().text());
+        return false;
+    }
+    if (query.numRowsAffected() == 0) {
+        setError(error, QStringLiteral("No matching outgoing message was found in local history"));
+        return false;
+    }
+    return true;
+}
+
+bool ChatHistoryStore::markIncomingMarkerSent(const QString &accountJid, const QString &peerJid,
+                                               const QString &messageId, QString *error)
+{
+    if (error)
+        error->clear();
+    if (!isOpen()) {
+        setError(error, QStringLiteral("The local history database is not open"));
+        return false;
+    }
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral(
+        "UPDATE messages AS candidate SET marker_sent = 1 "
+        "WHERE candidate.account_jid = ? AND candidate.conversation_jid = ? "
+        "AND candidate.outgoing = 0 AND candidate.markable = 1 AND EXISTS ("
+        "SELECT 1 FROM messages AS target "
+        "WHERE target.account_jid = candidate.account_jid "
+        "AND target.conversation_jid = candidate.conversation_jid "
+        "AND target.message_id = ? AND target.outgoing = 0 AND target.markable = 1 "
+        "AND (candidate.sent_at_utc < target.sent_at_utc OR "
+        "(candidate.sent_at_utc = target.sent_at_utc AND candidate.row_id <= target.row_id)))"));
+    query.addBindValue(bareJid(accountJid));
+    query.addBindValue(bareJid(peerJid));
+    query.addBindValue(messageId);
+    if (!query.exec()) {
+        setError(error, query.lastError().text());
+        return false;
+    }
+    if (query.numRowsAffected() == 0) {
+        setError(error, QStringLiteral("No matching incoming markable message was found in local history"));
+        return false;
+    }
+    return true;
 }
 
 bool ChatHistoryStore::updateMessageStatus(const QString &accountJid, const QString &peerJid,
@@ -392,7 +493,8 @@ QVector<ChatMessage> ChatHistoryStore::loadQueuedMessages(const QString &account
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral(
         "SELECT sender_jid, recipient_jid, body, message_id, sent_at_utc, "
-        "outgoing, delivered, archived, conversation_jid, out_of_band_url, status "
+        "outgoing, delivered, archived, conversation_jid, out_of_band_url, status, "
+        "displayed, markable, marker_sent, marker_id "
         "FROM messages WHERE account_jid = ? AND outgoing = 1 AND status = 1 "
         "ORDER BY sent_at_utc ASC, row_id ASC LIMIT ?"));
     query.addBindValue(account);
@@ -416,6 +518,10 @@ QVector<ChatMessage> ChatHistoryStore::loadQueuedMessages(const QString &account
         message.conversationJid = query.value(8).toString();
         message.outOfBandUrl = query.value(9).toString();
         message.status = static_cast<ChatMessageStatus>(query.value(10).toInt());
+        message.displayed = query.value(11).toBool();
+        message.markable = query.value(12).toBool();
+        message.markerSent = query.value(13).toBool();
+        message.markerId = query.value(14).toString();
         messages.append(std::move(message));
     }
 

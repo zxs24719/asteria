@@ -22,7 +22,7 @@ This file records verified repository work so a later development session can re
 - PR #9 was merged to `main` as `699b762bbf58bd2c3015ad209a539ba26e0ab872`; the final Debian Unstable + QXmpp 1.17.2 build passed and both Qt Test executables passed (2/2).
 
 
-### P1: Presence, resources and subscription workflows (in progress)
+### P1: Presence, resources and subscription workflows (merged in PR #10)
 
 - Connected QXmpp Roster Manager presence-change and subscription-request signals.
 - Track each contact's resources separately, preserving availability, status text and priority. Aggregate presence is chosen from the highest-priority resource, while the UI retains a per-resource summary.
@@ -30,4 +30,4 @@ This file records verified repository work so a later development session can re
 - Incoming requests retain the requester's status text and any verified old-JID metadata supplied by QXmpp; acceptance is a conscious user action and does not silently subscribe the user back.
 - Added a pure presence snapshot helper and regression tests for offline contacts, highest-priority aggregation and deterministic tie ordering.
 - Multi-server interoperability, moved-account verification, full subscription lifecycle and multi-resource Carbon behaviour remain open.
-- Earlier PR #10 implementation snapshot `b7a3ee21bd81837949df87e959dfd5e15b549d61` passed Debian Unstable + QXmpp 1.17.2 build/configure and all three Qt Test executables (3/3). Subsequent fixes for translated resource labels, self-subscription rejection, account-safe initial presence and clearing transient requests on disconnect are in the final PR head; final-head CI is pending.
+- PR #10 was merged to `main` as `b01544fb8355d559555706f1945e75df8c9d41dd`. Final-head CI run `46347864372` passed on Debian Unstable with QXmpp 1.17.2; the application build and all three Qt Test executables passed (3/3).
