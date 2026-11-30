@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ChatHistoryStore.h"
 #include "MessageModel.h"
 
 #include <QHash>
@@ -131,6 +132,8 @@ signals:
 
 private:
     void setStatus(const QString &status);
+    void appendMessage(ChatMessage message);
+    void restoreLocalHistory(const QString &peer);
     void setConnected(bool connected);
     void setConnecting(bool connecting);
     void setHistoryLoading(bool loading);
@@ -167,6 +170,7 @@ private:
     qint64 m_downloadedBytes = 0;
     QString m_downloadFailureReason;
     std::shared_ptr<QXmppHttpUpload> m_activeUpload;
+    ChatHistoryStore m_historyStore;
     MessageModel m_messages;
     QString m_status = QStringLiteral("Not connected");
     QString m_ownJid;

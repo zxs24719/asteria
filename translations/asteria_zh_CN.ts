@@ -83,6 +83,13 @@
 <message><source>The message could not be queued for sending</source><translation>消息无法加入发送队列</translation></message>
 <message><source>XMPP support is unavailable in this build</source><translation>此构建不提供 XMPP 支持</translation></message>
 <message><source>No complete translation is bundled for %1; using English UI text</source><translation>尚未内置 %1 的完整翻译，将使用英语界面文本</translation></message>
+<message><source>Local history is unavailable: %1</source><translation>本地历史记录不可用：%1</translation></message>
+<message><source>Message delivered, but local history is unavailable</source><translation>消息已送达，但本地历史记录不可用</translation></message>
+<message><source>Message delivered, but local history could not be updated: %1</source><translation>消息已送达，但无法更新本地历史记录：%1</translation></message>
+<message><source>Local history is unavailable; this message will not survive an application restart</source><translation>本地历史记录不可用；关闭应用后，此消息将无法保留</translation></message>
+<message><source>Could not save message to local history: %1</source><translation>无法将消息保存到本地历史记录：%1</translation></message>
+<message><source>Local history is unavailable; previously saved messages could not be loaded</source><translation>本地历史记录不可用；无法加载此前保存的消息</translation></message>
+<message><source>Could not load local history: %1</source><translation>无法加载本地历史记录：%1</translation></message>
 </context>
 <context><name>Main</name>
 <message><source>Group chat</source><translation>群聊</translation></message>

@@ -1,0 +1,41 @@
+#pragma once
+
+#include "MessageModel.h"
+
+#include <QSqlDatabase>
+#include <QString>
+#include <QVector>
+
+class ChatHistoryStore final
+{
+public:
+    static constexpr int CurrentSchemaVersion = 1;
+
+    ChatHistoryStore() = default;
+    ~ChatHistoryStore();
+
+    ChatHistoryStore(const ChatHistoryStore &) = delete;
+    ChatHistoryStore &operator=(const ChatHistoryStore &) = delete;
+
+    bool open(const QString &databasePath, QString *error = nullptr);
+    bool openDefault(QString *error = nullptr);
+    void close();
+    bool isOpen() const;
+
+    bool saveMessage(const QString &accountJid, const ChatMessage &message,
+                     QString *error = nullptr);
+    QVector<ChatMessage> loadMessages(const QString &accountJid,
+                                      const QString &conversationJid,
+                                      int limit = 500,
+                                      QString *error = nullptr);
+    bool markDelivered(const QString &accountJid, const QString &peerJid,
+                       const QString &messageId, QString *error = nullptr);
+
+    int schemaVersion(QString *error = nullptr) const;
+
+private:
+    bool migrate(QString *error);
+
+    QSqlDatabase m_database;
+    QString m_connectionName;
+};

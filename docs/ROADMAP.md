@@ -1,6 +1,6 @@
 # Asteria Roadmap
 
-**Last reviewed: 2026-11-29**
+**Last reviewed: 2026-11-30**
 
 Asteria's long-term goal is to become a capable, privacy-respecting, free-software XMPP client across GNU/Linux, Microsoft Windows, Apple macOS, Android and Huawei HarmonyOS NEXT. The ambition is broad enough to make Asteria a practical alternative to clients such as Gajim, Dino, Kaidan, Psi+, Conversations, monocles and Cheogram. This is a direction, not a claim that Asteria currently matches their feature sets.
 
@@ -40,8 +40,8 @@ This is the first release-quality gate. Sending a message is already possible, b
 - Robust incoming/outgoing message state, reconnect handling, server errors, offline delivery and duplicate suppression.
 - Presence and contact state, including subscription workflows and resource-aware multi-device behaviour.
 - Message Carbons (XEP-0280) interoperability, delivery receipts (XEP-0184), displayed markers (XEP-0333), chat states (XEP-0085), corrections (XEP-0308) and replies where applicable.
-- Persistent local conversation history with safe database migrations, backup/export and explicit retention controls.
-- Use QXmpp's modern asynchronous MAM retrieval API with XEP-0059 Result Set Management pagination. The current implementation loads 50-result pages with per-conversation cursors, ignores stale responses after account/conversation changes, and merges pages chronologically without duplicate messages. Date filters and durable local history remain separate work.
+- SQLite-backed per-account/per-conversation local history is implemented at a basic level: the latest 500 saved messages are restored when a conversation is selected, and incoming, outgoing and MAM messages are cached. Schema migration is present; backup/export, configurable retention, date filters and local search remain outstanding.
+- Use QXmpp's modern asynchronous MAM retrieval API with XEP-0059 Result Set Management pagination. The current implementation loads 50-result pages with per-conversation cursors, ignores stale responses after account/conversation changes, and merges pages chronologically without duplicate messages. Retrieved messages are cached in the local SQLite store; date filters and complete history synchronisation remain separate work.
 - A clear, accessible conversation UI with keyboard navigation, RTL validation, message search and useful empty/error/loading states.
 
 **Exit criteria:** normal direct conversations survive application restarts; reconnect and multi-resource behaviour are tested; MAM can retrieve multiple pages without duplicates; at least two independent XMPP server implementations are covered by interoperability tests.
@@ -138,6 +138,6 @@ A feature is not complete merely because a QXmpp manager exists or a stanza can 
 
 ## Current baseline
 
-As of 2026-11-29, the main branch has a usable preview foundation: direct text messaging, roster retrieval, delivery receipts, paginated XEP-0313 MAM retrieval with XEP-0059 cursors, MUC join/leave and room management, mediated MUC invitations and public MUC room discovery, plus basic XEP-0363 upload and bounded HTTPS file download.
+As of 2026-11-30, the main branch has a usable preview foundation: direct text messaging, roster retrieval, delivery receipts, paginated XEP-0313 MAM retrieval with XEP-0059 cursors, MUC join/leave and room management, mediated MUC invitations and public MUC room discovery, plus basic XEP-0363 upload and bounded HTTPS file download.
 
-OMEMO device/key management, persistent local history, MAM date filters, account registration, push notification delivery, multi-account support, voice/video and five-platform CI are not complete. QXmpp's modern MAM API attempts decryption when a suitable E2EE handler is configured, but Asteria does not yet integrate OMEMO. Consult [Feature status](FEATURES.md) and the [XEP matrix](XEP-MATRIX.md) for the implementation ledger.
+OMEMO device/key management, configurable local-history retention and backup/export, MAM date filters, local message search, account registration, push notification delivery, multi-account support, voice/video and five-platform CI are not complete. QXmpp's modern MAM API attempts decryption when a suitable E2EE handler is configured, but Asteria does not yet integrate OMEMO. Consult [Feature status](FEATURES.md) and the [XEP matrix](XEP-MATRIX.md) for the implementation ledger.
