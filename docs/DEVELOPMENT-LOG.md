@@ -53,6 +53,7 @@ This file records verified repository work so a later development session can re
 
 ### P1: MAM date-range filters (implemented in PR #13)
 
-- Added strict \`YYYY-MM-DD\` date parsing with UTC day boundaries: start at 00:00:00.000 UTC and inclusive end at 23:59:59.999 UTC. Either side may be left open.
+- Added strict `YYYY-MM-DD` date parsing with UTC day boundaries: start at 00:00:00.000 UTC and inclusive end at 23:59:59.999 UTC. Either side may be left open.
 - Added a date filter panel for archive queries. The selected start/end values are stored per conversation and reused for every XEP-0059 page; applying a new range resets the RSM cursor. The unfiltered recent-history action clears that conversation's date bounds.
 - Added unit tests for inclusive UTC boundaries, open-ended and empty ranges, invalid dates and reversed ranges.
+- Final Debian Unstable + QXmpp 1.17.2 CI run `46475614803` passed: QXmpp build, CMake configure, application build and all four Qt Test targets (4/4).
