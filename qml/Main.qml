@@ -36,6 +36,9 @@ ApplicationWindow {
         function onSelectedPeerChanged() {
             Qt.callLater(function() { messageList.markVisibleMessagesDisplayed() })
         }
+        function onSendDisplayedMarkersEnabledChanged() {
+            Qt.callLater(function() { messageList.markVisibleMessagesDisplayed() })
+        }
     }
 
     header: ToolBar {
@@ -327,13 +330,17 @@ ApplicationWindow {
                     spacing: 11
                     model: chat.messages
                     function markVisibleMessagesDisplayed() {
-                        if (!window.active || !visible)
+                        if (!window.active || !visible || !chat.sendDisplayedMarkersEnabled)
                             return
+                        let newestVisibleMessage = null
                         for (let i = 0; i < count; ++i) {
                             const item = itemAtIndex(i)
-                            if (item && item.markIfVisible)
-                                item.markIfVisible()
+                            if (item && item.shouldSendDisplayedMarker
+                                && item.shouldSendDisplayedMarker())
+                                newestVisibleMessage = item
                         }
+                        if (newestVisibleMessage)
+                            newestVisibleMessage.markIfVisible()
                     }
                     onCountChanged: {
                         positionViewAtEnd()
@@ -354,19 +361,22 @@ ApplicationWindow {
                         required property string markerId
                         required property bool markable
                         required property bool displayed
-                        function markIfVisible() {
+                        required property bool markerSent
+                        function shouldSendDisplayedMarker() {
                             const intersectsViewport = y + height > messageList.contentY
                                 && y < messageList.contentY + messageList.height
-                            if (window.active && messageList.visible && intersectsViewport
-                                && !outgoing && !archived && markable && !displayed
-                                && markerId.length > 0) {
-                                chat.markMessageDisplayed(from, messageId, markerId)
-                            }
+                            return window.active && messageList.visible && intersectsViewport
+                                && !outgoing && !archived && markable && !markerSent
+                                && markerId.length > 0 && chat.sendDisplayedMarkersEnabled
                         }
-                        Component.onCompleted: Qt.callLater(markIfVisible)
+                        function markIfVisible() {
+                            if (shouldSendDisplayedMarker())
+                                chat.markMessageDisplayed(from, messageId, markerId)
+                        }
+                        Component.onCompleted: Qt.callLater(function() { markIfVisible() })
                         onYChanged: markIfVisible()
                         onHeightChanged: markIfVisible()
-                        onMessageIdChanged: Qt.callLater(markIfVisible)
+                        onMessageIdChanged: Qt.callLater(function() { markIfVisible() })
                         width: messageList.width
                         layoutDirection: outgoing ? Qt.RightToLeft : Qt.LeftToRight
                         spacing: 8
@@ -580,6 +590,28 @@ ApplicationWindow {
                 text: qsTr("Update availability")
                 enabled: chat.connected
                 onClicked: chat.setOwnPresence(ownPresencePicker.currentValue, ownPresenceTextField.text)
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Send displayed markers")
+                    color: window.ink
+                    wrapMode: Text.WordWrap
+                }
+                Switch {
+                    checked: chat.sendDisplayedMarkersEnabled
+                    onToggled: chat.setSendDisplayedMarkersEnabled(checked)
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Let contacts know when their messages are visible in the open conversation")
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Displayed markers are off until you enable them. They are sent only for visible direct messages.")
+                color: window.muted
+                wrapMode: Text.WordWrap
+                font.pixelSize: 10
             }
             Button {
                 Layout.fillWidth: true
