@@ -205,9 +205,9 @@ private slots:
         QVERIFY2(store.open(databasePath(directory), &error), qPrintable(error));
         QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), incoming, &error), qPrintable(error));
         QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), outgoing, &error), qPrintable(error));
-        QVERIFY2(store.markIncomingDisplayed(QStringLiteral("me@example.org"),
-                                             QStringLiteral("alice@example.org"),
-                                             QStringLiteral("origin-id"), &error), qPrintable(error));
+        QVERIFY2(store.markIncomingMarkerSent(QStringLiteral("me@example.org"),
+                                              QStringLiteral("alice@example.org"),
+                                              QStringLiteral("origin-id"), &error), qPrintable(error));
         QVERIFY2(store.markDisplayed(QStringLiteral("me@example.org"),
                                      QStringLiteral("bob@example.org"),
                                      QStringLiteral("outgoing-id"), &error), qPrintable(error));
@@ -215,7 +215,8 @@ private slots:
                                                      QStringLiteral("alice@example.org"));
         QCOMPARE(incomingRows.size(), 1);
         QVERIFY(incomingRows.constFirst().markable);
-        QVERIFY(incomingRows.constFirst().displayed);
+        QVERIFY(!incomingRows.constFirst().displayed);
+        QVERIFY(incomingRows.constFirst().markerSent);
         QCOMPARE(incomingRows.constFirst().markerId, QStringLiteral("wire-id"));
         const auto outgoingRows = store.loadMessages(QStringLiteral("me@example.org"),
                                                      QStringLiteral("bob@example.org"));
@@ -400,6 +401,7 @@ private slots:
         QCOMPARE(messages.size(), 1);
         QVERIFY(!messages.constFirst().displayed);
         QVERIFY(!messages.constFirst().markable);
+        QVERIFY(!messages.constFirst().markerSent);
         QVERIFY(messages.constFirst().markerId.isEmpty());
     }
 
