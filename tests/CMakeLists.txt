@@ -24,3 +24,15 @@ target_include_directories(tst_chathistorystore PRIVATE ../src)
 target_link_libraries(tst_chathistorystore PRIVATE Qt6::Core Qt6::Sql Qt6::Test)
 
 add_test(NAME chat-history-store COMMAND tst_chathistorystore)
+
+
+qt_add_executable(tst_presencesnapshot
+    tst_presencesnapshot.cpp
+    ../src/PresenceSnapshot.cpp
+    ../src/PresenceSnapshot.h
+)
+
+target_include_directories(tst_presencesnapshot PRIVATE ../src)
+target_link_libraries(tst_presencesnapshot PRIVATE Qt6::Core Qt6::Test)
+
+add_test(NAME presence-snapshot COMMAND tst_presencesnapshot)

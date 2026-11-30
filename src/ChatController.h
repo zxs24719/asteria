@@ -51,6 +51,11 @@ class ChatController final : public QObject
     Q_PROPERTY(QString ownJid READ ownJid NOTIFY ownJidChanged)
     Q_PROPERTY(QString selectedPeer READ selectedPeer NOTIFY selectedPeerChanged)
     Q_PROPERTY(QStringList contacts READ contacts NOTIFY contactsChanged)
+    Q_PROPERTY(QVariantMap contactPresence READ contactPresence NOTIFY contactPresenceChanged)
+    Q_PROPERTY(QVariantMap contactSubscriptions READ contactSubscriptions NOTIFY contactSubscriptionsChanged)
+    Q_PROPERTY(QVariantList subscriptionRequests READ subscriptionRequests NOTIFY subscriptionRequestsChanged)
+    Q_PROPERTY(QString ownPresenceStatus READ ownPresenceStatus NOTIFY ownPresenceChanged)
+    Q_PROPERTY(QString ownPresenceText READ ownPresenceText NOTIFY ownPresenceChanged)
     Q_PROPERTY(MessageModel *messages READ messages CONSTANT)
     Q_PROPERTY(QVariantList languages READ languages CONSTANT)
     Q_PROPERTY(QString language READ language NOTIFY languageChanged)
@@ -80,6 +85,11 @@ public:
     QString ownJid() const { return m_ownJid; }
     QString selectedPeer() const { return m_selectedPeer; }
     QStringList contacts() const { return m_contacts; }
+    QVariantMap contactPresence() const { return m_contactPresence; }
+    QVariantMap contactSubscriptions() const { return m_contactSubscriptions; }
+    QVariantList subscriptionRequests() const { return m_subscriptionRequests; }
+    QString ownPresenceStatus() const { return m_ownPresenceStatus; }
+    QString ownPresenceText() const { return m_ownPresenceText; }
     MessageModel *messages() { return &m_messages; }
     QVariantList languages() const;
     QString language() const { return m_language; }
@@ -90,6 +100,10 @@ public:
     Q_INVOKABLE void disconnectAccount();
     Q_INVOKABLE void selectContact(const QString &jid);
     Q_INVOKABLE bool isKnownRoomJid(const QString &jid) const;
+    Q_INVOKABLE void setOwnPresence(const QString &status, const QString &statusText);
+    Q_INVOKABLE void requestContactSubscription(const QString &jid);
+    Q_INVOKABLE void acceptSubscriptionRequest(const QString &jid);
+    Q_INVOKABLE void refuseSubscriptionRequest(const QString &jid);
     Q_INVOKABLE void startChat(const QString &jid);
     Q_INVOKABLE void joinRoom(const QString &roomJid, const QString &nickname);
     Q_INVOKABLE void leaveSelectedRoom();
@@ -129,6 +143,10 @@ signals:
     void ownJidChanged();
     void selectedPeerChanged();
     void contactsChanged();
+    void contactPresenceChanged();
+    void contactSubscriptionsChanged();
+    void subscriptionRequestsChanged();
+    void ownPresenceChanged();
     void languageChanged();
 
 private:
@@ -154,6 +172,11 @@ private:
     void writeDownloadChunk();
     bool sendMessageTo(const QString &peer, bool isRoom, const QString &body, const QString &outOfBandUrl = {});
     void refreshRoster();
+    QString presenceDisplayName(const QString &state) const;
+    void refreshContactPresence(const QString &bareJid);
+    void refreshAllContactPresence();
+    void refreshContactSubscriptions();
+    void removeSubscriptionRequest(const QString &bareJid);
     void handleIncomingMessage(const QXmppMessage &message);
     void handleRoomMessage(const QString &roomJid, const QXmppMessage &message);
     void appendArchivedMessage(const QXmppMessage &message, const QString &peer);
@@ -182,6 +205,11 @@ private:
     QHash<QString, quint64> m_outgoingSendGenerations;
     QString m_selectedPeer;
     QStringList m_contacts;
+    QVariantMap m_contactPresence;
+    QVariantMap m_contactSubscriptions;
+    QVariantList m_subscriptionRequests;
+    QString m_ownPresenceStatus = QStringLiteral("online");
+    QString m_ownPresenceText;
     QVariantList m_roomParticipants;
     QVariantList m_roomInvitations;
     QStringList m_mucServices;

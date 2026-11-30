@@ -127,8 +127,9 @@ ApplicationWindow {
                     model: chat.contacts.filter(function(jid) { return jid.toLowerCase().includes(filterField.text.toLowerCase()) })
                     delegate: Rectangle {
                         required property string modelData
+                        readonly property var presenceInfo: chat.contactPresence[modelData] || ({state: "offline", summary: qsTr("Offline")})
                         width: contactList.width
-                        height: 62
+                        height: 66
                         radius: 12
                         color: chat.selectedPeer === modelData ? "#f0efff" : "transparent"
                         RowLayout {
@@ -140,12 +141,24 @@ ApplicationWindow {
                                 width: 38; height: 38; radius: 13
                                 color: chat.selectedPeer === modelData ? "#dcd8ff" : "#edf0f7"
                                 Label { anchors.centerIn: parent; text: modelData.length > 0 ? modelData.substring(0, 1).toUpperCase() : "?"; color: window.accent; font.bold: true }
+                                Rectangle {
+                                    width: 10; height: 10; radius: 5
+                                    anchors.right: parent.right; anchors.bottom: parent.bottom
+                                    color: presenceInfo.state === "offline" || presenceInfo.state === "invisible" ? "#9299a8"
+                                         : presenceInfo.state === "dnd" ? "#d05b5b"
+                                         : presenceInfo.state === "away" || presenceInfo.state === "xa" ? "#d79a19" : "#299a58"
+                                    border.width: 1; border.color: "white"
+                                }
                             }
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 spacing: 3
                                 Label { text: modelData; color: window.ink; font.pixelSize: 12; font.bold: chat.selectedPeer === modelData; elide: Text.ElideRight; Layout.fillWidth: true }
-                                Label { text: qsTr("XMPP contact"); color: window.muted; font.pixelSize: 11 }
+                                Label {
+                                    text: presenceInfo.summary || qsTr("Offline")
+                                    color: window.muted; font.pixelSize: 11
+                                    elide: Text.ElideRight; Layout.fillWidth: true
+                                }
                             }
                         }
                         MouseArea { anchors.fill: parent; onClicked: chat.selectContact(modelData) }
@@ -202,12 +215,34 @@ ApplicationWindow {
                         }
                         Label {
                             text: chat.selectedPeer.length
-                                  ? (chat.selectedIsRoom ? qsTr("Group chat") : qsTr("Direct XMPP conversation"))
+                                  ? (chat.selectedIsRoom ? qsTr("Group chat")
+                                     : (chat.contactPresence[chat.selectedPeer]
+                                        ? chat.contactPresence[chat.selectedPeer].summary
+                                        : qsTr("Offline")))
                                   : qsTr("A calmer home for open messaging")
                             color: window.muted; font.pixelSize: 11
                         }
+                        Label {
+                            visible: chat.selectedPeer.length > 0 && !chat.selectedIsRoom
+                                     && chat.contactPresence[chat.selectedPeer]
+                                     && chat.contactPresence[chat.selectedPeer].resourceCount > 0
+                            text: chat.contactPresence[chat.selectedPeer]
+                                  ? chat.contactPresence[chat.selectedPeer].resourceSummary : ""
+                            color: window.muted; font.pixelSize: 9
+                            elide: Text.ElideRight
+                            Layout.maximumWidth: 420
+                        }
                     }
                     Item { Layout.fillWidth: true }
+                    ToolButton {
+                        visible: chat.connected && chat.selectedPeer.length > 0 && !chat.selectedIsRoom
+                                 && chat.contactSubscriptions[chat.selectedPeer] !== "to"
+                                 && chat.contactSubscriptions[chat.selectedPeer] !== "both"
+                        text: "＋"
+                        onClicked: chat.requestContactSubscription(chat.selectedPeer)
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Request presence subscription")
+                    }
                     ToolButton {
                         visible: chat.selectedIsRoom
                         text: "⚙"
@@ -468,6 +503,41 @@ ApplicationWindow {
             width: parent.width
             spacing: 12
             Label { text: qsTr("Preferences"); font.pixelSize: 16; font.bold: true; color: window.ink }
+            Label { text: qsTr("Your availability"); color: window.muted; font.pixelSize: 12 }
+            ComboBox {
+                id: ownPresencePicker
+                Layout.fillWidth: true
+                model: [
+                    {label: qsTr("Available"), code: "online"},
+                    {label: qsTr("Free to chat"), code: "chat"},
+                    {label: qsTr("Away"), code: "away"},
+                    {label: qsTr("Extended away"), code: "xa"},
+                    {label: qsTr("Do not disturb"), code: "dnd"}
+                ]
+                textRole: "label"
+                valueRole: "code"
+                Component.onCompleted: currentIndex = Math.max(0, indexOfValue(chat.ownPresenceStatus))
+            }
+            TextField {
+                id: ownPresenceTextField
+                Layout.fillWidth: true
+                placeholderText: qsTr("Optional status message")
+                text: chat.ownPresenceText
+                selectByMouse: true
+            }
+            Button {
+                Layout.fillWidth: true
+                text: qsTr("Update availability")
+                enabled: chat.connected
+                onClicked: chat.setOwnPresence(ownPresencePicker.currentValue, ownPresenceTextField.text)
+            }
+            Button {
+                Layout.fillWidth: true
+                text: qsTr("Presence requests (%1)").arg(chat.subscriptionRequests.length)
+                enabled: chat.connected && chat.subscriptionRequests.length > 0
+                onClicked: { settingsPopup.close(); subscriptionRequestsDialog.open() }
+            }
+            Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
             Label { text: qsTr("Interface language"); color: window.muted; font.pixelSize: 12 }
             ComboBox {
                 id: languagePicker
@@ -499,6 +569,78 @@ ApplicationWindow {
                 }
             }
             Label { Layout.fillWidth: true; text: qsTr("Asteria is free software. No password is saved by this prototype."); color: window.muted; wrapMode: Text.WordWrap; font.pixelSize: 10 }
+        }
+    }
+
+    Dialog {
+        id: subscriptionRequestsDialog
+        title: qsTr("Presence subscription requests")
+        modal: true
+        focus: true
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(window.width - 36, 480)
+        height: Math.min(window.height - 48, 520)
+        standardButtons: Dialog.NoButton
+        background: Rectangle { color: "white"; radius: 18; border.color: "#e7eaf1" }
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 18
+            spacing: 10
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("People asking to receive your presence. Accepting grants them access to your availability; it does not automatically subscribe you to theirs.")
+                color: window.muted; wrapMode: Text.WordWrap
+            }
+            ListView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 8
+                model: chat.subscriptionRequests
+                delegate: Rectangle {
+                    required property string jid
+                    required property string statusText
+                    required property string oldJid
+                    width: ListView.view.width
+                    height: requestColumn.implicitHeight + 20
+                    radius: 12
+                    color: "#f5f6fa"
+                    ColumnLayout {
+                        id: requestColumn
+                        anchors.fill: parent
+                        anchors.margins: 10
+                        spacing: 5
+                        Label { text: jid; color: window.ink; font.bold: true; Layout.fillWidth: true; elide: Text.ElideRight }
+                        Label {
+                            visible: statusText.length > 0
+                            text: statusText
+                            color: window.muted; wrapMode: Text.WordWrap; Layout.fillWidth: true
+                        }
+                        Label {
+                            visible: oldJid.length > 0
+                            text: qsTr("Account moved from %1").arg(oldJid)
+                            color: window.muted; wrapMode: Text.WordWrap; Layout.fillWidth: true
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Item { Layout.fillWidth: true }
+                            Button { text: qsTr("Refuse"); onClicked: chat.refuseSubscriptionRequest(jid) }
+                            Button { text: qsTr("Accept"); onClicked: chat.acceptSubscriptionRequest(jid) }
+                        }
+                    }
+                }
+                Label {
+                    anchors.centerIn: parent
+                    visible: chat.subscriptionRequests.length === 0
+                    text: qsTr("No pending presence requests.")
+                    color: window.muted
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Button { text: qsTr("Close"); onClicked: subscriptionRequestsDialog.close() }
+            }
         }
     }
 
@@ -1016,6 +1158,18 @@ ApplicationWindow {
             function onConnectedChanged() {
                 if (chat.connected) loginDialog.close()
             }
+        }
+    }
+
+    Connections {
+        target: chat
+        function onOwnPresenceChanged() {
+            ownPresenceTextField.text = chat.ownPresenceText
+            ownPresencePicker.currentIndex = Math.max(0, ownPresencePicker.indexOfValue(chat.ownPresenceStatus))
+        }
+        function onSubscriptionRequestsChanged() {
+            if (subscriptionRequestsDialog.opened && chat.subscriptionRequests.length === 0)
+                subscriptionRequestsDialog.close()
         }
     }
 

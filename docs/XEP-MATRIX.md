@@ -7,7 +7,7 @@ This is an implementation ledger for Asteria, not a claim of feature parity with
 | Standard | Feature | Asteria status |
 |---|---|---|
 | RFC 6120 | XMPP core stream, authentication and transport | Delegated to QXmpp; basic sign-in path exists. |
-| RFC 6121 | Instant messaging and presence | Direct text messaging and roster retrieval are wired; full presence/subscription workflows remain incomplete. |
+| RFC 6121 | Instant messaging and presence | Direct text messaging, roster retrieval, per-resource contact presence and priorities, own availability publication, outgoing subscription requests and manual approval/refusal of incoming requests are wired. Interoperability and moved-account verification remain incomplete. |
 | XEP-0030 | Service Discovery | Lists advertised MUC services and queries public room items from a selected service. General entity discovery and info-form UI are not complete. |
 | XEP-0045 | Multi-User Chat | Join/leave, group messages, participant list (nickname and disclosed JID, role, affiliation), subject/nickname changes, permission-aware role-none kick, mediated invitation send/receive/accept/decline and password-aware joining. Ban/affiliation management and room configuration remain incomplete. |
 | XEP-0066 | Out of Band Data | Outbound URLs carry OOB metadata. Incoming HTTPS URLs can be saved manually with a 256 MiB cap, progress/cancellation and atomic save. No previews; downloaded files are never opened automatically. |

@@ -13,6 +13,7 @@ Asteria is a Qt Quick / C++20 XMPP client built around QXmpp. Its long-term ambi
 - XMPP account sign-in and roster retrieval through QXmpp.
 - Direct text messaging with stable message IDs.
 - XEP-0184 delivery-receipt requests and delivery-state indicators.
+- Resource-aware contact presence with per-device states and priorities, configurable own availability, outbound presence-subscription requests, and accept/refuse controls for incoming requests.
 - Basic XEP-0045 group chat: join and leave rooms, send and receive group messages, view participants and their roles, change subject/nickname when permitted, remove participants when permitted, send and receive mediated invitations, accept/decline invitations and browse advertised public MUC rooms.
 - On-demand XEP-0313 archive retrieval with 50-result XEP-0059 pages, per-conversation cursors, chronological merge and duplicate suppression.
 - Basic local conversation history backed by SQLite, scoped per account and conversation; the latest 500 locally stored messages are restored when a conversation is selected.
