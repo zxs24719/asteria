@@ -26,6 +26,11 @@ QString bareJid(const QString &jid)
     return jid.trimmed().section(u'/', 0, 0);
 }
 
+QString nonNullText(const QString &value)
+{
+    return value.isNull() ? QStringLiteral("") : value;
+}
+
 bool execute(QSqlDatabase &database, const QString &statement, QString *error)
 {
     QSqlQuery query(database);
@@ -265,15 +270,15 @@ bool ChatHistoryStore::saveMessage(const QString &accountJid,
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
     query.addBindValue(account);
     query.addBindValue(conversation);
-    query.addBindValue(message.from);
-    query.addBindValue(message.to);
-    query.addBindValue(message.body);
-    query.addBindValue(message.id);
+    query.addBindValue(nonNullText(message.from));
+    query.addBindValue(nonNullText(message.to));
+    query.addBindValue(nonNullText(message.body));
+    query.addBindValue(nonNullText(message.id));
     query.addBindValue(timestamp.toString(Qt::ISODateWithMs));
     query.addBindValue(message.outgoing);
     query.addBindValue(message.delivered);
     query.addBindValue(message.archived);
-    query.addBindValue(message.outOfBandUrl);
+    query.addBindValue(nonNullText(message.outOfBandUrl));
     query.addBindValue(static_cast<int>(message.status));
     query.addBindValue(message.displayed);
     query.addBindValue(message.markable);
@@ -281,7 +286,7 @@ bool ChatHistoryStore::saveMessage(const QString &accountJid,
     // A null QString is bound as SQL NULL by Qt's SQLite driver, while the
     // schema deliberately keeps marker_id NOT NULL. Use an empty text value
     // for messages which do not carry a wire stanza ID.
-    query.addBindValue(message.markerId.isEmpty() ? QStringLiteral("") : message.markerId);
+    query.addBindValue(nonNullText(message.markerId));
 
     if (query.exec())
         return true;
