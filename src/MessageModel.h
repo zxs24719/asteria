@@ -5,6 +5,15 @@
 #include <QSet>
 #include <QVector>
 
+enum class ChatMessageStatus : int {
+    Received = 0,
+    Queued = 1,
+    Sending = 2,
+    Sent = 3,
+    Delivered = 4,
+    Failed = 5
+};
+
 struct ChatMessage final {
     QString from;
     QString to;
@@ -16,6 +25,7 @@ struct ChatMessage final {
     bool archived = false;
     QString conversationJid;
     QString outOfBandUrl;
+    ChatMessageStatus status = ChatMessageStatus::Sent;
 };
 
 class MessageModel final : public QAbstractListModel
@@ -31,7 +41,8 @@ public:
         OutgoingRole,
         DeliveredRole,
         ArchivedRole,
-        OutOfBandUrlRole
+        OutOfBandUrlRole,
+        StatusRole
     };
     Q_ENUM(Roles)
 
@@ -44,6 +55,8 @@ public:
     void setConversation(const QString &bareJid);
     bool append(ChatMessage message);
     bool markDelivered(const QString &peerJid, const QString &messageId);
+    bool setMessageStatus(const QString &peerJid, const QString &messageId,
+                          ChatMessageStatus status);
     void clearAll();
 
 private:
