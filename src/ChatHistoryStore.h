@@ -9,7 +9,7 @@
 class ChatHistoryStore final
 {
 public:
-    static constexpr int CurrentSchemaVersion = 2;
+    static constexpr int CurrentSchemaVersion = 3;
 
     ChatHistoryStore() = default;
     ~ChatHistoryStore();
@@ -30,6 +30,10 @@ public:
                                       QString *error = nullptr);
     bool markDelivered(const QString &accountJid, const QString &peerJid,
                        const QString &messageId, QString *error = nullptr);
+    bool markDisplayed(const QString &accountJid, const QString &peerJid,
+                       const QString &messageId, QString *error = nullptr);
+    bool markIncomingDisplayed(const QString &accountJid, const QString &peerJid,
+                               const QString &messageId, QString *error = nullptr);
     bool updateMessageStatus(const QString &accountJid, const QString &peerJid,
                              const QString &messageId, ChatMessageStatus status,
                              QString *error = nullptr);
