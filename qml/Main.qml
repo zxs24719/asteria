@@ -280,6 +280,7 @@ ApplicationWindow {
                         required property string time
                         required property bool outgoing
                         required property bool delivered
+                        required property string messageStatus
                         required property bool archived
                         required property string outOfBandUrl
                         width: messageList.width
@@ -317,7 +318,14 @@ ApplicationWindow {
                                 }
                                 Label {
                                     Layout.alignment: Qt.AlignRight
-                                    text: time + (outgoing ? (delivered ? "  ✓✓" : "  ✓") : "")
+                                    text: time + (outgoing
+                                        ? (messageStatus === "delivered" ? "  ✓✓"
+                                           : messageStatus === "sent" ? "  ✓"
+                                           : messageStatus === "sending" ? "  " + qsTr("Sending")
+                                           : messageStatus === "queued" ? "  " + qsTr("Queued")
+                                           : messageStatus === "failed" ? "  " + qsTr("Failed")
+                                           : "")
+                                        : "")
                                     color: outgoing ? "#dedbff" : window.muted
                                     font.pixelSize: 10
                                 }
@@ -387,7 +395,7 @@ ApplicationWindow {
                     }
                     Button {
                         text: qsTr("Send")
-                        enabled: chat.connected && composer.text.trim().length > 0
+                        enabled: composer.text.trim().length > 0 && (chat.connected || (!chat.selectedIsRoom && !chat.isKnownRoomJid(chat.selectedPeer) && chat.ownJid.length > 0))
                         Layout.preferredHeight: 48
                         onClicked: { if (chat.sendMessage(composer.text)) composer.text = "" }
                         background: Rectangle { radius: 12; color: parent.enabled ? window.accent : "#c6c9d4" }

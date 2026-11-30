@@ -89,6 +89,7 @@ public:
     Q_INVOKABLE void connectAccount(const QString &jid, const QString &password);
     Q_INVOKABLE void disconnectAccount();
     Q_INVOKABLE void selectContact(const QString &jid);
+    Q_INVOKABLE bool isKnownRoomJid(const QString &jid) const;
     Q_INVOKABLE void startChat(const QString &jid);
     Q_INVOKABLE void joinRoom(const QString &roomJid, const QString &nickname);
     Q_INVOKABLE void leaveSelectedRoom();
@@ -134,6 +135,9 @@ private:
     void setStatus(const QString &status);
     void appendMessage(ChatMessage message);
     void restoreLocalHistory(const QString &peer);
+    void flushQueuedMessages();
+    void sendQueuedMessage(const ChatMessage &message);
+    void requeueSendingMessages(const QString &accountJid);
     void setConnected(bool connected);
     void setConnecting(bool connecting);
     void setHistoryLoading(bool loading);
@@ -174,6 +178,8 @@ private:
     MessageModel m_messages;
     QString m_status = QStringLiteral("Not connected");
     QString m_ownJid;
+    QString m_connectedAccountJid;
+    QHash<QString, quint64> m_outgoingSendGenerations;
     QString m_selectedPeer;
     QStringList m_contacts;
     QVariantList m_roomParticipants;
@@ -186,6 +192,7 @@ private:
     QString m_roomSubject;
     QString m_roomNickname;
     QSet<QString> m_joinedRooms;
+    QSet<QString> m_knownRoomJids;
     QHash<QString, QString> m_roomNicknames;
     QHash<QString, QString> m_archiveBeforeCursor;
     QHash<QString, bool> m_archiveHasMoreByPeer;

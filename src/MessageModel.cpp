@@ -5,6 +5,19 @@
 #include <utility>
 
 namespace {
+QString statusName(ChatMessageStatus status)
+{
+    switch (status) {
+    case ChatMessageStatus::Received: return QStringLiteral("received");
+    case ChatMessageStatus::Queued: return QStringLiteral("queued");
+    case ChatMessageStatus::Sending: return QStringLiteral("sending");
+    case ChatMessageStatus::Sent: return QStringLiteral("sent");
+    case ChatMessageStatus::Delivered: return QStringLiteral("delivered");
+    case ChatMessageStatus::Failed: return QStringLiteral("failed");
+    }
+    return QStringLiteral("failed");
+}
+
 QString messageIdentityKey(const ChatMessage &message)
 {
     if (message.id.isEmpty())
@@ -75,6 +88,7 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
     case DeliveredRole: return message.delivered;
     case ArchivedRole: return message.archived;
     case OutOfBandUrlRole: return message.outOfBandUrl;
+    case StatusRole: return statusName(message.status);
     default: return {};
     }
 }
@@ -90,7 +104,8 @@ QHash<int, QByteArray> MessageModel::roleNames() const
         {OutgoingRole, "outgoing"},
         {DeliveredRole, "delivered"},
         {ArchivedRole, "archived"},
-        {OutOfBandUrlRole, "outOfBandUrl"}
+        {OutOfBandUrlRole, "outOfBandUrl"},
+        {StatusRole, "messageStatus"}
     };
 }
 
@@ -111,6 +126,11 @@ bool MessageModel::append(ChatMessage message)
 
     if (!message.timestamp.isValid())
         message.timestamp = QDateTime::currentDateTimeUtc();
+
+    if (message.delivered)
+        message.status = ChatMessageStatus::Delivered;
+    else if (!message.outgoing)
+        message.status = ChatMessageStatus::Received;
 
     // MAM results can arrive after newer live messages. Keep the backing
     // collection ordered so archive entries appear in the correct position.
@@ -151,22 +171,35 @@ bool MessageModel::append(ChatMessage message)
 
 bool MessageModel::markDelivered(const QString &peerJid, const QString &messageId)
 {
+    return setMessageStatus(peerJid, messageId, ChatMessageStatus::Delivered);
+}
+
+bool MessageModel::setMessageStatus(const QString &peerJid, const QString &messageId,
+                                    ChatMessageStatus status)
+{
     const QString barePeer = peerJid.section(u'/', 0, 0);
     if (barePeer.isEmpty() || messageId.isEmpty())
         return false;
 
     for (qsizetype i = 0; i < m_messages.size(); ++i) {
         auto &message = m_messages[i];
-        if (message.id != messageId || message.delivered || !message.outgoing
+        if (message.id != messageId || !message.outgoing
             || message.to.section(u'/', 0, 0) != barePeer)
             continue;
-        message.delivered = true;
+        if (message.status == ChatMessageStatus::Delivered
+            && status != ChatMessageStatus::Delivered)
+            return false;
+        if (message.status == status)
+            return false;
+
+        message.status = status;
+        message.delivered = status == ChatMessageStatus::Delivered;
         const auto visible = visibleMessageIndices();
         const auto it = std::find(visible.cbegin(), visible.cend(), static_cast<int>(i));
         if (it != visible.cend()) {
             const int row = static_cast<int>(std::distance(visible.cbegin(), it));
             const auto modelIndex = index(row, 0);
-            emit dataChanged(modelIndex, modelIndex, {DeliveredRole});
+            emit dataChanged(modelIndex, modelIndex, {DeliveredRole, StatusRole});
         }
         return true;
     }

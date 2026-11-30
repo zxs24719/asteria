@@ -169,6 +169,11 @@ private slots:
             QVERIFY2(store.markDelivered(QStringLiteral("me@example.org"),
                                          QStringLiteral("bob@example.org"),
                                          QStringLiteral("receipt-1"), &error), qPrintable(error));
+            // An out-of-order send callback must never downgrade a receipt.
+            QVERIFY2(store.updateMessageStatus(QStringLiteral("me@example.org"),
+                                                QStringLiteral("bob@example.org"),
+                                                QStringLiteral("receipt-1"),
+                                                ChatMessageStatus::Failed, &error), qPrintable(error));
         }
 
         ChatHistoryStore reopened;
@@ -178,6 +183,132 @@ private slots:
                                                     QStringLiteral("bob@example.org"));
         QCOMPARE(messages.size(), 1);
         QVERIFY(messages.constFirst().delivered);
+    }
+
+    void migratesVersionOneDatabaseAndPreservesDeliveryState()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+
+        const QString path = databasePath(directory);
+        const QString connectionName = QStringLiteral("version-one-history-test");
+        {
+            QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
+                                                              connectionName);
+            database.setDatabaseName(path);
+            QVERIFY(database.open());
+            {
+                QSqlQuery query(database);
+                QVERIFY(query.exec(QStringLiteral(
+                    "CREATE TABLE messages ("
+                    "row_id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                    "account_jid TEXT NOT NULL,"
+                    "conversation_jid TEXT NOT NULL,"
+                    "sender_jid TEXT NOT NULL,"
+                    "recipient_jid TEXT NOT NULL,"
+                    "body TEXT NOT NULL,"
+                    "message_id TEXT NOT NULL DEFAULT '',"
+                    "sent_at_utc TEXT NOT NULL,"
+                    "outgoing INTEGER NOT NULL,"
+                    "delivered INTEGER NOT NULL DEFAULT 0,"
+                    "archived INTEGER NOT NULL DEFAULT 0,"
+                    "out_of_band_url TEXT NOT NULL DEFAULT '')")));
+                QVERIFY(query.exec(QStringLiteral(
+                    "INSERT INTO messages "
+                    "(account_jid, conversation_jid, sender_jid, recipient_jid, body, "
+                    "message_id, sent_at_utc, outgoing, delivered, archived, out_of_band_url) "
+                    "VALUES ('me@example.org', 'bob@example.org', 'me@example.org', "
+                    "'bob@example.org', 'Already delivered', 'old-1', "
+                    "'2026-11-29T10:00:00.000Z', 1, 1, 0, '')")));
+                QVERIFY(query.exec(QStringLiteral("PRAGMA user_version = 1")));
+            }
+            database.close();
+            database = QSqlDatabase();
+        }
+        QSqlDatabase::removeDatabase(connectionName);
+
+        ChatHistoryStore store;
+        QString error;
+        QVERIFY2(store.open(path, &error), qPrintable(error));
+        QCOMPARE(store.schemaVersion(&error), 2);
+        const auto messages = store.loadMessages(QStringLiteral("me@example.org"),
+                                                 QStringLiteral("bob@example.org"),
+                                                 50, &error);
+        QCOMPARE(messages.size(), 1);
+        QCOMPARE(messages.constFirst().status, ChatMessageStatus::Delivered);
+        QVERIFY(messages.constFirst().delivered);
+    }
+
+    void persistsAndRecoversQueuedMessagesAcrossRestart()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+
+        const QString path = databasePath(directory);
+        const auto timestamp = QDateTime::currentDateTimeUtc();
+        ChatMessage queued = sampleMessage(QStringLiteral("offline-1"),
+                                           QStringLiteral("Sent after reconnect"), timestamp);
+        queued.status = ChatMessageStatus::Queued;
+
+        {
+            ChatHistoryStore store;
+            QString error;
+            QVERIFY2(store.open(path, &error), qPrintable(error));
+            QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), queued, &error),
+                     qPrintable(error));
+            QCOMPARE(store.loadQueuedMessages(QStringLiteral("me@example.org")).size(), 1);
+            QVERIFY2(store.updateMessageStatus(QStringLiteral("me@example.org"),
+                                                QStringLiteral("bob@example.org"),
+                                                QStringLiteral("offline-1"),
+                                                ChatMessageStatus::Sending, &error),
+                     qPrintable(error));
+            QCOMPARE(store.loadQueuedMessages(QStringLiteral("me@example.org")).size(), 0);
+
+            QVERIFY(!store.updateMessageStatus(QStringLiteral("me@example.org"),
+                                               QStringLiteral("bob@example.org"),
+                                               QStringLiteral("missing-id"),
+                                               ChatMessageStatus::Sending, &error));
+            QVERIFY(error.contains(QStringLiteral("No matching outgoing message")));
+        }
+
+        // Startup recovery treats an in-flight send as uncertain and queues it
+        // again. The stable stanza/origin ID is retained for peer-side dedupe.
+        ChatHistoryStore reopened;
+        QString error;
+        QVERIFY2(reopened.open(path, &error), qPrintable(error));
+        const auto pending = reopened.loadQueuedMessages(QStringLiteral("me@example.org"),
+                                                          50, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QCOMPARE(pending.size(), 1);
+        QCOMPARE(pending.constFirst().id, QStringLiteral("offline-1"));
+        QCOMPARE(pending.constFirst().status, ChatMessageStatus::Queued);
+
+        QVERIFY2(reopened.updateMessageStatus(QStringLiteral("me@example.org"),
+                                              QStringLiteral("bob@example.org"),
+                                              QStringLiteral("offline-1"),
+                                              ChatMessageStatus::Sent, &error),
+                 qPrintable(error));
+        QCOMPARE(reopened.loadQueuedMessages(QStringLiteral("me@example.org")).size(), 0);
+    }
+
+    void requeuesInFlightMessagesAfterDisconnect()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+
+        ChatHistoryStore store;
+        QString error;
+        QVERIFY2(store.open(databasePath(directory), &error), qPrintable(error));
+        ChatMessage sending = sampleMessage(QStringLiteral("retry-1"),
+                                            QStringLiteral("Retry me"), QDateTime::currentDateTimeUtc());
+        sending.status = ChatMessageStatus::Sending;
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), sending, &error),
+                 qPrintable(error));
+        QVERIFY2(store.requeueSendingMessages(QStringLiteral("me@example.org"), &error),
+                 qPrintable(error));
+        const auto queued = store.loadQueuedMessages(QStringLiteral("me@example.org"), 50, &error);
+        QCOMPARE(queued.size(), 1);
+        QCOMPARE(queued.constFirst().status, ChatMessageStatus::Queued);
     }
 
     void rejectsDatabaseFromANewerSchemaVersion()

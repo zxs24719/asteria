@@ -37,7 +37,7 @@ This is the first release-quality gate. Sending a message is already possible, b
 
 ### 1A. Finish the direct-message foundation
 
-- Robust incoming/outgoing message state, reconnect handling, server errors, offline delivery and duplicate suppression.
+- Basic outgoing state tracking and durable direct-message queuing are implemented: offline direct messages are stored locally and sent after reconnect; in-flight sends are recovered as queued after a restart. Further reconnect/error semantics, manual retry and server-side delivery guarantees remain outstanding.
 - Presence and contact state, including subscription workflows and resource-aware multi-device behaviour.
 - Message Carbons (XEP-0280) interoperability, delivery receipts (XEP-0184), displayed markers (XEP-0333), chat states (XEP-0085), corrections (XEP-0308) and replies where applicable.
 - SQLite-backed per-account/per-conversation local history is implemented at a basic level: the latest 500 saved messages are restored when a conversation is selected, and incoming, outgoing and MAM messages are cached. Schema migration is present; backup/export, configurable retention, date filters and local search remain outstanding.

@@ -209,6 +209,15 @@
 <message><source>Found %1 rooms on %2</source><translation>在 %2 上找到 %1 个聊天室</translation></message>
 <message><source>Could not discover rooms: %1</source><translation>无法发现聊天室：%1</translation></message>
 <message><source>Could not discover rooms: unexpected response</source><translation>发现聊天室失败：服务器返回了意外响应</translation></message>
+<message><source>Could not queue message locally: %1</source><translation>无法将消息加入本地发送队列：%1</translation></message>
+<message><source>Group messages cannot be queued while disconnected; rejoin the room first</source><translation>断开连接时无法排队发送群聊消息；请先重新加入聊天室</translation></message>
+<message><source>Cannot queue this message because local history is unavailable</source><translation>本地历史记录不可用，无法将此消息加入发送队列</translation></message>
+<message><source>Message queued locally; it will be sent when the account reconnects</source><translation>消息已加入本地发送队列，账户重新连接后将自动发送</translation></message>
+<message><source>Could not load queued messages: %1</source><translation>无法加载待发送消息：%1</translation></message>
+<message><source>Could not update queued message state: %1</source><translation>无法更新待发送消息的状态：%1</translation></message>
+<message><source>Message state could not be saved: %1</source><translation>无法保存消息状态：%1</translation></message>
+<message><source>Could not recover queued messages: %1</source><translation>无法恢复待发送消息：%1</translation></message>
+<message><source>Could not reload queued messages: %1</source><translation>无法重新加载待发送消息：%1</translation></message>
 </context>
 <context><name>Main</name>
 <message><source>Invite someone</source><translation>邀请成员</translation></message>
@@ -227,5 +236,8 @@
 <message><source>Nickname to use in this room</source><translation>在此聊天室使用的昵称</translation></message>
 <message><source>Decline</source><translation>拒绝</translation></message>
 <message><source>Accept invitation</source><translation>接受邀请</translation></message>
+<message><source>Sending</source><translation>正在发送</translation></message>
+<message><source>Queued</source><translation>排队中</translation></message>
+<message><source>Failed</source><translation>发送失败</translation></message>
 </context>
 </TS>
