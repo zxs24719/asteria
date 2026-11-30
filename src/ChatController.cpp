@@ -1,5 +1,6 @@
 #include "ChatController.h"
 #include "LanguageCatalog.h"
+#include "PresenceSnapshot.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -140,7 +141,19 @@ ChatController::ChatController(QObject *parent)
         m_discoveredRooms.clear();
         emit mucDirectoryChanged();
         setSelectedIsRoom(false);
-        refreshAllContactPresence();
+        QVariantMap offlinePresence;
+        for (const QString &jid : m_contacts) {
+            if (m_knownRoomJids.contains(jid))
+                continue;
+            QVariantMap value = Asteria::buildPresenceSnapshot({});
+            value.insert(QStringLiteral("summary"), tr("Offline"));
+            value.insert(QStringLiteral("resourceSummary"), tr("No active resources"));
+            offlinePresence.insert(jid, std::move(value));
+        }
+        if (m_contactPresence != offlinePresence) {
+            m_contactPresence = std::move(offlinePresence);
+            emit contactPresenceChanged();
+        }
         setStatus(tr("Disconnected"));
     });
     connect(m_client, &QXmppClient::error, this, [this](QXmppClient::Error error) {
@@ -619,52 +632,16 @@ void ChatController::refreshContactPresence(const QString &bareJid)
         });
     }
 
-    std::sort(resources.begin(), resources.end(), [](const QVariant &left, const QVariant &right) {
-        const QVariantMap a = left.toMap();
-        const QVariantMap b = right.toMap();
-        const int aPriority = a.value(QStringLiteral("priority")).toInt();
-        const int bPriority = b.value(QStringLiteral("priority")).toInt();
-        if (aPriority != bPriority)
-            return aPriority > bPriority;
-        return a.value(QStringLiteral("resource")).toString()
-            < b.value(QStringLiteral("resource")).toString();
-    });
-
-    QString state = QStringLiteral("offline");
-    QString statusText;
-    QStringList resourceDescriptions;
-    if (!resources.isEmpty()) {
-        const QVariantMap primary = resources.constFirst().toMap();
-        state = primary.value(QStringLiteral("state")).toString();
-        statusText = primary.value(QStringLiteral("statusText")).toString();
-        for (const QVariant &entry : resources) {
-            const QVariantMap resource = entry.toMap();
-            QString description = resource.value(QStringLiteral("resource")).toString()
-                + QStringLiteral(": ") + resource.value(QStringLiteral("state")).toString();
-            const QString resourceText = resource.value(QStringLiteral("statusText")).toString();
-            if (!resourceText.isEmpty())
-                description += QStringLiteral(" · ") + resourceText;
-            resourceDescriptions.append(description);
-        }
-    }
-
-    const QString summary = resources.isEmpty()
+    QVariantMap value = Asteria::buildPresenceSnapshot(std::move(resources));
+    const int count = value.value(QStringLiteral("resourceCount")).toInt();
+    const QString state = value.value(QStringLiteral("state")).toString();
+    value.insert(QStringLiteral("summary"), count == 0
         ? tr("Offline")
-        : resources.size() == 1
-            ? tr("%1 · 1 resource").arg(state)
-            : tr("%1 · %2 resources").arg(state).arg(resources.size());
-    const QString resourceSummary = resources.isEmpty()
-        ? tr("No active resources")
-        : resourceDescriptions.join(QStringLiteral("  |  "));
+        : count == 1 ? tr("%1 · 1 resource").arg(state)
+                     : tr("%1 · %2 resources").arg(state).arg(count));
+    if (count == 0)
+        value.insert(QStringLiteral("resourceSummary"), tr("No active resources"));
 
-    const QVariantMap value {
-        {QStringLiteral("state"), state},
-        {QStringLiteral("summary"), summary},
-        {QStringLiteral("statusText"), statusText},
-        {QStringLiteral("resourceCount"), resources.size()},
-        {QStringLiteral("resourceSummary"), resourceSummary},
-        {QStringLiteral("resources"), resources}
-    };
     if (m_contactPresence.value(jid).toMap() == value)
         return;
     m_contactPresence.insert(jid, value);
@@ -694,46 +671,17 @@ void ChatController::refreshAllContactPresence()
                     {QStringLiteral("priority"), presence.priority()}
                 });
             }
-            std::sort(resources.begin(), resources.end(), [](const QVariant &left, const QVariant &right) {
-                const int a = left.toMap().value(QStringLiteral("priority")).toInt();
-                const int b = right.toMap().value(QStringLiteral("priority")).toInt();
-                if (a != b)
-                    return a > b;
-                return left.toMap().value(QStringLiteral("resource")).toString()
-                    < right.toMap().value(QStringLiteral("resource")).toString();
-            });
 
-            QString state = QStringLiteral("offline");
-            QString statusText;
-            QStringList resourceDescriptions;
-            if (!resources.isEmpty()) {
-                const QVariantMap primary = resources.constFirst().toMap();
-                state = primary.value(QStringLiteral("state")).toString();
-                statusText = primary.value(QStringLiteral("statusText")).toString();
-                for (const QVariant &entry : resources) {
-                    const QVariantMap resource = entry.toMap();
-                    QString description = resource.value(QStringLiteral("resource")).toString()
-                        + QStringLiteral(": ") + resource.value(QStringLiteral("state")).toString();
-                    const QString resourceText = resource.value(QStringLiteral("statusText")).toString();
-                    if (!resourceText.isEmpty())
-                        description += QStringLiteral(" · ") + resourceText;
-                    resourceDescriptions.append(description);
-                }
-            }
-            updated.insert(jid, QVariantMap {
-                {QStringLiteral("state"), state},
-                {QStringLiteral("summary"), resources.isEmpty()
-                     ? tr("Offline")
-                     : resources.size() == 1
-                         ? tr("%1 · 1 resource").arg(state)
-                         : tr("%1 · %2 resources").arg(state).arg(resources.size())},
-                {QStringLiteral("statusText"), statusText},
-                {QStringLiteral("resourceCount"), resources.size()},
-                {QStringLiteral("resourceSummary"), resources.isEmpty()
-                     ? tr("No active resources")
-                     : resourceDescriptions.join(QStringLiteral("  |  "))},
-                {QStringLiteral("resources"), resources}
-            });
+            QVariantMap value = Asteria::buildPresenceSnapshot(std::move(resources));
+            const int count = value.value(QStringLiteral("resourceCount")).toInt();
+            const QString state = value.value(QStringLiteral("state")).toString();
+            value.insert(QStringLiteral("summary"), count == 0
+                ? tr("Offline")
+                : count == 1 ? tr("%1 · 1 resource").arg(state)
+                             : tr("%1 · %2 resources").arg(state).arg(count));
+            if (count == 0)
+                value.insert(QStringLiteral("resourceSummary"), tr("No active resources"));
+            updated.insert(jid, std::move(value));
         }
     }
 
