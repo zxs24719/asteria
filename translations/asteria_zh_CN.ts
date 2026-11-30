@@ -7,6 +7,12 @@
 <message><source>Show conversations</source><translation>显示会话</translation></message>
 <message><source>No contacts match your search.</source><translation>没有符合搜索条件的联系人。</translation></message>
 <message><source>Search local conversation history</source><translation>搜索本地会话历史</translation></message>
+<message><source>Filter archive history by UTC dates</source><translation>按 UTC 日期筛选存档历史</translation></message>
+<message><source>Start date (YYYY-MM-DD)</source><translation>开始日期（YYYY-MM-DD）</translation></message>
+<message><source>End date (YYYY-MM-DD)</source><translation>结束日期（YYYY-MM-DD）</translation></message>
+<message><source>Dates use UTC and include both full days. Leave either field blank for an open boundary.</source><translation>日期按 UTC 解释，开始日和结束日均包含整日。任一字段留空表示该边界不受限制。</translation></message>
+<message><source>Apply date range</source><translation>应用日期范围</translation></message>
+<message><source>Clear date range</source><translation>清除日期范围</translation></message>
 <message><source>Search messages and shared links</source><translation>搜索消息和分享的链接</translation></message>
 <message><source>Search</source><translation>搜索</translation></message>
 <message><source>Clear search</source><translation>清除搜索</translation></message>
@@ -86,6 +92,11 @@
 <message><source>The server did not start an archive query</source><translation>服务器未能启动存档查询</translation></message>
 <message><source>Loading archive history…</source><translation>正在加载存档历史……</translation></message>
 <message><source>Archive support is unavailable in this build</source><translation>此构建不提供存档支持</translation></message>
+<message><source>Enter the start date as YYYY-MM-DD</source><translation>请按 YYYY-MM-DD 格式输入开始日期</translation></message>
+<message><source>Enter the end date as YYYY-MM-DD</source><translation>请按 YYYY-MM-DD 格式输入结束日期</translation></message>
+<message><source>The start date must not be after the end date</source><translation>开始日期不能晚于结束日期</translation></message>
+<message><source>Wait for the current archive page to finish before changing its date range</source><translation>请等待当前存档页加载完成后再修改日期范围</translation></message>
+<message><source>Loading archive messages for the selected date range…</source><translation>正在加载所选日期范围内的存档消息……</translation></message>
 <message><source>Not connected</source><translation>未连接</translation></message>
 <message><source>The group chat is no longer joined</source><translation>当前已不在该群聊中</translation></message>
 <message><source>Could not send group message: %1</source><translation>无法发送群聊消息：%1</translation></message>

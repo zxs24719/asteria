@@ -1432,9 +1432,6 @@ void ChatController::retrieveArchivePage(const QString &peer, const QString &bef
     const quint64 requestSerial = ++m_historyRequestSerial;
     const quint64 sessionGeneration = m_sessionGeneration;
     setHistoryLoading(true);
-    setStatus(beforeCursor.isEmpty()
-                  ? tr("Loading recent archive messages…")
-                  : tr("Loading older archive messages…"));
 
     const QDateTime start = m_archiveStartByPeer.value(peer);
     const QDateTime end = m_archiveEndByPeer.value(peer);

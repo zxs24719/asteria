@@ -12,6 +12,7 @@ ApplicationWindow {
     minimumHeight: 520
     property bool compact: width < 760
     property bool historySearchBarOpen: false
+    property bool archiveDateFilterBarOpen: false
     property url pendingUploadFile: ""
     property url pendingDownloadUrl: ""
     property string pendingKickNickname: ""
@@ -36,9 +37,14 @@ ApplicationWindow {
         target: chat
         function onSelectedPeerChanged() {
             window.historySearchBarOpen = false
+            window.archiveDateFilterBarOpen = false
             historySearchField.text = ""
             chat.clearLocalHistorySearch()
             Qt.callLater(function() { messageList.markVisibleMessagesDisplayed() })
+        }
+        function onArchiveDateFiltersChanged() {
+            archiveStartDateField.text = chat.archiveStartDate
+            archiveEndDateField.text = chat.archiveEndDate
         }
         function onSendDisplayedMarkersEnabledChanged() {
             Qt.callLater(function() { messageList.markVisibleMessagesDisplayed() })
@@ -304,6 +310,17 @@ ApplicationWindow {
                         ToolTip.text: qsTr("Search local conversation history")
                     }
                     ToolButton {
+                        visible: chat.connected && chat.selectedPeer.length > 0
+                        text: "📅"
+                        onClicked: {
+                            window.archiveDateFilterBarOpen = !window.archiveDateFilterBarOpen
+                            if (window.archiveDateFilterBarOpen)
+                                archiveStartDateField.forceActiveFocus()
+                        }
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Filter archive history by UTC dates")
+                    }
+                    ToolButton {
                         text: chat.historyLoading ? "…" : (chat.historyHasMore ? "↑" : "↻")
                         font.pixelSize: 20
                         enabled: chat.connected && chat.selectedPeer.length > 0 && !chat.historyLoading
@@ -344,6 +361,54 @@ ApplicationWindow {
                         }
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Clear search")
+                    }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    visible: window.archiveDateFilterBarOpen && chat.selectedPeer.length > 0
+                    spacing: 6
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: window.compact ? 1 : 2
+                        columnSpacing: 8
+                        TextField {
+                            id: archiveStartDateField
+                            Layout.fillWidth: true
+                            text: chat.archiveStartDate
+                            placeholderText: qsTr("Start date (YYYY-MM-DD)")
+                            selectByMouse: true
+                            inputMethodHints: Qt.ImhDate
+                        }
+                        TextField {
+                            id: archiveEndDateField
+                            Layout.fillWidth: true
+                            text: chat.archiveEndDate
+                            placeholderText: qsTr("End date (YYYY-MM-DD)")
+                            selectByMouse: true
+                            inputMethodHints: Qt.ImhDate
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("Dates use UTC and include both full days. Leave either field blank for an open boundary.")
+                        color: window.muted
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 10
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Button {
+                            text: qsTr("Apply date range")
+                            enabled: chat.connected && !chat.historyLoading
+                            onClicked: chat.fetchArchivedHistoryForRange(
+                                           archiveStartDateField.text, archiveEndDateField.text)
+                        }
+                        Button {
+                            text: qsTr("Clear date range")
+                            enabled: chat.connected && !chat.historyLoading
+                            onClicked: chat.fetchArchivedHistory()
+                        }
                     }
                 }
 
