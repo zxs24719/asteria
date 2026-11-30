@@ -141,6 +141,7 @@ signals:
     void historyHasMoreChanged();
     void carbonEnabledChanged();
     void sendDisplayedMarkersEnabledChanged();
+    void displayedMarkerSent();
     void selectedIsRoomChanged();
     void roomParticipantsChanged();
     void roomDetailsChanged();

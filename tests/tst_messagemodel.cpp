@@ -245,6 +245,36 @@ private slots:
                                           QStringLiteral("wire-stanza-1")));
     }
 
+    void markerSentFrontierAdvancesThroughEarlierIncomingMessages()
+    {
+        MessageModel model;
+        model.setConversation(QStringLiteral("alice@example.org"));
+        const QDateTime t1(QDate(2026, 11, 30), QTime(8, 0), Qt::UTC);
+        const QDateTime t2(QDate(2026, 11, 30), QTime(9, 0), Qt::UTC);
+        const QDateTime t3(QDate(2026, 11, 30), QTime(10, 0), Qt::UTC);
+        auto incoming = [](const QString &id, const QDateTime &time) {
+            ChatMessage message {QStringLiteral("alice@example.org/phone"),
+                                 QStringLiteral("me@example.org"), id, id, time,
+                                 false, false, false, QStringLiteral("alice@example.org")};
+            message.markable = true;
+            message.markerId = QStringLiteral("wire-") + id;
+            return message;
+        };
+        QVERIFY(model.append(incoming(QStringLiteral("one"), t1)));
+        QVERIFY(model.append(incoming(QStringLiteral("two"), t2)));
+        QVERIFY(model.append(incoming(QStringLiteral("three"), t3)));
+
+        QVERIFY(model.markIncomingMarkerSent(QStringLiteral("alice@example.org"),
+                                              QStringLiteral("two")));
+        QVERIFY(model.data(model.index(0, 0), MessageModel::MarkerSentRole).toBool());
+        QVERIFY(model.data(model.index(1, 0), MessageModel::MarkerSentRole).toBool());
+        QVERIFY(!model.data(model.index(2, 0), MessageModel::MarkerSentRole).toBool());
+        QVERIFY(!model.isIncomingMarkable(QStringLiteral("alice@example.org"),
+                                          QStringLiteral("one"), QStringLiteral("wire-one")));
+        QVERIFY(model.isIncomingMarkable(QStringLiteral("alice@example.org"),
+                                         QStringLiteral("three"), QStringLiteral("wire-three")));
+    }
+
     void displayedMarkersAdvanceThroughEarlierOutgoingMessages()
     {
         MessageModel model;

@@ -244,25 +244,43 @@ bool MessageModel::markIncomingMarkerSent(const QString &peerJid, const QString 
     const QString peer = peerJid.section(u'/', 0, 0);
     if (peer.isEmpty() || messageId.isEmpty())
         return false;
+
+    qsizetype markerPosition = -1;
     for (qsizetype i = 0; i < m_messages.size(); ++i) {
+        const auto &message = m_messages.at(i);
+        if (!message.outgoing && !message.archived && message.markable
+            && message.id == messageId
+            && message.from.section(u'/', 0, 0) == peer
+            && message.conversationJid.section(u'/', 0, 0) == peer) {
+            markerPosition = i;
+            break;
+        }
+    }
+    if (markerPosition < 0)
+        return false;
+
+    QVector<int> changedRows;
+    const auto visible = visibleMessageIndices();
+    for (qsizetype i = 0; i <= markerPosition; ++i) {
         auto &message = m_messages[i];
         if (message.outgoing || message.archived || !message.markable
-            || message.id != messageId
+            || message.markerSent
             || message.from.section(u'/', 0, 0) != peer
-            || message.conversationJid.section(u'/', 0, 0) != peer
-            || message.markerSent)
+            || message.conversationJid.section(u'/', 0, 0) != peer)
             continue;
         message.markerSent = true;
-        const auto visible = visibleMessageIndices();
         const auto it = std::find(visible.cbegin(), visible.cend(), static_cast<int>(i));
-        if (it != visible.cend()) {
-            const int row = static_cast<int>(std::distance(visible.cbegin(), it));
-            const auto modelIndex = index(row, 0);
-            emit dataChanged(modelIndex, modelIndex, {MarkerSentRole});
-        }
-        return true;
+        if (it != visible.cend())
+            changedRows.append(static_cast<int>(std::distance(visible.cbegin(), it)));
     }
-    return false;
+
+    // Set all values before notifying QML so it cannot react to a partially
+    // advanced frontier by sending another marker for an older message.
+    for (const int row : changedRows) {
+        const auto modelIndex = index(row, 0);
+        emit dataChanged(modelIndex, modelIndex, {MarkerSentRole});
+    }
+    return !changedRows.isEmpty();
 }
 
 bool MessageModel::setMessageStatus(const QString &peerJid, const QString &messageId,

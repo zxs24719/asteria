@@ -400,16 +400,27 @@ bool ChatHistoryStore::markIncomingMarkerSent(const QString &accountJid, const Q
     }
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral(
-        "UPDATE messages SET marker_sent = 1 "
-        "WHERE account_jid = ? AND conversation_jid = ? AND message_id = ? "
-        "AND outgoing = 0 AND markable = 1"));
+        "UPDATE messages AS candidate SET marker_sent = 1 "
+        "WHERE candidate.account_jid = ? AND candidate.conversation_jid = ? "
+        "AND candidate.outgoing = 0 AND candidate.markable = 1 AND EXISTS ("
+        "SELECT 1 FROM messages AS target "
+        "WHERE target.account_jid = candidate.account_jid "
+        "AND target.conversation_jid = candidate.conversation_jid "
+        "AND target.message_id = ? AND target.outgoing = 0 AND target.markable = 1 "
+        "AND (candidate.sent_at_utc < target.sent_at_utc OR "
+        "(candidate.sent_at_utc = target.sent_at_utc AND candidate.row_id <= target.row_id)))"));
     query.addBindValue(bareJid(accountJid));
     query.addBindValue(bareJid(peerJid));
     query.addBindValue(messageId);
-    if (query.exec())
-        return true;
-    setError(error, query.lastError().text());
-    return false;
+    if (!query.exec()) {
+        setError(error, query.lastError().text());
+        return false;
+    }
+    if (query.numRowsAffected() == 0) {
+        setError(error, QStringLiteral("No matching incoming markable message was found in local history"));
+        return false;
+    }
+    return true;
 }
 
 bool ChatHistoryStore::updateMessageStatus(const QString &accountJid, const QString &peerJid,

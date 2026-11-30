@@ -39,6 +39,9 @@ ApplicationWindow {
         function onSendDisplayedMarkersEnabledChanged() {
             Qt.callLater(function() { messageList.markVisibleMessagesDisplayed() })
         }
+        function onDisplayedMarkerSent() {
+            Qt.callLater(function() { messageList.markVisibleMessagesDisplayed() })
+        }
     }
 
     header: ToolBar {

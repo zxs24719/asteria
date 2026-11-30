@@ -1932,7 +1932,9 @@ void ChatController::markMessageDisplayed(const QString &senderJid,
         || messageId.isEmpty() || markerId.isEmpty()
         || !m_messages.isIncomingMarkable(peer, messageId, markerId))
         return;
-    const QString key = peer + QChar(0x1f) + messageId;
+    // Send at most one marker per conversation at a time. A newer visible
+    // message is handled after the persisted frontier advances.
+    const QString key = peer;
     if (m_displayedMarkerInFlight.contains(key))
         return;
     m_displayedMarkerInFlight.insert(key);
@@ -1960,6 +1962,7 @@ void ChatController::markMessageDisplayed(const QString &senderJid,
                 setStatus(tr("Displayed marker sent, but local history could not be updated: %1")
                               .arg(historyError));
             }
+            emit displayedMarkerSent();
         });
 #else
     Q_UNUSED(senderJid)

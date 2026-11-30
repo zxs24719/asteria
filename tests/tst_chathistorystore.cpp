@@ -189,15 +189,30 @@ private slots:
     {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
+        const QDateTime incomingBeforeTime(QDate(2026, 11, 30), QTime(8, 0), Qt::UTC);
+        const QDateTime incomingTargetTime(QDate(2026, 11, 30), QTime(9, 0), Qt::UTC);
+        const QDateTime incomingAfterTime(QDate(2026, 11, 30), QTime(10, 0), Qt::UTC);
+        ChatMessage incomingBefore {QStringLiteral("alice@example.org/phone"),
+                                    QStringLiteral("me@example.org"), QStringLiteral("Before"),
+                                    QStringLiteral("origin-before"), incomingBeforeTime,
+                                    false, false, false, QStringLiteral("alice@example.org")};
+        incomingBefore.markable = true;
+        incomingBefore.markerId = QStringLiteral("wire-before");
         ChatMessage incoming {QStringLiteral("alice@example.org/phone"),
                               QStringLiteral("me@example.org"),
                               QStringLiteral("Displayed later"),
                               QStringLiteral("origin-id"),
-                              QDateTime::currentDateTimeUtc(),
+                              incomingTargetTime,
                               false, false, false,
                               QStringLiteral("alice@example.org")};
         incoming.markable = true;
         incoming.markerId = QStringLiteral("wire-id");
+        ChatMessage incomingAfter {QStringLiteral("alice@example.org/phone"),
+                                   QStringLiteral("me@example.org"), QStringLiteral("After"),
+                                   QStringLiteral("origin-after"), incomingAfterTime,
+                                   false, false, false, QStringLiteral("alice@example.org")};
+        incomingAfter.markable = true;
+        incomingAfter.markerId = QStringLiteral("wire-after");
         const QDateTime beforeTime(QDate(2026, 11, 30), QTime(9, 0), Qt::UTC);
         const QDateTime targetTime(QDate(2026, 11, 30), QTime(10, 0), Qt::UTC);
         const QDateTime afterTime(QDate(2026, 11, 30), QTime(11, 0), Qt::UTC);
@@ -207,7 +222,9 @@ private slots:
         ChatHistoryStore store;
         QString error;
         QVERIFY2(store.open(databasePath(directory), &error), qPrintable(error));
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), incomingBefore, &error), qPrintable(error));
         QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), incoming, &error), qPrintable(error));
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), incomingAfter, &error), qPrintable(error));
         QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), before, &error), qPrintable(error));
         QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), outgoing, &error), qPrintable(error));
         QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), after, &error), qPrintable(error));
@@ -219,11 +236,17 @@ private slots:
                                      QStringLiteral("outgoing-id"), &error), qPrintable(error));
         const auto incomingRows = store.loadMessages(QStringLiteral("me@example.org"),
                                                      QStringLiteral("alice@example.org"));
-        QCOMPARE(incomingRows.size(), 1);
-        QVERIFY(incomingRows.constFirst().markable);
-        QVERIFY(!incomingRows.constFirst().displayed);
-        QVERIFY(incomingRows.constFirst().markerSent);
-        QCOMPARE(incomingRows.constFirst().markerId, QStringLiteral("wire-id"));
+        QCOMPARE(incomingRows.size(), 3);
+        QCOMPARE(incomingRows.at(0).id, QStringLiteral("origin-before"));
+        QVERIFY(incomingRows.at(0).markable);
+        QVERIFY(incomingRows.at(0).markerSent);
+        QCOMPARE(incomingRows.at(1).id, QStringLiteral("origin-id"));
+        QVERIFY(incomingRows.at(1).markable);
+        QVERIFY(incomingRows.at(1).markerSent);
+        QVERIFY(!incomingRows.at(1).displayed);
+        QCOMPARE(incomingRows.at(1).markerId, QStringLiteral("wire-id"));
+        QCOMPARE(incomingRows.at(2).id, QStringLiteral("origin-after"));
+        QVERIFY(!incomingRows.at(2).markerSent);
         const auto outgoingRows = store.loadMessages(QStringLiteral("me@example.org"),
                                                      QStringLiteral("bob@example.org"));
         QCOMPARE(outgoingRows.size(), 3);
