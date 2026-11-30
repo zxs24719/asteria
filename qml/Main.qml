@@ -11,6 +11,7 @@ ApplicationWindow {
     minimumWidth: 320
     minimumHeight: 520
     property bool compact: width < 760
+    property bool historySearchBarOpen: false
     property url pendingUploadFile: ""
     property url pendingDownloadUrl: ""
     property string pendingKickNickname: ""
@@ -34,6 +35,9 @@ ApplicationWindow {
     Connections {
         target: chat
         function onSelectedPeerChanged() {
+            window.historySearchBarOpen = false
+            historySearchField.text = ""
+            chat.clearLocalHistorySearch()
             Qt.callLater(function() { messageList.markVisibleMessagesDisplayed() })
         }
         function onSendDisplayedMarkersEnabledChanged() {
@@ -285,6 +289,21 @@ ApplicationWindow {
                         ToolTip.text: qsTr("Leave group chat")
                     }
                     ToolButton {
+                        visible: chat.selectedPeer.length > 0 && !chat.selectedIsRoom
+                        text: "⌕"
+                        onClicked: {
+                            window.historySearchBarOpen = !window.historySearchBarOpen
+                            if (window.historySearchBarOpen) {
+                                historySearchField.forceActiveFocus()
+                            } else {
+                                historySearchField.text = ""
+                                chat.clearLocalHistorySearch()
+                            }
+                        }
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Search local conversation history")
+                    }
+                    ToolButton {
                         text: chat.historyLoading ? "…" : (chat.historyHasMore ? "↑" : "↻")
                         font.pixelSize: 20
                         enabled: chat.connected && chat.selectedPeer.length > 0 && !chat.historyLoading
@@ -301,6 +320,32 @@ ApplicationWindow {
                     }
                 }
                 Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: window.historySearchBarOpen && chat.selectedPeer.length > 0
+                    TextField {
+                        id: historySearchField
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("Search messages and shared links")
+                        selectByMouse: true
+                        onAccepted: chat.searchLocalHistory(text)
+                    }
+                    Button {
+                        text: qsTr("Search")
+                        enabled: historySearchField.text.trim().length > 0
+                        onClicked: chat.searchLocalHistory(historySearchField.text)
+                    }
+                    ToolButton {
+                        text: "×"
+                        onClicked: {
+                            historySearchField.text = ""
+                            chat.clearLocalHistorySearch()
+                        }
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Clear search")
+                    }
+                }
 
                 Item {
                     Layout.fillWidth: true
@@ -331,9 +376,10 @@ ApplicationWindow {
                     visible: chat.selectedPeer.length > 0
                     clip: true
                     spacing: 11
-                    model: chat.messages
+                    model: chat.historySearchActive ? chat.historySearchResults : chat.messages
                     function markVisibleMessagesDisplayed() {
-                        if (!window.active || !visible || !chat.sendDisplayedMarkersEnabled)
+                        if (!window.active || !visible || chat.historySearchActive
+                            || !chat.sendDisplayedMarkersEnabled)
                             return
                         let newestVisibleMessage = null
                         for (let i = 0; i < count; ++i) {
@@ -368,8 +414,8 @@ ApplicationWindow {
                         function shouldSendDisplayedMarker() {
                             const intersectsViewport = y + height > messageList.contentY
                                 && y < messageList.contentY + messageList.height
-                            return window.active && messageList.visible && intersectsViewport
-                                && !outgoing && !archived && markable && !markerSent
+                            return window.active && messageList.visible && !chat.historySearchActive
+                                && intersectsViewport && !outgoing && !archived && markable && !markerSent
                                 && markerId.length > 0 && chat.sendDisplayedMarkersEnabled
                         }
                         function markIfVisible() {
@@ -434,7 +480,9 @@ ApplicationWindow {
                     Label {
                         anchors.centerIn: parent
                         visible: messageList.count === 0
-                        text: qsTr("No messages here yet. Say hello 👋")
+                        text: chat.historySearchActive
+                              ? qsTr("No matching messages in local history.")
+                              : qsTr("No messages here yet. Say hello 👋")
                         color: window.muted
                     }
                 }

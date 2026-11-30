@@ -6,6 +6,11 @@
 <message><source>An open XMPP space</source><translation>一个开放的 XMPP 空间</translation></message>
 <message><source>Show conversations</source><translation>显示会话</translation></message>
 <message><source>No contacts match your search.</source><translation>没有符合搜索条件的联系人。</translation></message>
+<message><source>Search local conversation history</source><translation>搜索本地会话历史</translation></message>
+<message><source>Search messages and shared links</source><translation>搜索消息和分享的链接</translation></message>
+<message><source>Search</source><translation>搜索</translation></message>
+<message><source>Clear search</source><translation>清除搜索</translation></message>
+<message><source>No matching messages in local history.</source><translation>本地历史中没有符合条件的消息。</translation></message>
 <message><source>Connected</source><translation>已连接</translation></message>
 <message><source>Connecting</source><translation>正在连接</translation></message>
 <message><source>Offline</source><translation>离线</translation></message>
@@ -45,6 +50,11 @@
 <message><source>Disconnected</source><translation>已断开连接</translation></message>
 <message><source>XMPP connection error (%1)</source><translation>XMPP 连接错误（%1）</translation></message>
 <message><source>Message delivered</source><translation>消息已送达</translation></message>
+<message><source>Enter text to search this conversation</source><translation>请输入要在当前会话中搜索的文字</translation></message>
+<message><source>Local history search is available in direct conversations</source><translation>本地历史搜索仅适用于一对一会话</translation></message>
+<message><source>Local history is unavailable for searching</source><translation>本地历史不可用，无法搜索</translation></message>
+<message><source>Could not search local history: %1</source><translation>无法搜索本地历史：%1</translation></message>
+<message><source>Found %1 matching messages in local history</source><translation>在本地历史中找到 %1 条匹配消息</translation></message>
 <message><source>Archive history loaded</source><translation>已加载服务器存档历史</translation></message>
 <message><source>Archive history loaded; more messages may be available</source><translation>已加载部分存档历史，可能还有更多消息</translation></message>
 <message><source>Loading recent archive messages…</source><translation>正在加载最近的存档消息……</translation></message>

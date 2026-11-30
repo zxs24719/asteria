@@ -1,6 +1,6 @@
 # Asteria Roadmap
 
-**Last reviewed: 2026-11-30**
+**Last reviewed: 2026-12-01**
 
 Asteria's long-term goal is to become a capable, privacy-respecting, free-software XMPP client across GNU/Linux, Microsoft Windows, Apple macOS, Android and Huawei HarmonyOS NEXT. The ambition is broad enough to make Asteria a practical alternative to clients such as Gajim, Dino, Kaidan, Psi+, Conversations, monocles and Cheogram. This is a direction, not a claim that Asteria currently matches their feature sets.
 
@@ -41,9 +41,9 @@ This is the first release-quality gate. Sending a message is already possible, b
 - Basic Presence and subscription workflows are implemented: per-resource contact states and priorities, an aggregate contact indicator, own availability controls, outgoing subscribe requests, and manual accept/refuse of incoming requests. Multi-resource interoperability against independent clients/servers, moved-account verification and richer subscription lifecycle handling remain outstanding.
 - Message Carbons (XEP-0280) are handled by QXmpp's Carbon Manager: supported carbons are negotiated and routed by QXmpp, and Asteria exposes whether the manager is enabled. Independent multi-resource interoperability tests remain outstanding.
 - Delivery receipts (XEP-0184) are implemented as a basic direct-message workflow. XEP-0333 Displayed Markers now has a basic direct-message workflow: outgoing direct messages request markers, and when the user explicitly enables the preference (off by default), Asteria sends one marker for the newest eligible incoming message actually visible in the active foreground conversation. A received marker advances the displayed state through the referenced outgoing message. MUC markers, thread handling, broader accessibility work and independent-client interoperability tests remain outstanding.
-- SQLite-backed per-account/per-conversation local history is implemented at a basic level: the latest 500 saved messages are restored when a conversation is selected, and incoming, outgoing and MAM messages are cached. Schema v3 persists remote displayed state, whether this client has already sent a marker, and the referenced wire stanza ID; v1/v2 migrations are covered. Backup/export, configurable retention, date filters and local search remain outstanding.
+- SQLite-backed per-account/per-conversation local history is implemented at a basic level: the latest 500 saved messages are restored when a conversation is selected, and incoming, outgoing and MAM messages are cached. Schema v3 persists remote displayed state, whether this client has already sent a marker, and the referenced wire stanza ID; v1/v2 migrations are covered. Basic per-direct-conversation local search checks message bodies and shared links across the full local database, returning up to the newest 200 matches. Backup/export, configurable retention and MAM date filters remain outstanding.
 - Use QXmpp's modern asynchronous MAM retrieval API with XEP-0059 Result Set Management pagination. The current implementation loads 50-result pages with per-conversation cursors, ignores stale responses after account/conversation changes, and merges pages chronologically without duplicate messages. Retrieved messages are cached in the local SQLite store; date filters and complete history synchronisation remain separate work.
-- A clear, accessible conversation UI with keyboard navigation, RTL validation, message search and useful empty/error/loading states.
+- A clear, accessible conversation UI with keyboard navigation, RTL validation, full-context message navigation from search results and useful empty/error/loading states.
 
 **Exit criteria:** normal direct conversations survive application restarts; reconnect and multi-resource behaviour are tested; MAM can retrieve multiple pages without duplicates; at least two independent XMPP server implementations are covered by interoperability tests.
 

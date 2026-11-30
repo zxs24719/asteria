@@ -111,7 +111,7 @@ std::optional<QXmppPresence::AvailableStatusType> parseAvailabilityStatus(const 
 }
 
 ChatController::ChatController(QObject *parent)
-    : QObject(parent), m_messages(this)
+    : QObject(parent), m_messages(this), m_historySearchResults(this)
 {
     m_networkAccessManager = new QNetworkAccessManager(this);
     m_sendDisplayedMarkersEnabled = QSettings().value(
@@ -821,6 +821,7 @@ void ChatController::selectContact(const QString &jid)
         return;
 
     if (m_selectedPeer != bareJid) {
+        clearLocalHistorySearch();
         ++m_historyRequestSerial;
         setHistoryLoading(false);
         m_selectedPeer = bareJid;
@@ -1269,6 +1270,53 @@ void ChatController::fetchArchivedHistory()
 #else
     setStatus(tr("Archive support is unavailable in this build"));
 #endif
+}
+
+void ChatController::searchLocalHistory(const QString &searchText)
+{
+    const QString needle = searchText.trimmed();
+    if (needle.isEmpty()) {
+        clearLocalHistorySearch();
+        setStatus(tr("Enter text to search this conversation"));
+        return;
+    }
+    if (m_selectedPeer.isEmpty() || m_selectedIsRoom) {
+        setStatus(tr("Local history search is available in direct conversations"));
+        return;
+    }
+    if (m_ownJid.isEmpty() || !m_historyStore.isOpen()) {
+        setStatus(tr("Local history is unavailable for searching"));
+        return;
+    }
+
+    QString error;
+    const auto results = m_historyStore.searchMessages(m_ownJid, m_selectedPeer,
+                                                       needle, 200, &error);
+    if (!error.isEmpty()) {
+        setStatus(tr("Could not search local history: %1").arg(error));
+        return;
+    }
+
+    m_historySearchResults.setConversation(m_selectedPeer);
+    m_historySearchResults.clearAll();
+    for (const auto &message : results)
+        m_historySearchResults.append(message);
+
+    if (!m_historySearchActive) {
+        m_historySearchActive = true;
+        emit historySearchChanged();
+    }
+    setStatus(tr("Found %1 matching messages in local history").arg(results.size()));
+}
+
+void ChatController::clearLocalHistorySearch()
+{
+    m_historySearchResults.clearAll();
+    m_historySearchResults.setConversation(QString());
+    if (!m_historySearchActive)
+        return;
+    m_historySearchActive = false;
+    emit historySearchChanged();
 }
 
 void ChatController::loadOlderHistory()
