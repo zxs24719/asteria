@@ -148,6 +148,12 @@ private slots:
                                                QStringLiteral("A 100% complete result"), newer);
         ChatMessage nonMatch = sampleMessage(QStringLiteral("non-match"),
                                               QStringLiteral("A 100x complete result"), newer);
+        ChatMessage underscoreMatch = sampleMessage(QStringLiteral("underscore-match"),
+                                                     QStringLiteral("The file_name marker"), newer);
+        underscoreMatch.outOfBandUrl.clear();
+        ChatMessage underscoreNonMatch = sampleMessage(QStringLiteral("underscore-non-match"),
+                                                        QStringLiteral("The fileXname marker"), newer);
+        underscoreNonMatch.outOfBandUrl.clear();
         ChatMessage anotherConversation = sampleMessage(QStringLiteral("other-peer"),
                                                           QStringLiteral("The needle is elsewhere"), newer);
         anotherConversation.conversationJid = QStringLiteral("carol@example.org");
@@ -158,6 +164,8 @@ private slots:
         QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), olderMatch, &error), qPrintable(error));
         QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), newerMatch, &error), qPrintable(error));
         QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), nonMatch, &error), qPrintable(error));
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), underscoreMatch, &error), qPrintable(error));
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), underscoreNonMatch, &error), qPrintable(error));
         QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), anotherConversation, &error), qPrintable(error));
         QVERIFY2(store.saveMessage(QStringLiteral("other@example.org"), anotherAccount, &error), qPrintable(error));
 
@@ -174,6 +182,13 @@ private slots:
         QVERIFY2(error.isEmpty(), qPrintable(error));
         QCOMPARE(percentResults.size(), 1);
         QCOMPARE(percentResults.constFirst().id, QStringLiteral("match-new"));
+
+        const auto underscoreResults = store.searchMessages(QStringLiteral("me@example.org"),
+                                                            QStringLiteral("bob@example.org"),
+                                                            QStringLiteral("file_name"), 20, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QCOMPARE(underscoreResults.size(), 1);
+        QCOMPARE(underscoreResults.constFirst().id, QStringLiteral("underscore-match"));
 
         const auto urlResults = store.searchMessages(QStringLiteral("me@example.org"),
                                                       QStringLiteral("bob@example.org"),

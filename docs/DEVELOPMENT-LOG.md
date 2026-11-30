@@ -38,14 +38,14 @@ This file records verified repository work so a later development session can re
 ### P1: XEP-0333 displayed markers and Carbon status (merged in PR #11)
 
 - Added opt-in direct-message displayed markers, disabled by default. The client marks only the newest eligible incoming message actually visible in the active foreground conversation.
-- Advertised \`urn:xmpp:chat-markers:0\` in Service Discovery; received markers advance displayed state through the referenced outgoing message. The original stanza ID is stored separately from Origin ID.
+- Advertised `urn:xmpp:chat-markers:0` in Service Discovery; received markers advance displayed state through the referenced outgoing message. The original stanza ID is stored separately from Origin ID.
 - Persisted remote displayed and locally sent marker states in SQLite schema v3, with v1/v2 migrations. QXmpp Carbon Manager's negotiated state is visible in the conversation header; independent multi-resource interoperability tests remain outstanding.
 - Added model, SQLite round-trip, marker-frontier and migration tests. Fixed null QString binding to NOT NULL text columns so ordinary messages without marker/attachment metadata persist correctly.
-- PR #11 was merged to \`main\` as \`a562d9cca6f2aa38ef9e323d718bb477fd529dc3\`. Final-head CI run \`46419537107\` passed on Debian Unstable + QXmpp 1.17.2; configuration, application build and all Qt Test executables passed.
+- PR #11 was merged to `main` as `a562d9cca6f2aa38ef9e323d718bb477fd529dc3`. Final-head CI run `46419537107` passed on Debian Unstable + QXmpp 1.17.2; configuration, application build and all Qt Test executables passed.
 
 ### P1: Local conversation-history search (implemented in PR #12)
 
 - Added literal-substring search to the per-account SQLite history store, scoped to one direct conversation and searching message bodies plus shared OOB links. Search spans the full local database rather than only the 500 messages currently restored in the UI.
 - Results are bounded to the newest 200 matches and returned in chronological order. SQL wildcard characters are escaped and ASCII matching is case-insensitive; an empty query does not run a database scan.
 - Added a separate result model and a conversation search bar. Search mode does not mutate canonical message history or emit displayed markers; changing conversations or clearing the search restores the live conversation model.
-- Added tests for account/conversation isolation, case-insensitive ASCII matching, literal percent characters, OOB URL matches, chronological ordering and result limits.
+- Added tests for account/conversation isolation, case-insensitive ASCII matching, literal percent and underscore characters, OOB URL matches, chronological ordering and result limits.
