@@ -237,6 +237,13 @@
 <message><source>%1 · 1 resource</source><translation>%1 · 1 个设备</translation></message>
 <message><source>%1 · %2 resources</source><translation>%1 · %2 个设备</translation></message>
 <message><source>No active resources</source><translation>没有在线设备</translation></message>
+<message><source>Online</source><translation>在线</translation></message>
+<message><source>Free to chat</source><translation>可聊天</translation></message>
+<message><source>Away</source><translation>暂时离开</translation></message>
+<message><source>Extended away</source><translation>长时间离开</translation></message>
+<message><source>Do not disturb</source><translation>请勿打扰</translation></message>
+<message><source>Invisible</source><translation>隐身</translation></message>
+<message><source>You cannot request a presence subscription from yourself</source><translation>不能向自己请求在线状态订阅</translation></message>
 </context>
 <context><name>Main</name>
 <message><source>Invite someone</source><translation>邀请成员</translation></message>
