@@ -6,7 +6,7 @@ This file records verified repository work so a later development session can re
 
 ### P1: SQLite-backed local conversation history
 
-- Re-checked `main`: local history was merged by PR #8 as `1f0f06d43ab7d0314546429a788d60980927f5d5` after Debian CI passed (2/2 test executables).
+- Re-checked `main`: local history merged through PR #8 (`1f0f06d43ab7d0314546429a788d60980927f5d5`) and durable offline direct-message queuing merged through PR #9 (`699b762bbf58bd2c3015ad209a539ba26e0ab872`), both after Debian CI passed.
 - Added a Qt SQL / SQLite history store with schema versioning (`PRAGMA user_version`), transactional first migration, per-account/per-conversation scoping, chronological reads, duplicate stable-ID suppression and durable delivery-receipt updates.
 - Integrated persistence for successfully queued outgoing messages, incoming direct and room messages, and messages returned by MAM. The latest 500 local messages are restored when a conversation is selected.
 - Added unit tests for schema creation, field round-tripping, chronological ordering, account/conversation isolation, duplicate IDs, delivery-state persistence and rejection of a database with a newer schema version.
@@ -19,4 +19,15 @@ This file records verified repository work so a later development session can re
 - Direct messages composed while disconnected are saved locally and sent after reconnect using their original stable ID/Origin ID. In-flight sends are recovered as queued after restart or stream disconnect, giving at-least-once rather than exactly-once semantics.
 - Group messages are deliberately not queued offline because room membership/nickname state must be re-established first.
 - Added model and persistence regression tests for state transitions, delivery-state monotonicity, v1 migration, process-restart recovery and disconnect recovery.
+- PR #9 was merged to `main` as `699b762bbf58bd2c3015ad209a539ba26e0ab872`; the final Debian Unstable + QXmpp 1.17.2 build passed and both Qt Test executables passed (2/2).
+
+
+### P1: Presence, resources and subscription workflows (in progress)
+
+- Connected QXmpp Roster Manager presence-change and subscription-request signals.
+- Track each contact's resources separately, preserving availability, status text and priority. Aggregate presence is chosen from the highest-priority resource, while the UI retains a per-resource summary.
+- Added own availability controls (available, free-to-chat, away, extended away and do-not-disturb), outgoing presence-subscription requests, and manual accept/refuse actions for incoming requests.
+- Incoming requests retain the requester's status text and any verified old-JID metadata supplied by QXmpp; acceptance is a conscious user action and does not silently subscribe the user back.
+- Added a pure presence snapshot helper and regression tests for offline contacts, highest-priority aggregation and deterministic tie ordering.
+- Multi-server interoperability, moved-account verification, full subscription lifecycle and multi-resource Carbon behaviour remain open.
 - PR and CI results: pending.
