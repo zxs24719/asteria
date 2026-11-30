@@ -21,6 +21,7 @@
 #if ASTERIA_WITH_QXMPP
 #include <QXmppCarbonManagerV2.h>
 #include <QXmppClient.h>
+#include <QXmppConfiguration.h>
 #include <QXmppDiscoveryManager.h>
 #include <QXmppError.h>
 #include <QXmppHttpUploadManager.h>
@@ -464,15 +465,17 @@ void ChatController::connectAccount(const QString &jid, const QString &password)
     setConnecting(true);
     setConnected(false);
     setStatus(tr("Connecting to %1…").arg(m_ownJid));
-    // QXmpp marks the client Unavailable on disconnect. Restore the user's
-    // saved availability before opening the next stream.
-    QXmppPresence initialPresence = m_client->clientPresence();
-    initialPresence.setType(QXmppPresence::Available);
+    // Pass the saved availability as the new stream's initial presence.
+    // Calling setClientPresence() while disconnected would trigger a reconnect
+    // with the previous connection configuration.
+    QXmppPresence initialPresence(QXmppPresence::Available);
     initialPresence.setAvailableStatusType(
         parseAvailabilityStatus(m_ownPresenceStatus).value_or(QXmppPresence::Online));
     initialPresence.setStatusText(m_ownPresenceText);
-    m_client->setClientPresence(initialPresence);
-    m_client->connectToServer(cleanJid, password);
+    QXmppConfiguration configuration;
+    configuration.setJid(cleanJid);
+    configuration.setPassword(password);
+    m_client->connectToServer(configuration, initialPresence);
 #else
     Q_UNUSED(password)
     setStatus(tr("QXmpp was not found at build time. Install QXmpp and rebuild."));
