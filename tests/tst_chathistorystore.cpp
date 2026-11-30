@@ -263,6 +263,12 @@ private slots:
                                                 ChatMessageStatus::Sending, &error),
                      qPrintable(error));
             QCOMPARE(store.loadQueuedMessages(QStringLiteral("me@example.org")).size(), 0);
+
+            QVERIFY(!store.updateMessageStatus(QStringLiteral("me@example.org"),
+                                               QStringLiteral("bob@example.org"),
+                                               QStringLiteral("missing-id"),
+                                               ChatMessageStatus::Sending, &error));
+            QVERIFY(error.contains(QStringLiteral("No matching outgoing message")));
         }
 
         // Startup recovery treats an in-flight send as uncertain and queues it
