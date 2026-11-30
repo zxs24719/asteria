@@ -15,6 +15,7 @@
 #include <QQmlEngine>
 #include <QUrl>
 #include <algorithm>
+#include <optional>
 #include <QUuid>
 
 #if ASTERIA_WITH_QXMPP
@@ -81,6 +82,16 @@ QString subscriptionTypeName(QXmppRosterIq::Item::SubscriptionType type)
     case QXmppRosterIq::Item::NotSet: return QStringLiteral("not-set");
     }
     return QStringLiteral("none");
+}
+
+std::optional<QXmppPresence::AvailableStatusType> parseAvailabilityStatus(const QString &status)
+{
+    if (status == QStringLiteral("online")) return QXmppPresence::Online;
+    if (status == QStringLiteral("chat")) return QXmppPresence::Chat;
+    if (status == QStringLiteral("away")) return QXmppPresence::Away;
+    if (status == QStringLiteral("xa")) return QXmppPresence::XA;
+    if (status == QStringLiteral("dnd")) return QXmppPresence::DND;
+    return std::nullopt;
 }
 #endif
 }
@@ -424,8 +435,12 @@ void ChatController::connectAccount(const QString &jid, const QString &password)
         m_client->disconnectFromServer();
 
     const QString nextOwnJid = cleanJid.section(u'/', 0, 0);
-    if (m_ownJid != nextOwnJid)
+    if (m_ownJid != nextOwnJid) {
         m_knownRoomJids.clear();
+        m_ownPresenceStatus = QStringLiteral("online");
+        m_ownPresenceText.clear();
+        emit ownPresenceChanged();
+    }
     m_ownJid = nextOwnJid;
     emit ownJidChanged();
     ++m_historyRequestSerial;
@@ -449,6 +464,14 @@ void ChatController::connectAccount(const QString &jid, const QString &password)
     setConnecting(true);
     setConnected(false);
     setStatus(tr("Connecting to %1…").arg(m_ownJid));
+    // QXmpp marks the client Unavailable on disconnect. Restore the user's
+    // saved availability before opening the next stream.
+    QXmppPresence initialPresence = m_client->clientPresence();
+    initialPresence.setType(QXmppPresence::Available);
+    initialPresence.setAvailableStatusType(
+        parseAvailabilityStatus(m_ownPresenceStatus).value_or(QXmppPresence::Online));
+    initialPresence.setStatusText(m_ownPresenceText);
+    m_client->setClientPresence(initialPresence);
     m_client->connectToServer(cleanJid, password);
 #else
     Q_UNUSED(password)
@@ -465,25 +488,15 @@ void ChatController::setOwnPresence(const QString &status, const QString &status
     }
 
     const QString requested = status.trimmed().toLower();
-    QXmppPresence::AvailableStatusType type = QXmppPresence::Online;
-    if (requested == QStringLiteral("online")) {
-        type = QXmppPresence::Online;
-    } else if (requested == QStringLiteral("chat")) {
-        type = QXmppPresence::Chat;
-    } else if (requested == QStringLiteral("away")) {
-        type = QXmppPresence::Away;
-    } else if (requested == QStringLiteral("xa")) {
-        type = QXmppPresence::XA;
-    } else if (requested == QStringLiteral("dnd")) {
-        type = QXmppPresence::DND;
-    } else {
+    const auto type = parseAvailabilityStatus(requested);
+    if (!type) {
         setStatus(tr("Choose a valid availability status"));
         return;
     }
 
     QXmppPresence presence = m_client->clientPresence();
     presence.setType(QXmppPresence::Available);
-    presence.setAvailableStatusType(type);
+    presence.setAvailableStatusType(*type);
     presence.setStatusText(statusText.trimmed());
     m_client->setClientPresence(presence);
 
