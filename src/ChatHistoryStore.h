@@ -32,8 +32,8 @@ public:
                        const QString &messageId, QString *error = nullptr);
     bool markDisplayed(const QString &accountJid, const QString &peerJid,
                        const QString &messageId, QString *error = nullptr);
-    bool markIncomingDisplayed(const QString &accountJid, const QString &peerJid,
-                               const QString &messageId, QString *error = nullptr);
+    bool markIncomingMarkerSent(const QString &accountJid, const QString &peerJid,
+                                const QString &messageId, QString *error = nullptr);
     bool updateMessageStatus(const QString &accountJid, const QString &peerJid,
                              const QString &messageId, ChatMessageStatus status,
                              QString *error = nullptr);
