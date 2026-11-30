@@ -200,14 +200,14 @@ bool ChatHistoryStore::migrate(QString *error)
             QStringLiteral("ALTER TABLE messages ADD COLUMN displayed INTEGER NOT NULL DEFAULT 0"),
             QStringLiteral("ALTER TABLE messages ADD COLUMN markable INTEGER NOT NULL DEFAULT 0"),
             QStringLiteral("ALTER TABLE messages ADD COLUMN marker_sent INTEGER NOT NULL DEFAULT 0"),
-            QStringLiteral("ALTER TABLE messages ADD COLUMN marker_id TEXT NOT NULL DEFAULT '')")
+            QStringLiteral("ALTER TABLE messages ADD COLUMN marker_id TEXT NOT NULL DEFAULT ''")
         };
     } else if (version == 2) {
         migrationStatements = {
             QStringLiteral("ALTER TABLE messages ADD COLUMN displayed INTEGER NOT NULL DEFAULT 0"),
             QStringLiteral("ALTER TABLE messages ADD COLUMN markable INTEGER NOT NULL DEFAULT 0"),
             QStringLiteral("ALTER TABLE messages ADD COLUMN marker_sent INTEGER NOT NULL DEFAULT 0"),
-            QStringLiteral("ALTER TABLE messages ADD COLUMN marker_id TEXT NOT NULL DEFAULT '')")
+            QStringLiteral("ALTER TABLE messages ADD COLUMN marker_id TEXT NOT NULL DEFAULT ''")
         };
     }
 
@@ -366,15 +366,27 @@ bool ChatHistoryStore::markDisplayed(const QString &accountJid, const QString &p
     }
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral(
-        "UPDATE messages SET displayed = 1 "
-        "WHERE account_jid = ? AND conversation_jid = ? AND message_id = ? AND outgoing = 1"));
+        "UPDATE messages AS candidate SET displayed = 1 "
+        "WHERE candidate.account_jid = ? AND candidate.conversation_jid = ? "
+        "AND candidate.outgoing = 1 AND EXISTS ("
+        "SELECT 1 FROM messages AS target "
+        "WHERE target.account_jid = candidate.account_jid "
+        "AND target.conversation_jid = candidate.conversation_jid "
+        "AND target.message_id = ? AND target.outgoing = 1 "
+        "AND (candidate.sent_at_utc < target.sent_at_utc OR "
+        "(candidate.sent_at_utc = target.sent_at_utc AND candidate.row_id <= target.row_id)))"));
     query.addBindValue(bareJid(accountJid));
     query.addBindValue(bareJid(peerJid));
     query.addBindValue(messageId);
-    if (query.exec())
-        return true;
-    setError(error, query.lastError().text());
-    return false;
+    if (!query.exec()) {
+        setError(error, query.lastError().text());
+        return false;
+    }
+    if (query.numRowsAffected() == 0) {
+        setError(error, QStringLiteral("No matching outgoing message was found in local history"));
+        return false;
+    }
+    return true;
 }
 
 bool ChatHistoryStore::markIncomingMarkerSent(const QString &accountJid, const QString &peerJid,
