@@ -36,6 +36,8 @@ class ChatController final : public QObject
     Q_PROPERTY(bool historyLoading READ historyLoading NOTIFY historyLoadingChanged)
     Q_PROPERTY(bool historyHasMore READ historyHasMore NOTIFY historyHasMoreChanged)
     Q_PROPERTY(bool historySearchActive READ historySearchActive NOTIFY historySearchChanged)
+    Q_PROPERTY(QString archiveStartDate READ archiveStartDate NOTIFY archiveDateFiltersChanged)
+    Q_PROPERTY(QString archiveEndDate READ archiveEndDate NOTIFY archiveDateFiltersChanged)
     Q_PROPERTY(bool carbonEnabled READ carbonEnabled NOTIFY carbonEnabledChanged)
     Q_PROPERTY(bool sendDisplayedMarkersEnabled READ sendDisplayedMarkersEnabled NOTIFY sendDisplayedMarkersEnabledChanged)
     Q_PROPERTY(bool selectedIsRoom READ selectedIsRoom NOTIFY selectedIsRoomChanged)
@@ -74,6 +76,8 @@ public:
     bool historyLoading() const { return m_historyLoading; }
     bool historyHasMore() const { return m_historyHasMore; }
     bool historySearchActive() const { return m_historySearchActive; }
+    QString archiveStartDate() const;
+    QString archiveEndDate() const;
     bool carbonEnabled() const;
     bool sendDisplayedMarkersEnabled() const { return m_sendDisplayedMarkersEnabled; }
     bool selectedIsRoom() const { return m_selectedIsRoom; }
@@ -126,6 +130,8 @@ public:
     Q_INVOKABLE void refreshMucServices();
     Q_INVOKABLE void discoverRooms(const QString &serviceJid);
     Q_INVOKABLE void fetchArchivedHistory();
+    Q_INVOKABLE void fetchArchivedHistoryForRange(const QString &startDate,
+                                                  const QString &endDate);
     Q_INVOKABLE void loadOlderHistory();
     Q_INVOKABLE void searchLocalHistory(const QString &searchText);
     Q_INVOKABLE void clearLocalHistorySearch();
@@ -146,6 +152,7 @@ signals:
     void historyLoadingChanged();
     void historyHasMoreChanged();
     void historySearchChanged();
+    void archiveDateFiltersChanged();
     void carbonEnabledChanged();
     void sendDisplayedMarkersEnabledChanged();
     void displayedMarkerSent();
@@ -247,6 +254,8 @@ private:
     QHash<QString, QString> m_roomNicknames;
     QHash<QString, QString> m_archiveBeforeCursor;
     QHash<QString, bool> m_archiveHasMoreByPeer;
+    QHash<QString, QDateTime> m_archiveStartByPeer;
+    QHash<QString, QDateTime> m_archiveEndByPeer;
     quint64 m_historyRequestSerial = 0;
     QString m_language = QStringLiteral("en_GB");
     QTranslator m_translator;

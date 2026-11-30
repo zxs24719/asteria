@@ -49,3 +49,11 @@ This file records verified repository work so a later development session can re
 - Results are bounded to the newest 200 matches and returned in chronological order. SQL wildcard characters are escaped and ASCII matching is case-insensitive; an empty query does not run a database scan.
 - Added a separate result model and a conversation search bar. Search mode does not mutate canonical message history or emit displayed markers; changing conversations or clearing the search restores the live conversation model.
 - Added tests for account/conversation isolation, case-insensitive ASCII matching, literal percent and underscore characters, OOB URL matches, chronological ordering and result limits.
+
+
+### P1: MAM date-range filters (implemented in PR #13)
+
+- Added strict `YYYY-MM-DD` date parsing with UTC day boundaries: start at 00:00:00.000 UTC and inclusive end at 23:59:59.999 UTC. Either side may be left open.
+- Added a date filter panel for archive queries. The selected start/end values are stored per conversation and reused for every XEP-0059 page; applying a new range resets the RSM cursor. The unfiltered recent-history action clears that conversation's date bounds.
+- Added unit tests for inclusive UTC boundaries, open-ended and empty ranges, invalid dates and reversed ranges.
+- Final Debian Unstable + QXmpp 1.17.2 CI run `46475614803` passed: QXmpp build, CMake configure, application build and all four Qt Test targets (4/4).

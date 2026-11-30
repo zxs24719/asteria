@@ -36,3 +36,15 @@ target_include_directories(tst_presencesnapshot PRIVATE ../src)
 target_link_libraries(tst_presencesnapshot PRIVATE Qt6::Core Qt6::Test)
 
 add_test(NAME presence-snapshot COMMAND tst_presencesnapshot)
+
+ 
+qt_add_executable(tst_archivedaterange
+    tst_archivedaterange.cpp
+    ../src/ArchiveDateRange.cpp
+    ../src/ArchiveDateRange.h
+)
+
+target_include_directories(tst_archivedaterange PRIVATE ../src)
+target_link_libraries(tst_archivedaterange PRIVATE Qt6::Core Qt6::Test)
+
+add_test(NAME archive-date-range COMMAND tst_archivedaterange)
