@@ -1,0 +1,332 @@
+#include "ChatHistoryStore.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QFileInfo>
+#include <QSqlError>
+#include <QSqlQuery>
+#include <QStandardPaths>
+#include <QUuid>
+
+#include <algorithm>
+
+namespace {
+void setError(QString *error, const QString &message)
+{
+    if (error)
+        *error = message;
+}
+
+QString bareJid(const QString &jid)
+{
+    return jid.trimmed().section(u'/', 0, 0);
+}
+
+bool execute(QSqlDatabase &database, const QString &statement, QString *error)
+{
+    QSqlQuery query(database);
+    if (query.exec(statement))
+        return true;
+
+    setError(error, query.lastError().text());
+    return false;
+}
+} // namespace
+
+ChatHistoryStore::~ChatHistoryStore()
+{
+    close();
+}
+
+bool ChatHistoryStore::openDefault(QString *error)
+{
+    const QString dataDirectory =
+        QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    if (dataDirectory.isEmpty()) {
+        setError(error, QStringLiteral("No application data directory is available"));
+        return false;
+    }
+
+    return open(QDir(dataDirectory).filePath(QStringLiteral("history.sqlite3")), error);
+}
+
+bool ChatHistoryStore::open(const QString &databasePath, QString *error)
+{
+    if (error)
+        error->clear();
+
+    close();
+    if (databasePath.trimmed().isEmpty()) {
+        setError(error, QStringLiteral("The database path is empty"));
+        return false;
+    }
+
+    const QFileInfo fileInfo(databasePath);
+    if (!QDir().mkpath(fileInfo.absolutePath())) {
+        setError(error, QStringLiteral("Could not create the local history directory"));
+        return false;
+    }
+
+    m_connectionName = QStringLiteral("asteria-history-%1")
+                           .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
+    m_database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), m_connectionName);
+    m_database.setDatabaseName(databasePath);
+    m_database.setConnectOptions(QStringLiteral("QSQLITE_BUSY_TIMEOUT=5000"));
+
+    if (!m_database.open()) {
+        const QString message = m_database.lastError().text();
+        close();
+        setError(error, message);
+        return false;
+    }
+
+    if (!execute(m_database, QStringLiteral("PRAGMA foreign_keys = ON"), error)
+        || !execute(m_database, QStringLiteral("PRAGMA journal_mode = WAL"), error)
+        || !execute(m_database, QStringLiteral("PRAGMA synchronous = FULL"), error)
+        || !migrate(error)) {
+        close();
+        return false;
+    }
+
+    return true;
+}
+
+void ChatHistoryStore::close()
+{
+    if (m_connectionName.isEmpty())
+        return;
+
+    const QString connectionName = m_connectionName;
+    if (m_database.isValid())
+        m_database.close();
+
+    m_database = QSqlDatabase();
+    m_connectionName.clear();
+    QSqlDatabase::removeDatabase(connectionName);
+}
+
+bool ChatHistoryStore::isOpen() const
+{
+    return m_database.isValid() && m_database.isOpen();
+}
+
+bool ChatHistoryStore::migrate(QString *error)
+{
+    QSqlQuery versionQuery(m_database);
+    if (!versionQuery.exec(QStringLiteral("PRAGMA user_version"))) {
+        setError(error, versionQuery.lastError().text());
+        return false;
+    }
+    const int version = versionQuery.next() ? versionQuery.value(0).toInt() : 0;
+    versionQuery.finish();
+
+    if (version > CurrentSchemaVersion) {
+        setError(error, QStringLiteral("The local history database was created by a newer Asteria version"));
+        return false;
+    }
+    if (version == CurrentSchemaVersion)
+        return true;
+
+    if (!m_database.transaction()) {
+        setError(error, m_database.lastError().text());
+        return false;
+    }
+
+    const QStringList migrationStatements {
+        QStringLiteral(
+            "CREATE TABLE messages ("
+            "row_id INTEGER PRIMARY KEY AUTOINCREMENT,"
+            "account_jid TEXT NOT NULL,"
+            "conversation_jid TEXT NOT NULL,"
+            "sender_jid TEXT NOT NULL,"
+            "recipient_jid TEXT NOT NULL,"
+            "body TEXT NOT NULL,"
+            "message_id TEXT NOT NULL DEFAULT '',"
+            "sent_at_utc TEXT NOT NULL,"
+            "outgoing INTEGER NOT NULL,"
+            "delivered INTEGER NOT NULL DEFAULT 0,"
+            "archived INTEGER NOT NULL DEFAULT 0,"
+            "out_of_band_url TEXT NOT NULL DEFAULT '')"),
+        QStringLiteral(
+            "CREATE UNIQUE INDEX messages_identity ON messages "
+            "(account_jid, conversation_jid, sender_jid, message_id) "
+            "WHERE message_id <> ''"),
+        QStringLiteral(
+            "CREATE INDEX messages_conversation_time ON messages "
+            "(account_jid, conversation_jid, sent_at_utc DESC, row_id DESC)")
+    };
+
+    for (const QString &statement : migrationStatements) {
+        if (!execute(m_database, statement, error)) {
+            m_database.rollback();
+            return false;
+        }
+    }
+
+    if (!execute(m_database, QStringLiteral("PRAGMA user_version = 1"), error)) {
+        m_database.rollback();
+        return false;
+    }
+
+    if (!m_database.commit()) {
+        setError(error, m_database.lastError().text());
+        m_database.rollback();
+        return false;
+    }
+
+    return true;
+}
+
+bool ChatHistoryStore::saveMessage(const QString &accountJid,
+                                   const ChatMessage &message, QString *error)
+{
+    if (error)
+        error->clear();
+    if (!isOpen()) {
+        setError(error, QStringLiteral("The local history database is not open"));
+        return false;
+    }
+
+    const QString account = bareJid(accountJid);
+    const QString conversation = bareJid(
+        message.conversationJid.isEmpty()
+            ? (message.outgoing ? message.to : message.from)
+            : message.conversationJid);
+    if (account.isEmpty() || conversation.isEmpty()) {
+        setError(error, QStringLiteral("A message needs an account and conversation JID"));
+        return false;
+    }
+
+    const QDateTime timestamp = message.timestamp.isValid()
+        ? message.timestamp.toUTC()
+        : QDateTime::currentDateTimeUtc();
+
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral(
+        "INSERT OR IGNORE INTO messages "
+        "(account_jid, conversation_jid, sender_jid, recipient_jid, body, message_id, "
+        "sent_at_utc, outgoing, delivered, archived, out_of_band_url) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
+    query.addBindValue(account);
+    query.addBindValue(conversation);
+    query.addBindValue(message.from);
+    query.addBindValue(message.to);
+    query.addBindValue(message.body);
+    query.addBindValue(message.id);
+    query.addBindValue(timestamp.toString(Qt::ISODateWithMs));
+    query.addBindValue(message.outgoing);
+    query.addBindValue(message.delivered);
+    query.addBindValue(message.archived);
+    query.addBindValue(message.outOfBandUrl);
+
+    if (query.exec())
+        return true;
+
+    setError(error, query.lastError().text());
+    return false;
+}
+
+QVector<ChatMessage> ChatHistoryStore::loadMessages(const QString &accountJid,
+                                                    const QString &conversationJid,
+                                                    int limit, QString *error)
+{
+    if (error)
+        error->clear();
+
+    QVector<ChatMessage> messages;
+    if (!isOpen()) {
+        setError(error, QStringLiteral("The local history database is not open"));
+        return messages;
+    }
+
+    const QString account = bareJid(accountJid);
+    const QString conversation = bareJid(conversationJid);
+    if (account.isEmpty() || conversation.isEmpty()) {
+        setError(error, QStringLiteral("A message history query needs an account and conversation JID"));
+        return messages;
+    }
+
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral(
+        "SELECT sender_jid, recipient_jid, body, message_id, sent_at_utc, "
+        "outgoing, delivered, archived, out_of_band_url "
+        "FROM messages WHERE account_jid = ? AND conversation_jid = ? "
+        "ORDER BY sent_at_utc DESC, row_id DESC LIMIT ?"));
+    query.addBindValue(account);
+    query.addBindValue(conversation);
+    query.addBindValue(qBound(1, limit, 5000));
+
+    if (!query.exec()) {
+        setError(error, query.lastError().text());
+        return messages;
+    }
+
+    while (query.next()) {
+        ChatMessage message;
+        message.from = query.value(0).toString();
+        message.to = query.value(1).toString();
+        message.body = query.value(2).toString();
+        message.id = query.value(3).toString();
+        message.timestamp = QDateTime::fromString(query.value(4).toString(),
+                                                  Qt::ISODateWithMs);
+        message.outgoing = query.value(5).toBool();
+        message.delivered = query.value(6).toBool();
+        message.archived = query.value(7).toBool();
+        message.conversationJid = conversation;
+        message.outOfBandUrl = query.value(8).toString();
+        messages.append(std::move(message));
+    }
+
+    std::reverse(messages.begin(), messages.end());
+    return messages;
+}
+
+bool ChatHistoryStore::markDelivered(const QString &accountJid, const QString &peerJid,
+                                     const QString &messageId, QString *error)
+{
+    if (error)
+        error->clear();
+    if (!isOpen()) {
+        setError(error, QStringLiteral("The local history database is not open"));
+        return false;
+    }
+
+    const QString account = bareJid(accountJid);
+    const QString peer = bareJid(peerJid);
+    if (account.isEmpty() || peer.isEmpty() || messageId.isEmpty()) {
+        setError(error, QStringLiteral("A delivery update needs an account, peer and message ID"));
+        return false;
+    }
+
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral(
+        "UPDATE messages SET delivered = 1 "
+        "WHERE account_jid = ? AND conversation_jid = ? AND message_id = ? "
+        "AND outgoing = 1"));
+    query.addBindValue(account);
+    query.addBindValue(peer);
+    query.addBindValue(messageId);
+
+    if (query.exec())
+        return true;
+
+    setError(error, query.lastError().text());
+    return false;
+}
+
+int ChatHistoryStore::schemaVersion(QString *error) const
+{
+    if (error)
+        error->clear();
+    if (!isOpen()) {
+        setError(error, QStringLiteral("The local history database is not open"));
+        return 0;
+    }
+
+    QSqlQuery query(m_database);
+    if (!query.exec(QStringLiteral("PRAGMA user_version"))) {
+        setError(error, query.lastError().text());
+        return 0;
+    }
+    return query.next() ? query.value(0).toInt() : 0;
+}

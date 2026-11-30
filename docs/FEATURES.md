@@ -13,12 +13,12 @@ Legend:
 | Account sign-in | Implemented (basic) | One account at a time; credentials are passed to QXmpp and are not written to settings by this prototype. |
 | Account registration (XEP-0077) | Not implemented | No account-creation workflow. Public registration remains controlled by each server. |
 | Roster retrieval | Implemented (basic) | Initial roster and add/change/remove updates. |
-| Direct text chat | Implemented (basic) | Send/receive. Conversation history is memory-only except when fetched from server MAM. |
+| Direct text chat | Implemented (basic) | Send/receive. Successfully accepted incoming/outgoing messages and retrieved MAM messages are cached in the local SQLite history store. Offline outgoing queueing remains incomplete. |
 | Presence and subscriptions | Partial | Roster is available; full presence subscription, availability controls and contact approval workflows remain incomplete. |
 | Stable message identifiers | Implemented (basic) | Outgoing messages receive IDs and Origin IDs; IDs are used for de-duplication where available. |
 | Delivery receipts (XEP-0184) | Implemented (basic) | Direct messages request receipts; received receipts update the local delivery indicator. This means delivered to a client, not read by a person. |
 | Message Carbons (XEP-0280) | Library plumbing | QXmpp Carbon manager is registered. Multi-resource behaviour still needs interoperability tests. |
-| Message Archive Management (XEP-0313) | Implemented (partial) | User-triggered asynchronous retrieval in 50-result XEP-0059 pages, with per-conversation cursors, chronological merge and duplicate suppression. Uses QXmpp's task-based API, which attempts E2EE decryption when a suitable handler is configured; Asteria does not yet provide OMEMO key/session management. No date filters or persistent local cache. |
+| Message Archive Management (XEP-0313) | Implemented (partial) | User-triggered asynchronous retrieval in 50-result XEP-0059 pages, with per-conversation cursors, chronological merge and duplicate suppression. Retrieved messages are cached locally. Uses QXmpp's task-based API, which attempts E2EE decryption when a suitable handler is configured; Asteria does not yet provide OMEMO key/session management. Date filters and complete synchronisation remain incomplete. |
 | Multi-User Chat (XEP-0045) | Basic room management implemented | Join/leave, group messages, live participant nickname/JID/role/affiliation, subject and nickname changes when permitted, role-none participant removal when permitted, mediated invitation send/receive/accept/decline and password-aware invitation joining. Ban/affiliation management and room configuration UI remain incomplete. |
 | Service discovery (XEP-0030) | Basic MUC discovery | Lists advertised MUC services and queries a selected service's public room items. General entity discovery, info forms and arbitrary feature inspection remain incomplete. |
 | OMEMO (XEP-0384) | Not implemented | No Asteria device-key management, durable cryptographic store, trust decisions, verification UX or encryption enforcement. Do not treat chats as end-to-end encrypted. |
@@ -32,7 +32,7 @@ Legend:
 | User Mood / Activity / Tune (XEP-0107 / XEP-0108 / XEP-0118) | Not implemented | No PEP profile publishing or subscription UI for moods, activities or currently-playing music. |
 | HTTP File Upload and OOB file sharing (XEP-0363 / XEP-0066) | Implemented (basic) | Select a local file, upload through the server-advertised upload service, show progress/cancellation and send the HTTPS URL as OOB data. Incoming OOB HTTPS URLs have a manual save action with a 256 MiB cap, progress/cancellation and atomic save. The server and anyone with the upload link may access the uploaded copy. No previews or thumbnail handling yet. |
 | Jingle voice/video (XEP-0166 family) | Not implemented | Requires media backend, codec negotiation, permissions and platform-specific testing. |
-| Local persistent history | Not implemented | Message model is memory-only. MAM can be queried on demand when the server supports it. |
+| Local persistent history | Implemented (basic) | SQLite schema v1 stores messages per account and conversation, restores the most recent 500 messages on selection, and persists delivery-receipt state. Configurable retention, backup/export, migration tests beyond v1 and local search are incomplete. |
 | Multiple accounts | Not implemented | One active account. |
 | Background operation and desktop notifications | Not implemented | No always-on desktop process, OS notification integration or reliable wake/reconnect strategy. |
 | Accessibility, full RTL review and keyboard navigation | Early stage | QML includes basic layout mirroring; formal audits and platform accessibility testing remain. |
@@ -46,6 +46,7 @@ Legend:
 - TLS secures the client-to-server transport but is not end-to-end encryption.
 - OMEMO is not implemented and no encrypted status is shown.
 - MAM uses QXmpp's task-based retrieval API, which attempts end-to-end decryption when a suitable encryption handler is configured. Asteria does not yet implement OMEMO device/key/session management, so encrypted archive readability is not guaranteed.
+- Local chat history is stored in a SQLite database under the platform application-data directory. Message bodies are not database-encrypted in this iteration; rely on operating-system account protection and full-disk encryption where appropriate. This database is not an OMEMO secret store and must never contain private identity keys, pre-keys, sessions or trust material.
 - Delivery receipts indicate that a client acknowledged delivery. They are not read receipts.
 - HTTP uploads send a copy to the server's upload service. The upload is not end-to-end encrypted; anyone with the resulting link may be able to access it.
 - File downloads are manual, HTTPS-only and size-limited. Files are saved but never automatically opened.

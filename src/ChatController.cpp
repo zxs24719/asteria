@@ -54,6 +54,9 @@ ChatController::ChatController(QObject *parent)
     : QObject(parent), m_messages(this)
 {
     m_networkAccessManager = new QNetworkAccessManager(this);
+    QString historyError;
+    if (!m_historyStore.openDefault(&historyError))
+        setStatus(tr("Local history is unavailable: %1").arg(historyError));
     m_networkAccessManager->setCookieJar(new NoCookieJar);
 #if ASTERIA_WITH_QXMPP
     m_client = new QXmppClient(this);
@@ -163,8 +166,17 @@ ChatController::ChatController(QObject *parent)
     if (m_receiptManager) {
         connect(m_receiptManager, &QXmppMessageReceiptManager::messageDelivered,
                 this, [this](const QString &jid, const QString &id) {
-                    if (m_messages.markDelivered(jid, id))
-                        setStatus(tr("Message delivered"));
+                    if (m_messages.markDelivered(jid, id)) {
+                        QString historyError;
+                        if (!m_historyStore.isOpen()) {
+                            setStatus(tr("Message delivered, but local history is unavailable"));
+                        } else if (!m_historyStore.markDelivered(m_ownJid, jid, id, &historyError)) {
+                            setStatus(tr("Message delivered, but local history could not be updated: %1")
+                                          .arg(historyError));
+                        } else {
+                            setStatus(tr("Message delivered"));
+                        }
+                    }
                 });
     }
 
@@ -336,6 +348,8 @@ void ChatController::connectAccount(const QString &jid, const QString &password)
     setHistoryHasMore(false);
     setHistoryLoading(false);
     m_messages.clearAll();
+    if (!m_selectedPeer.isEmpty())
+        restoreLocalHistory(m_selectedPeer);
     emit contactsChanged();
     setConnecting(true);
     setConnected(false);
@@ -390,6 +404,7 @@ void ChatController::selectContact(const QString &jid)
         setHistoryLoading(false);
         m_selectedPeer = bareJid;
         m_messages.setConversation(m_selectedPeer);
+        restoreLocalHistory(m_selectedPeer);
         emit selectedPeerChanged();
     }
     setHistoryHasMore(m_archiveHasMoreByPeer.value(bareJid, false));
@@ -963,9 +978,9 @@ bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QStri
                 return;
             }
             const QString localSender = peer + u'/' + m_roomNicknames.value(peer);
-            m_messages.append({localSender, peer, text, id, sentAt,
-                               true, false, false, peer, outOfBandUrl});
             setStatus(tr("Message sent to room"));
+            appendMessage({localSender, peer, text, id, sentAt,
+                           true, false, false, peer, outOfBandUrl});
         });
     } else {
         setStatus(tr("Sending message…"));
@@ -974,9 +989,9 @@ bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QStri
                 setStatus(tr("Could not send message: %1").arg(error->description));
                 return;
             }
-            m_messages.append({m_ownJid, peer, text, id, sentAt,
-                               true, false, false, peer, outOfBandUrl});
             setStatus(tr("Message sent; awaiting delivery receipt"));
+            appendMessage({m_ownJid, peer, text, id, sentAt,
+                           true, false, false, peer, outOfBandUrl});
         });
     }
     return true;
@@ -1231,6 +1246,44 @@ void ChatController::cancelFileDownload()
     m_activeDownload->abort();
 }
 
+
+void ChatController::appendMessage(ChatMessage message)
+{
+    if (!m_messages.append(message))
+        return;
+
+    if (m_ownJid.isEmpty())
+        return;
+    if (!m_historyStore.isOpen()) {
+        setStatus(tr("Local history is unavailable; this message will not survive an application restart"));
+        return;
+    }
+
+    QString error;
+    if (!m_historyStore.saveMessage(m_ownJid, message, &error))
+        setStatus(tr("Could not save message to local history: %1").arg(error));
+}
+
+void ChatController::restoreLocalHistory(const QString &peer)
+{
+    if (m_ownJid.isEmpty() || peer.isEmpty())
+        return;
+    if (!m_historyStore.isOpen()) {
+        setStatus(tr("Local history is unavailable; previously saved messages could not be loaded"));
+        return;
+    }
+
+    QString error;
+    const auto messages = m_historyStore.loadMessages(m_ownJid, peer, 500, &error);
+    if (!error.isEmpty()) {
+        setStatus(tr("Could not load local history: %1").arg(error));
+        return;
+    }
+
+    for (const auto &message : messages)
+        m_messages.append(message);
+}
+
 #if ASTERIA_WITH_QXMPP
 QString messageBodyWithOutOfBandUrl(const QXmppMessage &message)
 {
@@ -1256,7 +1309,7 @@ void ChatController::appendArchivedMessage(const QXmppMessage &message, const QS
            : (message.stanzaIds().isEmpty() ? QString() : message.stanzaIds().constFirst().id));
     const QDateTime timestamp = message.stamp().isValid()
         ? message.stamp() : QDateTime::currentDateTimeUtc();
-    m_messages.append({message.from(), message.to(), body, stableId,
+    appendMessage({message.from(), message.to(), body, stableId,
                        timestamp, message.from().section(u'/', 0, 0) == m_ownJid,
                        false, true, peer, message.outOfBandUrl()});
 }
@@ -1293,7 +1346,7 @@ void ChatController::handleIncomingMessage(const QXmppMessage &message)
            : (message.stanzaIds().isEmpty() ? QString() : message.stanzaIds().constFirst().id));
     const QDateTime timestamp = message.stamp().isValid()
         ? message.stamp() : QDateTime::currentDateTimeUtc();
-    m_messages.append({from, message.to(), body, stableId,
+    appendMessage({from, message.to(), body, stableId,
                        timestamp, outgoing, false, false, conversationJid,
                        message.outOfBandUrl()});
 }
@@ -1316,7 +1369,7 @@ void ChatController::handleRoomMessage(const QString &roomJid, const QXmppMessag
     const QDateTime timestamp = message.stamp().isValid()
         ? message.stamp() : QDateTime::currentDateTimeUtc();
 
-    m_messages.append({message.from(), message.to(), body, stableId,
+    appendMessage({message.from(), message.to(), body, stableId,
                        timestamp, outgoing, false, false, roomJid,
                        message.outOfBandUrl()});
 #else
