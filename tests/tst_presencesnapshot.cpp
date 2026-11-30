@@ -25,12 +25,14 @@ private Q_SLOTS:
             QVariantMap {
                 {QStringLiteral("resource"), QStringLiteral("phone")},
                 {QStringLiteral("state"), QStringLiteral("away")},
+                {QStringLiteral("displayState"), QStringLiteral("Away")},
                 {QStringLiteral("statusText"), QStringLiteral("On the train")},
                 {QStringLiteral("priority"), 2}
             },
             QVariantMap {
                 {QStringLiteral("resource"), QStringLiteral("desktop")},
                 {QStringLiteral("state"), QStringLiteral("dnd")},
+                {QStringLiteral("displayState"), QStringLiteral("Do not disturb")},
                 {QStringLiteral("statusText"), QStringLiteral("Working")},
                 {QStringLiteral("priority"), 10}
             }
@@ -40,6 +42,8 @@ private Q_SLOTS:
         QCOMPARE(snapshot.value(QStringLiteral("state")).toString(), QStringLiteral("dnd"));
         QCOMPARE(snapshot.value(QStringLiteral("statusText")).toString(), QStringLiteral("Working"));
         QCOMPARE(snapshot.value(QStringLiteral("resourceCount")).toInt(), 2);
+        QVERIFY(snapshot.value(QStringLiteral("resourceSummary")).toString()
+                    .contains(QStringLiteral("desktop: Do not disturb")));
 
         const auto ordered = snapshot.value(QStringLiteral("resources")).toList();
         QCOMPARE(ordered.constFirst().toMap().value(QStringLiteral("resource")).toString(),
