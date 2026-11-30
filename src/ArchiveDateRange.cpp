@@ -1,7 +1,6 @@
 #include "ArchiveDateRange.h"
 
 #include <QDate>
-#include <QTime>
 
 namespace Asteria {
 namespace {
@@ -14,7 +13,7 @@ bool parseIsoDate(const QString &text, QDate *date)
     for (qsizetype i = 0; i < text.size(); ++i) {
         if (i == 4 || i == 7)
             continue;
-        if (!text.at(i).isDigit())
+        if (text.at(i) < u'0' || text.at(i) > u'9')
             return false;
     }
 

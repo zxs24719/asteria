@@ -1315,6 +1315,7 @@ void ChatController::fetchArchivedHistoryForRange(const QString &startDate,
         case Asteria::ArchiveDateRangeError::None:
             break;
         }
+        return;
     }
 
     if (!m_connected || !m_mamManager || m_selectedPeer.isEmpty()) {

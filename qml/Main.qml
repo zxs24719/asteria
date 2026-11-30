@@ -300,6 +300,7 @@ ApplicationWindow {
                         onClicked: {
                             window.historySearchBarOpen = !window.historySearchBarOpen
                             if (window.historySearchBarOpen) {
+                                window.archiveDateFilterBarOpen = false
                                 historySearchField.forceActiveFocus()
                             } else {
                                 historySearchField.text = ""
@@ -314,8 +315,12 @@ ApplicationWindow {
                         text: "📅"
                         onClicked: {
                             window.archiveDateFilterBarOpen = !window.archiveDateFilterBarOpen
-                            if (window.archiveDateFilterBarOpen)
+                            if (window.archiveDateFilterBarOpen) {
+                                window.historySearchBarOpen = false
+                                historySearchField.text = ""
+                                chat.clearLocalHistorySearch()
                                 archiveStartDateField.forceActiveFocus()
+                            }
                         }
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Filter archive history by UTC dates")
