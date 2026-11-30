@@ -349,7 +349,10 @@ void ChatController::connectAccount(const QString &jid, const QString &password)
     if (m_client->state() != QXmppClient::DisconnectedState)
         m_client->disconnectFromServer();
 
-    m_ownJid = cleanJid.section(u'/', 0, 0);
+    const QString nextOwnJid = cleanJid.section(u'/', 0, 0);
+    if (m_ownJid != nextOwnJid)
+        m_knownRoomJids.clear();
+    m_ownJid = nextOwnJid;
     emit ownJidChanged();
     ++m_historyRequestSerial;
     m_contacts.clear();
@@ -476,6 +479,11 @@ void ChatController::refreshRoomState()
 #endif
 }
 
+bool ChatController::isKnownRoomJid(const QString &jid) const
+{
+    return m_knownRoomJids.contains(jid.trimmed().section(u'/', 0, 0));
+}
+
 void ChatController::startChat(const QString &jid)
 {
     const QString bareJid = jid.trimmed().section(u'/', 0, 0);
@@ -525,6 +533,7 @@ void ChatController::joinRoomInternal(const QString &roomJid, const QString &nic
             }
 
             m_joinedRooms.insert(cleanRoom);
+            m_knownRoomJids.insert(cleanRoom);
             m_roomNicknames.insert(cleanRoom, cleanNickname);
             removeRoomInvitation(cleanRoom);
             if (!m_contacts.contains(cleanRoom)) {
@@ -954,7 +963,7 @@ bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QStri
         return false;
 #if ASTERIA_WITH_QXMPP
     if (!m_client || !m_client->isConnected()) {
-        if (isRoom) {
+        if (isRoom || m_knownRoomJids.contains(peer)) {
             setStatus(tr("Group messages cannot be queued while disconnected; rejoin the room first"));
             return false;
         }
