@@ -134,6 +134,10 @@ ChatController::ChatController(QObject *parent)
         setConnecting(false);
         setConnected(false);
         setHistoryLoading(false);
+        if (!m_subscriptionRequests.isEmpty()) {
+            m_subscriptionRequests.clear();
+            emit subscriptionRequestsChanged();
+        }
         // Keep the upload handle alive until its finished signal confirms
         // cancellation; its callback owns the final state transition.
         if (m_activeUpload)
@@ -177,6 +181,10 @@ ChatController::ChatController(QObject *parent)
         setConnecting(false);
         setConnected(false);
         setHistoryLoading(false);
+        if (!m_subscriptionRequests.isEmpty()) {
+            m_subscriptionRequests.clear();
+            emit subscriptionRequestsChanged();
+        }
         setStatus(tr("XMPP connection error (%1)").arg(static_cast<int>(error)));
     });
     connect(m_client, &QXmppClient::messageReceived,
