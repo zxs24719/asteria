@@ -23,6 +23,9 @@
 <message><source>Write a message…</source><translation>输入消息……</translation></message>
 <message><source>Send</source><translation>发送</translation></message>
 <message><source>Preferences</source><translation>偏好设置</translation></message>
+<message><source>Send displayed markers</source><translation>发送已显示标记</translation></message>
+<message><source>Let contacts know when their messages are visible in the open conversation</source><translation>当联系人的消息在当前打开的会话中可见时，通知对方</translation></message>
+<message><source>Displayed markers are off until you enable them. They are sent only for visible direct messages.</source><translation>已显示标记默认关闭。只有一对一会话中的消息实际可见时才会发送。</translation></message>
 <message><source>Interface language</source><translation>界面语言</translation></message>
 <message><source>A language may be selectable before its translation is contributed. Untranslated text falls back to English.</source><translation>某种语言可能已列入选择列表，但尚未有人提交翻译。未翻译的文本将回退到英语。</translation></message>
 <message><source>Disconnect account</source><translation>断开账户连接</translation></message>
