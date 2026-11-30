@@ -360,11 +360,15 @@ bool ChatHistoryStore::updateMessageStatus(const QString &accountJid, const QStr
     query.addBindValue(peer);
     query.addBindValue(messageId);
 
-    if (query.exec())
-        return true;
-
-    setError(error, query.lastError().text());
-    return false;
+    if (!query.exec()) {
+        setError(error, query.lastError().text());
+        return false;
+    }
+    if (query.numRowsAffected() == 0) {
+        setError(error, QStringLiteral("No matching outgoing message was found in local history"));
+        return false;
+    }
+    return true;
 }
 
 QVector<ChatMessage> ChatHistoryStore::loadQueuedMessages(const QString &accountJid,
