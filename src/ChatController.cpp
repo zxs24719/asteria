@@ -71,13 +71,19 @@ ChatController::ChatController(QObject *parent)
     m_httpUploadManager = m_client->addNewExtension<QXmppHttpUploadManager>();
 
     connect(m_client, &QXmppClient::connected, this, [this] {
+        m_connectedAccountJid = m_ownJid;
         setConnecting(false);
         setConnected(true);
         refreshMucServices();
         setStatus(tr("Connected securely; waiting for roster"));
+        flushQueuedMessages();
     });
     connect(m_client, &QXmppClient::disconnected, this, [this] {
         ++m_sessionGeneration;
+        if (!m_connectedAccountJid.isEmpty())
+            requeueSendingMessages(m_connectedAccountJid);
+        m_connectedAccountJid.clear();
+        m_outgoingSendGenerations.clear();
         setConnecting(false);
         setConnected(false);
         setHistoryLoading(false);
@@ -103,6 +109,11 @@ ChatController::ChatController(QObject *parent)
         setStatus(tr("Disconnected"));
     });
     connect(m_client, &QXmppClient::error, this, [this](QXmppClient::Error error) {
+        ++m_sessionGeneration;
+        if (!m_connectedAccountJid.isEmpty())
+            requeueSendingMessages(m_connectedAccountJid);
+        m_connectedAccountJid.clear();
+        m_outgoingSendGenerations.clear();
         setConnecting(false);
         setConnected(false);
         setHistoryLoading(false);
@@ -166,16 +177,17 @@ ChatController::ChatController(QObject *parent)
     if (m_receiptManager) {
         connect(m_receiptManager, &QXmppMessageReceiptManager::messageDelivered,
                 this, [this](const QString &jid, const QString &id) {
-                    if (m_messages.markDelivered(jid, id)) {
-                        QString historyError;
-                        if (!m_historyStore.isOpen()) {
-                            setStatus(tr("Message delivered, but local history is unavailable"));
-                        } else if (!m_historyStore.markDelivered(m_ownJid, jid, id, &historyError)) {
-                            setStatus(tr("Message delivered, but local history could not be updated: %1")
-                                          .arg(historyError));
-                        } else {
-                            setStatus(tr("Message delivered"));
-                        }
+                    const bool visibleMessageUpdated = m_messages.markDelivered(jid, id);
+                    QString historyError;
+                    const QString receiptAccount = m_connectedAccountJid.isEmpty()
+                        ? m_ownJid : m_connectedAccountJid;
+                    if (!m_historyStore.isOpen()) {
+                        setStatus(tr("Message delivered, but local history is unavailable"));
+                    } else if (!m_historyStore.markDelivered(receiptAccount, jid, id, &historyError)) {
+                        setStatus(tr("Message delivered, but local history could not be updated: %1")
+                                      .arg(historyError));
+                    } else if (visibleMessageUpdated) {
+                        setStatus(tr("Message delivered"));
                     }
                 });
     }
@@ -942,8 +954,22 @@ bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QStri
         return false;
 #if ASTERIA_WITH_QXMPP
     if (!m_client || !m_client->isConnected()) {
-        setStatus(tr("Not connected"));
-        return false;
+        if (isRoom) {
+            setStatus(tr("Group messages cannot be queued while disconnected; rejoin the room first"));
+            return false;
+        }
+        if (m_ownJid.isEmpty() || !m_historyStore.isOpen()) {
+            setStatus(tr("Cannot queue this message because local history is unavailable"));
+            return false;
+        }
+
+        const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        ChatMessage queued {m_ownJid, peer, text, id, QDateTime::currentDateTimeUtc(),
+                            true, false, false, peer, outOfBandUrl};
+        queued.status = ChatMessageStatus::Queued;
+        appendMessage(std::move(queued));
+        setStatus(tr("Message queued locally; it will be sent when the account reconnects"));
+        return true;
     }
 
     const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -983,20 +1009,16 @@ bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QStri
                            true, false, false, peer, outOfBandUrl});
         });
     } else {
-        setStatus(tr("Sending message…"));
-        m_client->send(std::move(message)).then(this, [this, peer, id, text, sentAt, outOfBandUrl](auto result) {
-            if (const auto *error = std::get_if<QXmppError>(&result)) {
-                setStatus(tr("Could not send message: %1").arg(error->description));
-                return;
-            }
-            setStatus(tr("Message sent; awaiting delivery receipt"));
-            appendMessage({m_ownJid, peer, text, id, sentAt,
-                           true, false, false, peer, outOfBandUrl});
-        });
+        ChatMessage outgoing {m_ownJid, peer, text, id, sentAt,
+                              true, false, false, peer, outOfBandUrl};
+        outgoing.status = ChatMessageStatus::Sending;
+        appendMessage(outgoing);
+        sendQueuedMessage(outgoing);
     }
     return true;
 #else
     Q_UNUSED(isRoom)
+    Q_UNUSED(outOfBandUrl)
     setStatus(tr("XMPP support is unavailable in this build"));
     return false;
 #endif
@@ -1247,8 +1269,113 @@ void ChatController::cancelFileDownload()
 }
 
 
+void ChatController::flushQueuedMessages()
+{
+#if ASTERIA_WITH_QXMPP
+    if (!m_client || !m_client->isConnected() || m_ownJid.isEmpty()
+        || !m_historyStore.isOpen())
+        return;
+
+    QString error;
+    const auto queuedMessages = m_historyStore.loadQueuedMessages(m_ownJid, 250, &error);
+    if (!error.isEmpty()) {
+        setStatus(tr("Could not load queued messages: %1").arg(error));
+        return;
+    }
+    for (const auto &message : queuedMessages)
+        sendQueuedMessage(message);
+#endif
+}
+
+void ChatController::sendQueuedMessage(const ChatMessage &message)
+{
+#if ASTERIA_WITH_QXMPP
+    if (!m_client || !m_client->isConnected() || !message.outgoing
+        || message.id.isEmpty() || message.to.isEmpty()
+        || m_outgoingSendGenerations.contains(message.id))
+        return;
+
+    const QString peer = message.to.section(u'/', 0, 0);
+    const quint64 generation = m_sessionGeneration;
+    if (m_historyStore.isOpen()) {
+        QString historyError;
+        if (!m_historyStore.updateMessageStatus(m_ownJid, peer, message.id,
+                                                ChatMessageStatus::Sending, &historyError)) {
+            setStatus(tr("Could not update queued message state: %1").arg(historyError));
+            return;
+        }
+    }
+
+    m_messages.setMessageStatus(peer, message.id, ChatMessageStatus::Sending);
+    m_outgoingSendGenerations.insert(message.id, generation);
+
+    QXmppMessage stanza;
+    stanza.setTo(peer);
+    stanza.setBody(message.body);
+    stanza.setId(message.id);
+    stanza.setOriginId(message.id);
+    stanza.setType(QXmppMessage::Chat);
+    stanza.setReceiptRequested(true);
+    if (!message.outOfBandUrl.isEmpty())
+        stanza.setOutOfBandUrl(message.outOfBandUrl);
+
+    m_client->send(std::move(stanza)).then(
+        this, [this, peer, id = message.id, generation](auto result) {
+            if (m_outgoingSendGenerations.value(id, 0) != generation)
+                return;
+            m_outgoingSendGenerations.remove(id);
+            if (generation != m_sessionGeneration || !m_client || !m_client->isConnected())
+                return;
+
+            ChatMessageStatus nextStatus = ChatMessageStatus::Sent;
+            QString nextText = tr("Message sent; awaiting delivery receipt");
+            if (const auto *error = std::get_if<QXmppError>(&result)) {
+                nextStatus = ChatMessageStatus::Failed;
+                nextText = tr("Could not send message: %1").arg(error->description);
+            }
+
+            QString historyError;
+            if (m_historyStore.isOpen()
+                && !m_historyStore.updateMessageStatus(m_ownJid, peer, id,
+                                                       nextStatus, &historyError)) {
+                setStatus(tr("Message state could not be saved: %1").arg(historyError));
+                return;
+            }
+            m_messages.setMessageStatus(peer, id, nextStatus);
+            setStatus(nextText);
+        });
+#else
+    Q_UNUSED(message)
+#endif
+}
+
+void ChatController::requeueSendingMessages(const QString &accountJid)
+{
+    if (accountJid.isEmpty() || !m_historyStore.isOpen())
+        return;
+
+    QString error;
+    if (!m_historyStore.requeueSendingMessages(accountJid, &error)) {
+        setStatus(tr("Could not recover queued messages: %1").arg(error));
+        return;
+    }
+
+    const auto queuedMessages = m_historyStore.loadQueuedMessages(accountJid, 1000, &error);
+    if (!error.isEmpty()) {
+        setStatus(tr("Could not reload queued messages: %1").arg(error));
+        return;
+    }
+    for (const auto &message : queuedMessages)
+        m_messages.setMessageStatus(message.to, message.id, ChatMessageStatus::Queued);
+}
+
 void ChatController::appendMessage(ChatMessage message)
 {
+    if (message.delivered)
+        message.status = ChatMessageStatus::Delivered;
+    else if (!message.outgoing)
+        message.status = ChatMessageStatus::Received;
+
     if (!m_messages.append(message))
         return;
 
