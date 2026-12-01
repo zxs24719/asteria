@@ -43,6 +43,7 @@ qt_add_executable(AsteriaXMPP
     src/main.cpp
     src/ChatController.cpp
     src/ChatController.h
+    src/ConnectionPreferences.h
     src/ChatHistoryStore.cpp
     src/ChatHistoryStore.h
     src/MessageModel.cpp

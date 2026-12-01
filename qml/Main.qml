@@ -812,6 +812,29 @@ ApplicationWindow {
                 wrapMode: Text.WordWrap
                 font.pixelSize: 10
             }
+            Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Reconnect automatically")
+                    color: window.ink
+                    wrapMode: Text.WordWrap
+                }
+                Switch {
+                    checked: chat.automaticReconnectEnabled
+                    onToggled: chat.setAutomaticReconnectEnabled(checked)
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Allow QXmpp to retry after an unexpected connection loss")
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Enabled by default. This preference is applied the next time you connect to an account. Disconnecting manually does not start a new connection.")
+                color: window.muted
+                wrapMode: Text.WordWrap
+                font.pixelSize: 10
+            }
             Button {
                 Layout.fillWidth: true
                 text: qsTr("Presence requests (%1)").arg(chat.subscriptionRequests.length)

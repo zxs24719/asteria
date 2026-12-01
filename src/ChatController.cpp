@@ -1,4 +1,5 @@
 #include "ChatController.h"
+#include "ConnectionPreferences.h"
 #include "ArchiveDateRange.h"
 #include "LanguageCatalog.h"
 #include "PresenceSnapshot.h"
@@ -153,6 +154,7 @@ ChatController::ChatController(QObject *parent)
     : QObject(parent), m_messages(this), m_historySearchResults(this)
 {
     m_networkAccessManager = new QNetworkAccessManager(this);
+    m_automaticReconnectEnabled = Asteria::automaticReconnectEnabled(QSettings());
     m_sendDisplayedMarkersEnabled = QSettings().value(
         QStringLiteral("privacy/sendDisplayedMarkers"), false).toBool();
     m_shareOperatingSystemInfo = QSettings().value(
@@ -739,11 +741,22 @@ void ChatController::connectAccount(const QString &jid, const QString &password)
     QXmppConfiguration configuration;
     configuration.setJid(cleanJid);
     configuration.setPassword(password);
+    configuration.setAutoReconnectionEnabled(m_automaticReconnectEnabled);
     m_client->connectToServer(configuration, initialPresence);
 #else
     Q_UNUSED(password)
     setStatus(tr("QXmpp was not found at build time. Install QXmpp and rebuild."));
 #endif
+}
+
+void ChatController::setAutomaticReconnectEnabled(bool enabled)
+{
+    if (m_automaticReconnectEnabled == enabled)
+        return;
+    m_automaticReconnectEnabled = enabled;
+    QSettings settings;
+    Asteria::storeAutomaticReconnectPreference(settings, enabled);
+    emit automaticReconnectEnabledChanged();
 }
 
 void ChatController::setRememberAccountPassword(bool enabled)

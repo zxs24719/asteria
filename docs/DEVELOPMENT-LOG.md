@@ -131,3 +131,10 @@ This file records verified repository work so a later development session can re
 - Manual retry and successful delivery clear the stale failure summary. Import/export carries the optional failureReason field; older v1 JSON Lines exports remain importable without it.
 - Added regression coverage for failure detail persistence across restart, clearing on retry, model-role exposure and schema migration.
 - Added structured GitHub Issue Forms for bug reports, feature requests, protocol interoperability and build/platform failures, plus guidance for actionable reproduction reports and safe log redaction.
+
+
+### P1: User-controlled automatic reconnection
+
+- Added a persisted Preferences switch for QXmpp automatic reconnection after unexpected connection loss. It defaults to enabled, matching QXmpp's default policy, and is explicitly applied to each newly created connection configuration.
+- The UI explains that the setting takes effect on the next account connection and that manually disconnecting remains a user-controlled action.
+- Added a small connection-preference adapter and tests covering its default and persistence. The production connection path passes the stored preference to QXmppConfiguration. Network-change-aware retry tuning and multi-server reconnect interoperability remain outstanding.

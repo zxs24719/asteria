@@ -60,3 +60,13 @@ target_include_directories(tst_secretstore PRIVATE ../src)
 target_link_libraries(tst_secretstore PRIVATE Qt6::Core Qt6::Test PkgConfig::SODIUM)
 
 add_test(NAME secret-store COMMAND tst_secretstore)
+
+
+qt_add_executable(tst_connectionpreferences
+    tst_connectionpreferences.cpp
+    ../src/ConnectionPreferences.h
+)
+target_include_directories(tst_connectionpreferences PRIVATE ../src)
+target_link_libraries(tst_connectionpreferences PRIVATE Qt6::Core Qt6::Test)
+
+add_test(NAME connection-preferences COMMAND tst_connectionpreferences)

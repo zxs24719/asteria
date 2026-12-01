@@ -34,6 +34,7 @@ class ChatController final : public QObject
     Q_OBJECT
     Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
     Q_PROPERTY(bool connecting READ connecting NOTIFY connectingChanged)
+    Q_PROPERTY(bool automaticReconnectEnabled READ automaticReconnectEnabled NOTIFY automaticReconnectEnabledChanged)
     Q_PROPERTY(bool historyLoading READ historyLoading NOTIFY historyLoadingChanged)
     Q_PROPERTY(bool historyHasMore READ historyHasMore NOTIFY historyHasMoreChanged)
     Q_PROPERTY(bool historySearchActive READ historySearchActive NOTIFY historySearchChanged)
@@ -79,6 +80,7 @@ public:
     ~ChatController() override;
 
     bool connected() const { return m_connected; }
+    bool automaticReconnectEnabled() const { return m_automaticReconnectEnabled; }
     bool connecting() const { return m_connecting; }
     bool historyLoading() const { return m_historyLoading; }
     bool historyHasMore() const { return m_historyHasMore; }
@@ -130,6 +132,7 @@ public:
     void setQmlEngine(QQmlEngine *engine);
 
     Q_INVOKABLE void connectAccount(const QString &jid, const QString &password);
+    Q_INVOKABLE void setAutomaticReconnectEnabled(bool enabled);
     Q_INVOKABLE void disconnectAccount();
     Q_INVOKABLE void selectContact(const QString &jid);
     Q_INVOKABLE bool isKnownRoomJid(const QString &jid) const;
@@ -179,6 +182,7 @@ public:
 signals:
     void connectedChanged();
     void connectingChanged();
+    void automaticReconnectEnabledChanged();
     void historyLoadingChanged();
     void historyHasMoreChanged();
     void historySearchChanged();
@@ -307,6 +311,7 @@ private:
     QQmlEngine *m_engine = nullptr;
     bool m_connected = false;
     bool m_connecting = false;
+    bool m_automaticReconnectEnabled = true;
     bool m_historyLoading = false;
     bool m_historyHasMore = false;
     bool m_historySearchActive = false;
