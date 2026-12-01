@@ -532,16 +532,6 @@ ApplicationWindow {
                             implicitHeight: bubbleColumn.implicitHeight + 20
                             radius: 15
                             color: outgoing ? "#6658d3" : "#f1f3f8"
-                            TapHandler {
-                                enabled: chat.historySearchActive && historyRowId > 0
-                                onTapped: {
-                                    const targetRow = chat.openLocalHistorySearchResult(historyRowId)
-                                    if (targetRow >= 0)
-                                        Qt.callLater(function() {
-                                            messageList.positionViewAtIndex(targetRow, ListView.Center)
-                                        })
-                                }
-                            }
                             ColumnLayout {
                                 id: bubbleColumn
                                 anchors.fill: parent
@@ -555,6 +545,18 @@ ApplicationWindow {
                                     wrapMode: Text.Wrap
                                     font.pixelSize: 14
                                     textFormat: Text.PlainText
+                                }
+                                Button {
+                                    visible: chat.historySearchActive
+                                    text: qsTr("Open in conversation")
+                                    Layout.alignment: Qt.AlignLeft
+                                    onClicked: {
+                                        const targetRow = chat.openLocalHistorySearchResult(historyRowId)
+                                        if (targetRow >= 0)
+                                            Qt.callLater(function() {
+                                                messageList.positionViewAtIndex(targetRow, ListView.Center)
+                                            })
+                                    }
                                 }
                                 Button {
                                     visible: outOfBandUrl.toLowerCase().startsWith("https://")

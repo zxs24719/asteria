@@ -487,6 +487,11 @@ void ChatController::connectAccount(const QString &jid, const QString &password)
 #if ASTERIA_WITH_QXMPP
     if (m_client->state() != QXmppClient::DisconnectedState)
         m_client->disconnectFromServer();
+    clearLocalHistorySearch();
+    if (m_historyContextActive) {
+        m_historyContextActive = false;
+        emit historyContextChanged();
+    }
 
     const QString nextOwnJid = cleanJid.section(u'/', 0, 0);
     if (m_ownJid != nextOwnJid) {
