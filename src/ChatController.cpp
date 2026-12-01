@@ -723,6 +723,11 @@ void ChatController::connectAccount(const QString &jid, const QString &password)
         m_pendingCredentialPassword = password;
     }
     if (m_ownJid != nextOwnJid) {
+        // Retry state is scoped to the active account, never carry it across accounts.
+        m_messageRetryTimer.stop();
+        m_pendingAutomaticRetries.clear();
+        m_automaticRetryDueMs.clear();
+        m_automaticRetryAttempts.clear();
         m_knownRoomJids.clear();
         m_ownPresenceStatus = QStringLiteral("online");
         m_ownPresenceText.clear();
