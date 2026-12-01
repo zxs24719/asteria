@@ -4,6 +4,16 @@ This file records verified repository work so a later development session can re
 
 ## 2026-12-01
 
+### P1: Initial sensitive-data storage core
+
+- Added a provider-neutral `SecretStore` interface for storing, retrieving and removing named secrets.
+- Added a file-backed store with explicit plaintext and passphrase-encrypted modes; creating a store requires the caller to choose a mode and there is no automatic plaintext fallback.
+- The encrypted format uses libsodium Argon2id with interactive work limits and XChaCha20-Poly1305 authenticated encryption. The versioned header is authenticated as associated data, and each rewrite uses a fresh salt and nonce.
+- Rewrites use `QSaveFile` with direct-write fallback disabled. On Unix, the output requests owner-only read/write permissions.
+- Added tests for binary data round-tripping, overwrite/removal, wrong passphrases, ciphertext tampering, invalid format versions, explicit plaintext storage and Unix permissions.
+- Added libsodium as a build dependency and documented it.
+- GNU/Linux Secret Service, KeePassXC, Android Keystore, first-run/provider UI, provider migration and integration with account sign-in or OMEMO remain outstanding. Account passwords are still not persisted.
+
 ### P1: Explicit XMPP client identity and operating-system disclosure control
 
 - Reuse QXmpp's built-in Service Discovery and Software Version managers instead of registering a second discovery manager.
