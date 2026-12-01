@@ -51,6 +51,8 @@ class ChatController final : public QObject
     Q_PROPERTY(bool sendDisplayedMarkersEnabled READ sendDisplayedMarkersEnabled NOTIFY sendDisplayedMarkersEnabledChanged)
     Q_PROPERTY(bool shareOperatingSystemInfo READ shareOperatingSystemInfo NOTIFY shareOperatingSystemInfoChanged)
     Q_PROPERTY(bool systemKeyringSupported READ systemKeyringSupported CONSTANT)
+    Q_PROPERTY(QString credentialProvider READ credentialProvider NOTIFY credentialProviderChanged)
+    Q_PROPERTY(bool credentialVaultExists READ credentialVaultExists NOTIFY credentialProviderChanged)
     Q_PROPERTY(bool rememberAccountPassword READ rememberAccountPassword NOTIFY rememberAccountPasswordChanged)
     Q_PROPERTY(QString lastAccountJid READ lastAccountJid NOTIFY lastAccountJidChanged)
     Q_PROPERTY(bool selectedIsRoom READ selectedIsRoom NOTIFY selectedIsRoomChanged)
@@ -107,6 +109,8 @@ public:
         return false;
 #endif
     }
+    QString credentialProvider() const { return m_credentialProvider; }
+    bool credentialVaultExists() const;
     bool rememberAccountPassword() const { return m_rememberAccountPassword; }
     QString lastAccountJid() const { return m_lastAccountJid; }
     bool selectedIsRoom() const { return m_selectedIsRoom; }
@@ -138,7 +142,9 @@ public:
 
     void setQmlEngine(QQmlEngine *engine);
 
-    Q_INVOKABLE void connectAccount(const QString &jid, const QString &password);
+    Q_INVOKABLE void connectAccount(const QString &jid, const QString &password,
+                                    const QString &vaultPassphrase = QString(),
+                                    const QString &vaultPassphraseConfirmation = QString());
     Q_INVOKABLE void setAutomaticReconnectEnabled(bool enabled);
     Q_INVOKABLE void disconnectAccount();
     Q_INVOKABLE void selectContact(const QString &jid);
@@ -177,9 +183,12 @@ public:
                                           const QString &markerId);
     Q_INVOKABLE void setSendDisplayedMarkersEnabled(bool enabled);
     Q_INVOKABLE void setShareOperatingSystemInfo(bool enabled);
+    Q_INVOKABLE void setCredentialProvider(const QString &provider);
     Q_INVOKABLE void setRememberAccountPassword(bool enabled);
-    Q_INVOKABLE void requestRememberedPassword(const QString &jid);
-    Q_INVOKABLE void forgetRememberedPassword(const QString &jid);
+    Q_INVOKABLE void requestRememberedPassword(const QString &jid,
+                                               const QString &unlockCredential = QString());
+    Q_INVOKABLE void forgetRememberedPassword(const QString &jid,
+                                              const QString &unlockCredential = QString());
     Q_INVOKABLE bool sendMessage(const QString &body);
     Q_INVOKABLE bool retryMessage(const QString &messageId);
     Q_INVOKABLE void uploadFile(const QUrl &localFileUrl);
@@ -202,6 +211,7 @@ signals:
     void carbonEnabledChanged();
     void sendDisplayedMarkersEnabledChanged();
     void shareOperatingSystemInfoChanged();
+    void credentialProviderChanged();
     void rememberAccountPasswordChanged();
     void lastAccountJidChanged();
     void rememberedPasswordRetrieved(const QString &jid, const QString &password,
@@ -253,7 +263,7 @@ private:
     void setDownloading(bool downloading);
     void setDownloadProgress(qreal progress);
     void writeDownloadChunk();
-    bool sendMessageTo(const QString &peer, bool isRoom, const QString &body, const QString &outOfBandUrl = {});
+    bool sendMessageTo(const QString &peer, bool isRoom, const QString &body, const QString &outOfBandUrl = QString());
     void refreshRoster();
     QString presenceDisplayName(const QString &state) const;
     void refreshContactPresence(const QString &bareJid);
@@ -294,6 +304,9 @@ private:
     QString m_lastAccountJid;
     QString m_pendingCredentialJid;
     QString m_pendingCredentialPassword;
+    QString m_pendingCredentialPassphrase;
+    QString m_pendingCredentialProvider;
+    QString m_credentialProvider;
     QHash<QString, quint64> m_outgoingSendGenerations;
     QElapsedTimer m_messageRetryClock;
     QTimer m_messageRetryTimer;
