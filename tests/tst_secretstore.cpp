@@ -33,6 +33,65 @@ private Q_SLOTS:
                                            QStringLiteral("../password")).isEmpty());
     }
 
+    void sharedVaultKeepsAccountCredentialsIsolated()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("shared-vault.bin"));
+        FileSecretStore store(path);
+        const QByteArray passphrase("shared account vault test passphrase");
+
+        const QString aliceIdentifier = secretIdentifierForAccount(
+            QStringLiteral("alice@example.org"), QStringLiteral("xmpp-password"));
+        const QString bobIdentifier = secretIdentifierForAccount(
+            QStringLiteral("bob@example.org"), QStringLiteral("xmpp-password"));
+        QVERIFY(!aliceIdentifier.isEmpty());
+        QVERIFY(!bobIdentifier.isEmpty());
+        QVERIFY(aliceIdentifier != bobIdentifier);
+        QVERIFY(!aliceIdentifier.contains(QStringLiteral("alice@example.org")));
+        QVERIFY(!bobIdentifier.contains(QStringLiteral("bob@example.org")));
+
+        QString error;
+        QVERIFY2(store.create(FileSecretStore::ProtectionMode::Passphrase,
+                              passphrase, &error), qPrintable(error));
+        QVERIFY2(store.setSecret(aliceIdentifier, QByteArray("alice account password"),
+                                 passphrase, &error), qPrintable(error));
+        QVERIFY2(store.setSecret(bobIdentifier, QByteArray("bob account password"),
+                                 passphrase, &error), qPrintable(error));
+
+        QByteArray recovered;
+        QVERIFY2(store.secret(aliceIdentifier, passphrase, &recovered, &error),
+                 qPrintable(error));
+        QCOMPARE(recovered, QByteArray("alice account password"));
+        QVERIFY2(store.secret(bobIdentifier, passphrase, &recovered, &error),
+                 qPrintable(error));
+        QCOMPARE(recovered, QByteArray("bob account password"));
+    }
+
+    void missingVaultFailsClosedWithoutCreatingAFile()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("missing-vault.bin"));
+        FileSecretStore store(path);
+        const QByteArray passphrase("missing vault test passphrase");
+        const QString identifier = secretIdentifierForAccount(
+            QStringLiteral("alice@example.org"), QStringLiteral("xmpp-password"));
+
+        QString error;
+        QByteArray recovered("stale output must be cleared");
+        QVERIFY(!store.secret(identifier, passphrase, &recovered, &error));
+        QVERIFY(recovered.isEmpty());
+        QVERIFY(!error.isEmpty());
+        QVERIFY(!QFileInfo::exists(path));
+
+        error.clear();
+        QVERIFY(!store.setSecret(identifier, QByteArray("must not create a vault"),
+                                 passphrase, &error));
+        QVERIFY(!error.isEmpty());
+        QVERIFY(!QFileInfo::exists(path));
+    }
+
     void encryptedStoreRoundTripsAndReplacesSecrets()
     {
         QTemporaryDir directory;
