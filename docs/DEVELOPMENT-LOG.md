@@ -21,7 +21,7 @@ This file records verified repository work so a later development session can re
 - Rewrites use `QSaveFile` with direct-write fallback disabled. On Unix, the output requests owner-only read/write permissions.
 - Added tests for binary data round-tripping, overwrite/removal, wrong passphrases, ciphertext tampering, invalid format versions, explicit plaintext storage and Unix permissions.
 - Added libsodium as a build dependency and documented it.
-- Application-default selection and account integration for the GNU/Linux Secret Service adapter, separately selectable KeePassXC, Android Keystore, first-run/provider UI, provider migration and integration with account sign-in or OMEMO remain outstanding. Account passwords are still not persisted.
+- GNU/Linux account sign-in now integrates with Secret Service on an explicit opt-in basis. Separately selectable KeePassXC, Android Keystore, first-run/provider UI for the encrypted/plaintext vault, provider migration, other-platform credential persistence and OMEMO integration remain outstanding.
 
 ### P1: Explicit XMPP client identity and operating-system disclosure control
 
