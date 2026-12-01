@@ -1,0 +1,67 @@
+#pragma once
+
+#include <QByteArray>
+#include <QByteArrayView>
+#include <QString>
+
+class SecretStore
+{
+public:
+    virtual ~SecretStore() = default;
+
+    virtual bool setSecret(const QString &identifier,
+                           QByteArrayView secret,
+                           QByteArrayView unlockCredential,
+                           QString *error = nullptr) = 0;
+    virtual bool secret(const QString &identifier,
+                        QByteArrayView unlockCredential,
+                        QByteArray *value,
+                        QString *error = nullptr) const = 0;
+    virtual bool removeSecret(const QString &identifier,
+                              QByteArrayView unlockCredential,
+                              QString *error = nullptr) = 0;
+};
+
+class FileSecretStore final : public SecretStore
+{
+public:
+    enum class ProtectionMode {
+        Plaintext,
+        Passphrase
+    };
+
+    explicit FileSecretStore(QString filePath);
+
+    // Creation is deliberately explicit. There is no implicit plaintext fallback.
+    bool create(ProtectionMode mode,
+                QByteArrayView passphrase = {},
+                QString *error = nullptr) const;
+
+    bool protectionMode(ProtectionMode *mode, QString *error = nullptr) const;
+
+    bool setSecret(const QString &identifier,
+                   QByteArrayView secret,
+                   QByteArrayView unlockCredential,
+                   QString *error = nullptr) override;
+    bool secret(const QString &identifier,
+                QByteArrayView unlockCredential,
+                QByteArray *value,
+                QString *error = nullptr) const override;
+    bool removeSecret(const QString &identifier,
+                      QByteArrayView unlockCredential,
+                      QString *error = nullptr) override;
+
+    QString filePath() const { return m_filePath; }
+
+private:
+    bool readEntries(ProtectionMode *mode,
+                     QByteArrayView unlockCredential,
+                     QByteArray *payload,
+                     QString *error) const;
+    bool writeEntries(ProtectionMode mode,
+                      const QJsonObject &entries,
+                      QByteArrayView unlockCredential,
+                      QString *error) const;
+
+    QString m_filePath;
+};
