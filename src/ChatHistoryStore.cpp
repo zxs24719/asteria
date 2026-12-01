@@ -712,6 +712,7 @@ bool ChatHistoryStore::requeueFailedMessage(const QString &accountJid,
         return false;
     }
     if (!select.next()) {
+        select.finish();
         setError(error, QStringLiteral("The message is not eligible for retry"));
         m_database.rollback();
         return false;
@@ -751,11 +752,13 @@ bool ChatHistoryStore::requeueFailedMessage(const QString &accountJid,
         return false;
     }
     if (update.numRowsAffected() != 1) {
+        update.finish();
         setError(error, QStringLiteral("The failed message changed before it could be queued"));
         m_database.rollback();
         return false;
     }
-    if (!m_database.commit()) {
+    update.finish();
+    if (!m_database.commit())
         setError(error, m_database.lastError().text());
         m_database.rollback();
         return false;
