@@ -8,6 +8,7 @@
 - `FileSecretStore` implements two explicitly selected modes: a plaintext file, or a passphrase-encrypted vault.
 - The encrypted format uses libsodium Argon2id (interactive work limits) and XChaCha20-Poly1305 authenticated encryption. Each rewrite uses a fresh random salt and nonce; the format header is authenticated as associated data.
 - Writes use `QSaveFile` with direct-write fallback disabled. On Unix, the file requests owner-only read/write permissions.
+- Account-vault reads, writes and removals are serialised both within the process and across cooperating Asteria instances. A path-specific `QLockFile` is acquired with a five-second timeout; Qt's stale-lock handling is enabled for these short-lived operations.
 - Unit tests cover binary round-tripping, replacement and removal, wrong passphrases, tamper detection, invalid headers, explicit plaintext creation and Unix permissions.
 - A GNU/Linux adapter using libsecret and the Freedesktop Secret Service API is present and is now used by the account sign-in flow when the user opts in to remembering their password. Reads, writes and deletion run through Qt Concurrent workers, keeping libsecret's synchronous calls off the Qt Quick UI thread. The system keyring is never silently replaced by a file backend.
 - The login dialog remembers the last-used JID (not its password) in QSettings. Saved credentials are looked up only when the user has enabled the opt-in preference, and may be explicitly forgotten from the dialog.

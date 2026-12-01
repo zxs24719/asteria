@@ -174,3 +174,11 @@ This file records verified repository work so a later development session can re
 - Changing the provider or opting out while a connection is still pending clears the queued credential, so a later connection success cannot unexpectedly persist a password under an earlier preference.
 - A missing vault is created only after a successful sign-in with password saving explicitly enabled and matching passphrase confirmation. Existing vaults must be passphrase-encrypted; an existing plaintext or corrupt file is never silently replaced or used as a fallback.
 - Updated Roadmap, feature status, secret-storage design and README. GNU/Linux CI covers the integration; Windows, macOS, Android and HarmonyOS builds, KeePassXC selection, provider migration, and OMEMO key storage remain outstanding.
+
+
+### P1: Cross-process credential-vault file locking
+
+- Added a path-specific `QLockFile` guard around account-password vault reads, writes and removals. The existing process-local mutex remains in place; the file lock prevents two cooperating Asteria instances from racing through read-modify-write updates.
+- Lock acquisition waits at most five seconds. Busy and permission failures return explicit errors rather than proceeding without a lock. Qt's stale-lock handling remains enabled for this short-lived operation.
+- Added Qt Test coverage for exclusive access to one vault path, lock release after scope exit, and independent locks for separate vault files.
+- Updated the Roadmap, feature ledger and secret-storage design. This serialises Asteria instances; it does not protect against an unrelated program that edits the vault without using the same lock protocol.
