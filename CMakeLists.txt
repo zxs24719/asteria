@@ -51,6 +51,8 @@ qt_add_executable(AsteriaXMPP
     src/LanguageCatalog.h
 )
 
+target_compile_definitions(AsteriaXMPP PRIVATE ASTERIA_VERSION="${PROJECT_VERSION}")
+
 qt_add_qml_module(AsteriaXMPP
     URI Asteria
     VERSION 1.0
