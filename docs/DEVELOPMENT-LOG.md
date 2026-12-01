@@ -138,3 +138,10 @@ This file records verified repository work so a later development session can re
 - Added a persisted Preferences switch for QXmpp automatic reconnection after unexpected connection loss. It defaults to enabled, matching QXmpp's default policy, and is explicitly applied to each newly created connection configuration.
 - The UI explains that the setting takes effect on the next account connection and that manually disconnecting remains a user-controlled action.
 - Added a small connection-preference adapter and tests covering its default and persistence. The production connection path passes the stored preference to QXmppConfiguration. Network-change-aware retry tuning and multi-server reconnect interoperability remain outstanding.
+
+
+### P1: Typed direct-message send-failure classification
+
+- Use QXmpp's typed `SendError` values instead of matching human-readable error text: socket-write and disconnected errors are labelled as temporary connection failures, encryption errors are separated for user attention, and unrecognised errors remain explicitly unclassified.
+- Include the category in the existing bounded, persisted failure diagnostic shown below the failed message. This does not auto-retry a failed message; the user must deliberately retry after addressing the cause, preserving the existing at-least-once warning.
+- Added pure unit tests for all categories, including conservative handling of unknown error kinds. Updated the roadmap and feature ledger to keep network-change-aware retry scheduling as outstanding work.

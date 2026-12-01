@@ -2,6 +2,7 @@
 #include "ConnectionPreferences.h"
 #include "ArchiveDateRange.h"
 #include "LanguageCatalog.h"
+#include "MessageSendFailure.h"
 #include "PresenceSnapshot.h"
 #include "SecretStore.h"
 
@@ -2365,9 +2366,39 @@ void ChatController::sendQueuedMessage(const ChatMessage &message)
             QString failureReason;
             if (const auto *error = std::get_if<QXmppError>(&result)) {
                 nextStatus = ChatMessageStatus::Failed;
-                failureReason = error->description.simplified().left(512);
-                if (failureReason.isEmpty())
-                    failureReason = tr("The server did not provide additional error details");
+                const QString detail = error->description.simplified().left(440);
+                const QString diagnostic = detail.isEmpty()
+                    ? tr("No additional error details were provided")
+                    : detail;
+
+                Asteria::MessageSendErrorKind errorKind =
+                    Asteria::MessageSendErrorKind::Unknown;
+                if (const auto typedError = error->value<QXmpp::SendError>()) {
+                    switch (*typedError) {
+                    case QXmpp::SendError::SocketWriteError:
+                        errorKind = Asteria::MessageSendErrorKind::SocketWrite;
+                        break;
+                    case QXmpp::SendError::Disconnected:
+                        errorKind = Asteria::MessageSendErrorKind::Disconnected;
+                        break;
+                    case QXmpp::SendError::EncryptionError:
+                        errorKind = Asteria::MessageSendErrorKind::Encryption;
+                        break;
+                    }
+                }
+
+                switch (Asteria::classifyMessageSendFailure(errorKind)) {
+                case Asteria::MessageSendFailureCategory::TemporaryConnection:
+                    failureReason = tr("Temporary connection failure: %1").arg(diagnostic);
+                    break;
+                case Asteria::MessageSendFailureCategory::EncryptionRequiresAttention:
+                    failureReason = tr("Encryption failure: %1").arg(diagnostic);
+                    break;
+                case Asteria::MessageSendFailureCategory::Unclassified:
+                    failureReason = tr("Unclassified send failure: %1").arg(diagnostic);
+                    break;
+                }
+                failureReason = failureReason.left(512);
                 nextText = tr("Could not send message: %1").arg(failureReason);
             }
 
