@@ -14,7 +14,7 @@ private Q_SLOTS:
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const QString vaultPath = directory.filePath(QStringLiteral("credentials.vault"));
-        const QString lockPath = vaultPath + QStringLiteral(".lock"));
+        const QString lockPath = vaultPath + QStringLiteral(".lock");
 
         {
             CredentialVaultFileLock first(vaultPath, 0);
