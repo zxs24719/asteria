@@ -1,0 +1,82 @@
+# Sensitive-data storage design
+
+**Status: design approved for implementation; no secret-storage backend is shipped yet.**
+
+Asteria must use one provider abstraction for account credentials and future OMEMO material. This document records the intended user-visible choices and security invariants; it is not a claim that the integrations already work.
+
+## Data in scope
+
+The store will hold only secret material, separated by account and purpose:
+
+- XMPP account passwords and any future XEP-0484 FAST tokens/credentials.
+- OMEMO private identity keys, signed and one-time pre-keys, ratchet/session state and trust material.
+- Other explicitly approved authentication secrets, such as room passwords, only if the user enables their retention.
+
+Chat bodies, contact JIDs, message history, attachment files and JSON Lines exports are not part of this secret store. OMEMO secrets must never be placed in the chat-history SQLite database, QSettings, ordinary logs, crash reports or the history export format.
+
+## Provider choices and defaults
+
+| Platform | Available choices in the intended UI | Default / first-run behaviour |
+|---|---|---|
+| GNU/Linux | System keyring (Freedesktop Secret Service); KeePassXC; passphrase-encrypted vault; plaintext | System keyring by default. KeePassXC is an explicit alternative. If the Secret Service is missing or locked, report the failure and ask the user to select another provider; do not silently downgrade. |
+| Microsoft Windows | KeePassXC; passphrase-encrypted vault; plaintext | Ask the user to choose passphrase encryption or plaintext at first run. KeePassXC is a separately selectable integration. |
+| Android | Android Keystore; passphrase-encrypted vault; plaintext | Android Keystore by default. A generated app key is wrapped by a Keystore-protected key; availability and hardware-backed status are detected rather than assumed. |
+| Apple macOS and Huawei HarmonyOS NEXT | Passphrase-encrypted vault; plaintext | Ask the user to choose one of the two modes at first run. |
+
+The provider list describes Asteria's intended policy, not a claim that other operating systems lack credential facilities. Windows has Credential Manager and macOS has Keychain. They are intentionally not selected as defaults in this requested provider policy; a future change may add them as explicit providers.
+
+## Integration details
+
+### GNU/Linux system keyring
+
+Use the Freedesktop Secret Service D-Bus API. This can target a desktop keyring implementation such as GNOME Keyring or KWallet, depending on the desktop session. The backend must detect service/collection lock state and surface unlock or cancellation to the user. It must never copy a secret into an unencrypted settings file as a fallback.
+
+### KeePassXC
+
+On GNU/Linux, KeePassXC can expose a selected database/group through its Freedesktop Secret Service implementation. The integration should use the same Secret Service protocol as the system-keyring backend, while clearly identifying the active KeePassXC collection/database to the user.
+
+On Windows, use the supported keepassxc-cli integration against a user-selected KDBX database. The database unlock secret and stored credential values must not be placed in process arguments, environment variables, temporary files or application logs. Use a carefully tested stdin-based interaction and clearly handle a locked database, missing CLI, cancellation, duplicate entries and database write failures. Never claim Windows support until the real Windows CLI workflow is covered by CI/manual tests.
+
+### Android Keystore
+
+Generate a random application vault key and protect it with a key stored in Android Keystore. Prefer a non-exportable key and the strongest protection supported by the device. The app must handle unavailable, invalidated or user-authentication-required keys explicitly. Do not write the raw vault key to SharedPreferences, QSettings or ordinary app files.
+
+### Passphrase-encrypted vault
+
+Use a well-reviewed library rather than designing cryptographic primitives. The current implementation plan is libsodium: Argon2id for password-based key derivation and XChaCha20-Poly1305 for authenticated encryption. Each vault needs a random salt and nonce, a versioned header with bounded KDF parameters, authenticated metadata/context, atomic writes and a documented password-change/migration path. Never store the passphrase or derived key. Wrong passwords, tampering, truncation and unsupported format versions must fail closed.
+
+The KDF parameters must be calibrated for target devices and checked against safe upper bounds before allocating memory. Secret buffers should be kept short-lived and cleared with the library's secure zeroisation primitives where possible. The vault format must be versioned to permit future algorithm upgrades.
+
+### Explicit plaintext mode
+
+Plaintext is an intentional compatibility choice, not an automatic fallback and not secure storage. The UI must identify it as unencrypted and require explicit confirmation. Store files should still use restrictive owner-only permissions/ACLs where the platform allows, but the UI and documentation must never imply that filesystem permissions make plaintext equivalent to encryption.
+
+## Security invariants
+
+1. No provider is silently changed when it is missing, locked or unavailable.
+2. No secret is logged, included in telemetry, saved in normal application settings, chat history, diagnostic bundles or history exports.
+3. Providers are account-scoped and purpose-scoped; one account cannot read another account's entries by identifier collision.
+4. All writes are atomic where the backend permits it. Failed writes must not destroy the last known-good value.
+5. Provider changes require an authenticated read from the old provider and a verified write to the new provider before deleting the old item.
+6. Unlock, lock, cancellation and authentication errors are visible. An unavailable secure provider fails closed.
+7. E2EE must never be reported as enabled until OMEMO has its own interoperability, persistence, trust and downgrade-resistance exit criteria satisfied.
+
+## Implementation order
+
+1. Define a provider-neutral secret-store interface and a versioned secret identifier scheme.
+2. Implement and test GNU/Linux Secret Service support, including KeePassXC's exposed collection.
+3. Implement the cross-platform libsodium encrypted vault and explicit plaintext backend.
+4. Implement Windows KeePassXC CLI integration without secret-bearing command-line arguments.
+5. Implement Android Keystore wrapping and validate lock/invalidation behaviour on real devices.
+6. Add first-run/provider-selection UI, migration, lock policy and platform-specific tests.
+7. Only then persist account credentials and begin durable OMEMO key/session integration.
+
+Until these steps are complete, Asteria continues not to persist account passwords. Do not use its current SQLite history database as a substitute.
+
+## References
+
+- [Freedesktop Secret Service API](https://specifications.freedesktop.org/secret-service/latest/)
+- [KeePassXC Secret Service implementation](https://github.com/keepassxreboot/keepassxc/tree/develop/src/fdosecrets)
+- [KeePassXC User Guide](https://keepassxc.org/docs/KeePassXC_UserGuide)
+- [libsodium documentation](https://doc.libsodium.org/)
+- [Android Keystore system](https://developer.android.com/privacy-and-security/keystore)
