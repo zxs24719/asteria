@@ -10,6 +10,11 @@ on:
 permissions:
   contents: read
 
+# Commits superseded on the same branch should not keep rebuilding QXmpp.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   linux:
     name: GNU/Linux (Debian unstable, QXmpp 1.17.2)
