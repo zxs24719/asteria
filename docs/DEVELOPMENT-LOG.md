@@ -15,6 +15,7 @@ This file records verified repository work so a later development session can re
 ### P1: Initial sensitive-data storage core
 
 - Added a provider-neutral `SecretStore` interface for storing, retrieving and removing named secrets.
+- Added `secretIdentifierForAccount()`, which hashes the trimmed bare JID into an account namespace and validates the purpose label; tests cover account and purpose isolation and malformed identifiers.
 - Added a file-backed store with explicit plaintext and passphrase-encrypted modes; creating a store requires the caller to choose a mode and there is no automatic plaintext fallback.
 - The encrypted format uses libsodium Argon2id with interactive work limits and XChaCha20-Poly1305 authenticated encryption. The versioned header is authenticated as associated data, and each rewrite uses a fresh salt and nonce.
 - Rewrites use `QSaveFile` with direct-write fallback disabled. On Unix, the output requests owner-only read/write permissions.
