@@ -13,6 +13,7 @@
 #include <QNetworkRequest>
 #include <QSaveFile>
 #include <QSettings>
+#include <QSysInfo>
 #include <QLocale>
 #include <QQmlEngine>
 #include <QUrl>
@@ -26,6 +27,7 @@
 #include <QXmppClientExtension.h>
 #include <QXmppConfiguration.h>
 #include <QXmppDiscoveryManager.h>
+#include <QXmppDiscoveryIq.h>
 #include <QXmppError.h>
 #include <QXmppHttpUploadManager.h>
 #include <QXmppMamManager.h>
@@ -36,6 +38,7 @@
 #include <QXmppPresence.h>
 #include <QXmppRosterIq.h>
 #include <QXmppRosterManager.h>
+#include <QXmppVersionManager.h>
 #endif
 
 #include <utility>
@@ -117,6 +120,8 @@ ChatController::ChatController(QObject *parent)
     m_networkAccessManager = new QNetworkAccessManager(this);
     m_sendDisplayedMarkersEnabled = QSettings().value(
         QStringLiteral("privacy/sendDisplayedMarkers"), false).toBool();
+    m_shareOperatingSystemInfo = QSettings().value(
+        QStringLiteral("privacy/shareOperatingSystemInfo"), false).toBool();
     const int storedRetention = QSettings().value(
         QStringLiteral("history/retentionDays"), 0).toInt();
     m_historyRetentionDays = storedRetention == 30 || storedRetention == 90
@@ -136,8 +141,29 @@ ChatController::ChatController(QObject *parent)
     m_client = new QXmppClient(this);
     m_rosterManager = m_client->findExtension<QXmppRosterManager>();
 
-    // MUC v2 relies on service discovery, so register discovery first.
-    m_discoveryManager = m_client->addNewExtension<QXmppDiscoveryManager>();
+    // QXmpp enables Service Discovery and Software Version managers by default.
+    // Reuse those managers rather than registering duplicate disco responders.
+    m_discoveryManager = m_client->findExtension<QXmppDiscoveryManager>();
+    if (!m_discoveryManager)
+        m_discoveryManager = m_client->addNewExtension<QXmppDiscoveryManager>();
+    m_versionManager = m_client->findExtension<QXmppVersionManager>();
+
+    // Identify the application itself, not the underlying QXmpp library.
+#if defined(Q_OS_ANDROID)
+    const QString clientDeviceType = QStringLiteral("phone");
+#else
+    const QString clientDeviceType = QStringLiteral("pc");
+#endif
+    if (m_discoveryManager) {
+        m_discoveryManager->setIdentities({QXmppDiscoIdentity(
+            QStringLiteral("client"), clientDeviceType, QStringLiteral("Asteria"))});
+    }
+    if (m_versionManager) {
+        m_versionManager->setClientName(QStringLiteral("Asteria"));
+        m_versionManager->setClientVersion(QCoreApplication::applicationVersion());
+        m_versionManager->setClientOs(m_shareOperatingSystemInfo
+            ? QSysInfo::prettyProductName() : QString());
+    }
     m_client->addNewExtension<ChatMarkersFeatureExtension>();
     m_carbonManager = m_client->addNewExtension<QXmppCarbonManagerV2>();
     m_carbonEnabledNotifier = m_carbonManager->enabled().addNotifier(
@@ -381,6 +407,21 @@ void ChatController::setSendDisplayedMarkersEnabled(bool enabled)
     m_sendDisplayedMarkersEnabled = enabled;
     QSettings().setValue(QStringLiteral("privacy/sendDisplayedMarkers"), enabled);
     emit sendDisplayedMarkersEnabledChanged();
+}
+
+void ChatController::setShareOperatingSystemInfo(bool enabled)
+{
+    if (m_shareOperatingSystemInfo == enabled)
+        return;
+
+    m_shareOperatingSystemInfo = enabled;
+    QSettings().setValue(QStringLiteral("privacy/shareOperatingSystemInfo"), enabled);
+#if ASTERIA_WITH_QXMPP
+    if (m_versionManager) {
+        m_versionManager->setClientOs(enabled ? QSysInfo::prettyProductName() : QString());
+    }
+#endif
+    emit shareOperatingSystemInfoChanged();
 }
 
 
