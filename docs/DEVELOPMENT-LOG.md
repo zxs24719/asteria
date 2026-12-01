@@ -4,6 +4,14 @@ This file records verified repository work so a later development session can re
 
 ## 2026-12-01
 
+### P1: GNU/Linux Secret Service adapter
+
+- Added a GNU/Linux-only `SecretServiceStore` adapter backed by libsecret and the Freedesktop Secret Service API.
+- Secret identifiers are stored as lookup attributes in the default collection. Binary values are base64-encoded for libsecret's NUL-terminated password interface and decoded on retrieval.
+- Service errors and missing entries are returned to callers; there is no plaintext fallback. The adapter is available to provider selection code but is not yet wired into login or selected by default.
+- Documented that libsecret's synchronous API may block while a collection is unlocked; callers must run it on a worker thread, never the Qt Quick UI thread.
+- Added libsecret development files to GNU/Linux CI and the build guide. KeePassXC selection, provider UI, Android Keystore and credential/OMEMO integration remain open work.
+
 ### P1: Initial sensitive-data storage core
 
 - Added a provider-neutral `SecretStore` interface for storing, retrieving and removing named secrets.
