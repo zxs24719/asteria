@@ -221,8 +221,9 @@ private Q_SLOTS:
             stream << quint32(2);
             for (int i = 0; i < 2; ++i) {
                 stream << static_cast<quint32>(identifier.size()) << quint32(1);
-                QCOMPARE(stream.writeRawData(identifier.constData(), identifier.size()),
-                         identifier.size());
+                QCOMPARE(stream.writeRawData(identifier.constData(),
+                                              static_cast<int>(identifier.size())),
+                         static_cast<int>(identifier.size()));
                 QCOMPARE(stream.writeRawData("x", 1), 1);
             }
             malformedPayloads.append(payload);
