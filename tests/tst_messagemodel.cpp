@@ -361,6 +361,31 @@ private slots:
                  QStringLiteral("delivered"));
     }
 
+
+    void failedOutgoingMessageCanBeQueuedAgain()
+    {
+        MessageModel model;
+        model.setConversation(QStringLiteral("bob@example.org"));
+        ChatMessage failed {QStringLiteral("alice@example.org"),
+                            QStringLiteral("bob@example.org"),
+                            QStringLiteral("Please retry"),
+                            QStringLiteral("retry-stable-id"),
+                            QDateTime::currentDateTimeUtc(),
+                            true, false, false,
+                            QStringLiteral("bob@example.org")};
+        failed.status = ChatMessageStatus::Failed;
+        QVERIFY(model.append(failed));
+        QCOMPARE(model.data(model.index(0, 0), MessageModel::StatusRole).toString(),
+                 QStringLiteral("failed"));
+
+        QVERIFY(model.setMessageStatus(QStringLiteral("bob@example.org"),
+                                       QStringLiteral("retry-stable-id"),
+                                       ChatMessageStatus::Queued));
+        QCOMPARE(model.data(model.index(0, 0), MessageModel::StatusRole).toString(),
+                 QStringLiteral("queued"));
+        QVERIFY(!model.data(model.index(0, 0), MessageModel::DeliveredRole).toBool());
+    }
+
     void deliveryReceiptUpdatesOnlyTheMatchingMessage()
     {
         MessageModel model;

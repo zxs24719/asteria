@@ -144,6 +144,7 @@ public:
                                           const QString &markerId);
     Q_INVOKABLE void setSendDisplayedMarkersEnabled(bool enabled);
     Q_INVOKABLE bool sendMessage(const QString &body);
+    Q_INVOKABLE bool retryMessage(const QString &messageId);
     Q_INVOKABLE void uploadFile(const QUrl &localFileUrl);
     Q_INVOKABLE void cancelFileUpload();
     Q_INVOKABLE void downloadFile(const QUrl &remoteUrl, const QUrl &localFileUrl);

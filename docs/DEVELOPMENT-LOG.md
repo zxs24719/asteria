@@ -4,6 +4,15 @@ This file records verified repository work so a later development session can re
 
 ## 2026-12-01
 
+### P1: Failed direct-message manual retry
+
+- Added an account- and conversation-scoped SQLite operation that atomically moves only failed, undelivered outgoing messages back to the durable queue.
+- The retry path reloads the stored body, OOB URL, timestamp and original stable message ID; it never creates a replacement stanza identity.
+- Added a conversation-level Retry action for failed direct messages. It sends immediately when connected or remains queued for the next reconnect.
+- Kept the normal conversation and local-search result models synchronised through queued, sending, sent and delivered transitions.
+- Added store tests for content/ID preservation, rejection of duplicate/non-failed retries and protection against re-sending delivered messages, plus a message-model failed-to-queued transition test.
+- Retry remains at-least-once: a send failure or lost connection can leave delivery uncertain. This is not an exactly-once or server-side delivery guarantee.
+
 ### P1: Local history search-result context navigation
 
 - Added a stable local SQLite row identifier to stored-message results without changing the database schema.

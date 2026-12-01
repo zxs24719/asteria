@@ -48,6 +48,9 @@ public:
     bool updateMessageStatus(const QString &accountJid, const QString &peerJid,
                              const QString &messageId, ChatMessageStatus status,
                              QString *error = nullptr);
+    bool requeueFailedMessage(const QString &accountJid, const QString &peerJid,
+                              const QString &messageId, ChatMessage *message,
+                              QString *error = nullptr);
     QVector<ChatMessage> loadQueuedMessages(const QString &accountJid,
                                             int limit = 250,
                                             QString *error = nullptr);

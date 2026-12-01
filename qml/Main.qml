@@ -559,6 +559,12 @@ ApplicationWindow {
                                     }
                                 }
                                 Button {
+                                    visible: outgoing && messageStatus === "failed"
+                                    text: qsTr("Retry")
+                                    Layout.alignment: Qt.AlignLeft
+                                    onClicked: chat.retryMessage(messageId)
+                                }
+                                Button {
                                     visible: outOfBandUrl.toLowerCase().startsWith("https://")
                                     text: qsTr("Save file…")
                                     Layout.alignment: Qt.AlignLeft

@@ -523,6 +523,65 @@ private slots:
         QCOMPARE(reopened.loadQueuedMessages(QStringLiteral("me@example.org")).size(), 0);
     }
 
+
+    void requeuesOnlyFailedUndeliveredMessagesForManualRetry()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+
+        ChatHistoryStore store;
+        QString error;
+        QVERIFY2(store.open(databasePath(directory), &error), qPrintable(error));
+
+        const QDateTime timestamp(QDate(2026, 12, 1), QTime(9, 30), Qt::UTC);
+        ChatMessage failed = sampleMessage(QStringLiteral("failed-retry-1"),
+                                           QStringLiteral("Keep this exact message"), timestamp);
+        failed.status = ChatMessageStatus::Failed;
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), failed, &error),
+                 qPrintable(error));
+
+        ChatMessage queued;
+        QVERIFY2(store.requeueFailedMessage(QStringLiteral("me@example.org"),
+                                            QStringLiteral("bob@example.org"),
+                                            QStringLiteral("failed-retry-1"),
+                                            &queued, &error), qPrintable(error));
+        QCOMPARE(queued.id, failed.id);
+        QCOMPARE(queued.body, failed.body);
+        QCOMPARE(queued.timestamp, failed.timestamp);
+        QCOMPARE(queued.to, failed.to);
+        QCOMPARE(queued.outOfBandUrl, failed.outOfBandUrl);
+        QCOMPARE(queued.status, ChatMessageStatus::Queued);
+        QVERIFY(!queued.delivered);
+
+        const auto queue = store.loadQueuedMessages(QStringLiteral("me@example.org"), 50, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QCOMPARE(queue.size(), 1);
+        QCOMPARE(queue.constFirst().id, failed.id);
+        QCOMPARE(queue.constFirst().body, failed.body);
+
+        ChatMessage secondAttempt;
+        QVERIFY(!store.requeueFailedMessage(QStringLiteral("me@example.org"),
+                                            QStringLiteral("bob@example.org"),
+                                            QStringLiteral("failed-retry-1"),
+                                            &secondAttempt, &error));
+        QVERIFY(error.contains(QStringLiteral("not eligible")));
+
+        ChatMessage delivered = sampleMessage(QStringLiteral("already-delivered"),
+                                              QStringLiteral("Do not resend"), timestamp.addSecs(60));
+        delivered.status = ChatMessageStatus::Failed;
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), delivered, &error),
+                 qPrintable(error));
+        QVERIFY2(store.markDelivered(QStringLiteral("me@example.org"),
+                                     QStringLiteral("bob@example.org"),
+                                     QStringLiteral("already-delivered"), &error),
+                 qPrintable(error));
+        QVERIFY(!store.requeueFailedMessage(QStringLiteral("me@example.org"),
+                                            QStringLiteral("bob@example.org"),
+                                            QStringLiteral("already-delivered"),
+                                            &secondAttempt, &error));
+        QVERIFY(error.contains(QStringLiteral("not eligible")));
+    }
+
     void requeuesInFlightMessagesAfterDisconnect()
     {
         QTemporaryDir directory;

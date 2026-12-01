@@ -270,6 +270,7 @@ ChatController::ChatController(QObject *parent)
         connect(m_receiptManager, &QXmppMessageReceiptManager::messageDelivered,
                 this, [this](const QString &jid, const QString &id) {
                     const bool visibleMessageUpdated = m_messages.markDelivered(jid, id);
+                    m_historySearchResults.markDelivered(jid, id);
                     QString historyError;
                     const QString receiptAccount = m_connectedAccountJid.isEmpty()
                         ? m_ownJid : m_connectedAccountJid;
@@ -1560,6 +1561,43 @@ void ChatController::retrieveArchivePage(const QString &peer, const QString &bef
 }
 
 
+
+bool ChatController::retryMessage(const QString &messageId)
+{
+    if (m_selectedPeer.isEmpty() || m_selectedIsRoom) {
+        setStatus(tr("Retry is available for direct messages only"));
+        return false;
+    }
+    if (messageId.trimmed().isEmpty() || m_ownJid.isEmpty() || !m_historyStore.isOpen()) {
+        setStatus(tr("The failed message is not available for retry"));
+        return false;
+    }
+
+    ChatMessage message;
+    QString error;
+    if (!m_historyStore.requeueFailedMessage(m_ownJid, m_selectedPeer,
+                                             messageId, &message, &error)) {
+        setStatus(tr("Could not queue message for retry: %1").arg(error));
+        return false;
+    }
+
+    // Keep both the normal conversation model and a currently visible search
+    // result in sync. If the normal window no longer contains the old message,
+    // append the stored record so its new queued/sending state is still shown.
+    if (!m_messages.setMessageStatus(m_selectedPeer, messageId, ChatMessageStatus::Queued))
+        m_messages.append(message);
+    m_historySearchResults.setMessageStatus(m_selectedPeer, messageId,
+                                            ChatMessageStatus::Queued);
+
+    if (m_connected) {
+        setStatus(tr("Retrying message…"));
+        sendQueuedMessage(message);
+    } else {
+        setStatus(tr("Message queued for retry; it will be sent when the account reconnects"));
+    }
+    return true;
+}
+
 bool ChatController::sendMessage(const QString &body)
 {
     return sendMessageTo(m_selectedPeer, m_selectedIsRoom, body, {});
@@ -1934,6 +1972,7 @@ void ChatController::sendQueuedMessage(const ChatMessage &message)
     }
 
     m_messages.setMessageStatus(peer, message.id, ChatMessageStatus::Sending);
+    m_historySearchResults.setMessageStatus(peer, message.id, ChatMessageStatus::Sending);
     m_outgoingSendGenerations.insert(message.id, generation);
 
     QXmppMessage stanza;
@@ -1970,6 +2009,7 @@ void ChatController::sendQueuedMessage(const ChatMessage &message)
                 return;
             }
             m_messages.setMessageStatus(peer, id, nextStatus);
+            m_historySearchResults.setMessageStatus(peer, id, nextStatus);
             setStatus(nextText);
         });
 #else
@@ -1993,8 +2033,10 @@ void ChatController::requeueSendingMessages(const QString &accountJid)
         setStatus(tr("Could not reload queued messages: %1").arg(error));
         return;
     }
-    for (const auto &message : queuedMessages)
+    for (const auto &message : queuedMessages) {
         m_messages.setMessageStatus(message.to, message.id, ChatMessageStatus::Queued);
+        m_historySearchResults.setMessageStatus(message.to, message.id, ChatMessageStatus::Queued);
+    }
 }
 
 void ChatController::appendMessage(ChatMessage message)

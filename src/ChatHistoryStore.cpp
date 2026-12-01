@@ -666,6 +666,107 @@ bool ChatHistoryStore::updateMessageStatus(const QString &accountJid, const QStr
     return true;
 }
 
+
+bool ChatHistoryStore::requeueFailedMessage(const QString &accountJid,
+                                             const QString &peerJid,
+                                             const QString &messageId,
+                                             ChatMessage *message, QString *error)
+{
+    if (error)
+        error->clear();
+    if (!isOpen()) {
+        setError(error, QStringLiteral("The local history database is not open"));
+        return false;
+    }
+    if (!message) {
+        setError(error, QStringLiteral("A destination is required for the retried message"));
+        return false;
+    }
+
+    const QString account = bareJid(accountJid);
+    const QString peer = bareJid(peerJid);
+    if (account.isEmpty() || peer.isEmpty() || messageId.isEmpty()) {
+        setError(error, QStringLiteral("A retry needs an account, peer and message ID"));
+        return false;
+    }
+
+    if (!m_database.transaction()) {
+        setError(error, m_database.lastError().text());
+        return false;
+    }
+
+    QSqlQuery select(m_database);
+    select.prepare(QStringLiteral(
+        "SELECT sender_jid, recipient_jid, body, message_id, sent_at_utc, "
+        "outgoing, delivered, archived, conversation_jid, out_of_band_url, status, "
+        "displayed, markable, marker_sent, marker_id, row_id "
+        "FROM messages WHERE account_jid = ? AND conversation_jid = ? "
+        "AND message_id = ? AND outgoing = 1 AND status = ? AND delivered = 0"));
+    select.addBindValue(account);
+    select.addBindValue(peer);
+    select.addBindValue(messageId);
+    select.addBindValue(static_cast<int>(ChatMessageStatus::Failed));
+    if (!select.exec()) {
+        setError(error, select.lastError().text());
+        m_database.rollback();
+        return false;
+    }
+    if (!select.next()) {
+        setError(error, QStringLiteral("The message is not eligible for retry"));
+        m_database.rollback();
+        return false;
+    }
+
+    ChatMessage retry;
+    retry.from = select.value(0).toString();
+    retry.to = select.value(1).toString();
+    retry.body = select.value(2).toString();
+    retry.id = select.value(3).toString();
+    retry.timestamp = QDateTime::fromString(select.value(4).toString(), Qt::ISODateWithMs);
+    retry.outgoing = select.value(5).toBool();
+    retry.delivered = select.value(6).toBool();
+    retry.archived = select.value(7).toBool();
+    retry.conversationJid = select.value(8).toString();
+    retry.outOfBandUrl = select.value(9).toString();
+    retry.status = static_cast<ChatMessageStatus>(select.value(10).toInt());
+    retry.displayed = select.value(11).toBool();
+    retry.markable = select.value(12).toBool();
+    retry.markerSent = select.value(13).toBool();
+    retry.markerId = select.value(14).toString();
+    retry.historyRowId = select.value(15).toLongLong();
+    select.finish();
+
+    QSqlQuery update(m_database);
+    update.prepare(QStringLiteral(
+        "UPDATE messages SET status = ? WHERE account_jid = ? AND conversation_jid = ? "
+        "AND message_id = ? AND outgoing = 1 AND status = ? AND delivered = 0"));
+    update.addBindValue(static_cast<int>(ChatMessageStatus::Queued));
+    update.addBindValue(account);
+    update.addBindValue(peer);
+    update.addBindValue(messageId);
+    update.addBindValue(static_cast<int>(ChatMessageStatus::Failed));
+    if (!update.exec()) {
+        setError(error, update.lastError().text());
+        m_database.rollback();
+        return false;
+    }
+    if (update.numRowsAffected() != 1) {
+        setError(error, QStringLiteral("The failed message changed before it could be queued"));
+        m_database.rollback();
+        return false;
+    }
+    if (!m_database.commit()) {
+        setError(error, m_database.lastError().text());
+        m_database.rollback();
+        return false;
+    }
+
+    retry.status = ChatMessageStatus::Queued;
+    retry.delivered = false;
+    *message = std::move(retry);
+    return true;
+}
+
 QVector<ChatMessage> ChatHistoryStore::loadQueuedMessages(const QString &accountJid,
                                                           int limit, QString *error)
 {
