@@ -758,7 +758,7 @@ bool ChatHistoryStore::requeueFailedMessage(const QString &accountJid,
         return false;
     }
     update.finish();
-    if (!m_database.commit())
+    if (!m_database.commit()) {
         setError(error, m_database.lastError().text());
         m_database.rollback();
         return false;
