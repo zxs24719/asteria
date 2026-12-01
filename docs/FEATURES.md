@@ -10,7 +10,8 @@ Legend:
 | Area | Status | Notes |
 |---|---|---|
 | XMPP stream, SASL and TLS | QXmpp-provided | Connection uses QXmpp. Certificate validation is not intentionally disabled. |
-| Account sign-in | Implemented (basic) | One account at a time; credentials are passed to QXmpp and are not written to settings by this prototype. |
+| Account sign-in | Implemented (basic) | One account at a time; credentials are passed to QXmpp and are not persisted by this prototype. |
+| Client metadata disclosure | Implemented (basic, QXmpp-managed) | XEP-0030 identity is explicitly named Asteria; XEP-0092 replies identify Asteria and the project version. The operating-system name/version is omitted by default and is disclosed only after the user enables the privacy switch. Wire-level interoperability tests remain outstanding. |
 | Account registration (XEP-0077) | Not implemented | No account-creation workflow. Public registration remains controlled by each server. |
 | Roster retrieval | Implemented (basic) | Initial roster and add/change/remove updates. |
 | Direct text chat | Implemented (basic) | Incoming/outgoing text and MAM results are cached in per-account SQLite history. Direct messages composed offline are queued locally and flushed after reconnect, with queued/sending/sent/delivered/failed status. Crash recovery retries in-flight messages with the same Origin ID (at-least-once semantics). Failed direct messages can be manually re-queued from the conversation; the original body, OOB URL and stable ID are preserved, and the client sends immediately when connected or waits for reconnect. Manual and crash-recovery retries are at-least-once, not exactly-once; richer error categorisation and multi-resource interoperability remain incomplete. Group messages are not queued offline. |
@@ -42,7 +43,8 @@ Legend:
 ## Security notes
 
 - The code does not call `setIgnoreSslErrors(true)`.
-- The prototype does not persist account passwords.
+- The prototype does not persist account passwords. No account-credential or OMEMO secret-storage provider is implemented yet; see [Secret storage design](SECRET-STORAGE.md).
+- XEP-0030 identifies the client as Asteria. XEP-0092 reports Asteria and the project version; the operating-system name/version is not returned unless the user explicitly enables it. This does not hide that Asteria is an XMPP client or conceal its advertised protocol features.
 - TLS secures the client-to-server transport but is not end-to-end encryption.
 - OMEMO is not implemented and no encrypted status is shown.
 - MAM uses QXmpp's task-based retrieval API, which attempts end-to-end decryption when a suitable encryption handler is configured. Asteria does not yet implement OMEMO device/key/session management, so encrypted archive readability is not guaranteed.
