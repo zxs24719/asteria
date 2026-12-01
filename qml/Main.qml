@@ -987,6 +987,114 @@ ApplicationWindow {
                 text: qsTr("Changing providers does not migrate or remove saved credentials. Select the original provider and use Forget to remove an existing entry.")
                 color: window.muted; wrapMode: Text.WordWrap; font.pixelSize: 10
             }
+            Button {
+                Layout.fillWidth: true
+                visible: chat.credentialProvider === "passphrase-vault" && chat.credentialVaultExists
+                text: qsTr("Change vault passphrase…")
+                onClicked: {
+                    settingsPopup.close()
+                    changeVaultPassphraseDialog.open()
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: changeVaultPassphraseDialog
+        title: qsTr("Change vault passphrase")
+        modal: true
+        focus: true
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(window.width - 36, 430)
+        standardButtons: Dialog.NoButton
+        property string operationStatus: ""
+        property bool rotationInProgress: false
+        background: Rectangle { color: "white"; radius: 18; border.color: "#e7eaf1" }
+        onOpened: {
+            currentVaultPassphraseField.clear()
+            newVaultPassphraseField.clear()
+            confirmVaultPassphraseField.clear()
+            operationStatus = ""
+            rotationInProgress = false
+        }
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 18
+            spacing: 12
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Enter the current passphrase and confirm a new one. All saved credentials remain in the vault; only the encryption passphrase changes.")
+                color: window.muted
+                wrapMode: Text.WordWrap
+            }
+            TextField {
+                id: currentVaultPassphraseField
+                Layout.fillWidth: true
+                placeholderText: qsTr("Current vault passphrase")
+                echoMode: TextInput.Password
+                selectByMouse: true
+            }
+            TextField {
+                id: newVaultPassphraseField
+                Layout.fillWidth: true
+                placeholderText: qsTr("New vault passphrase (at least 12 bytes)")
+                echoMode: TextInput.Password
+                selectByMouse: true
+            }
+            TextField {
+                id: confirmVaultPassphraseField
+                Layout.fillWidth: true
+                placeholderText: qsTr("Confirm new vault passphrase")
+                echoMode: TextInput.Password
+                selectByMouse: true
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: operationStatus.length > 0
+                text: operationStatus
+                color: operationStatus.startsWith(qsTr("Vault passphrase changed successfully"))
+                    ? "#2f7d55" : window.muted
+                wrapMode: Text.WordWrap
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Button {
+                    text: qsTr("Cancel")
+                    enabled: !changeVaultPassphraseDialog.rotationInProgress
+                    onClicked: changeVaultPassphraseDialog.close()
+                }
+                Button {
+                    text: qsTr("Change passphrase")
+                    enabled: !changeVaultPassphraseDialog.rotationInProgress
+                        && currentVaultPassphraseField.text.length > 0
+                        && newVaultPassphraseField.text.length >= 12
+                        && newVaultPassphraseField.text === confirmVaultPassphraseField.text
+                        && newVaultPassphraseField.text !== currentVaultPassphraseField.text
+                    onClicked: {
+                        changeVaultPassphraseDialog.rotationInProgress = true
+                        operationStatus = qsTr("Changing the vault passphrase…")
+                        chat.changeCredentialVaultPassphrase(
+                            currentVaultPassphraseField.text,
+                            newVaultPassphraseField.text,
+                            confirmVaultPassphraseField.text)
+                        currentVaultPassphraseField.clear()
+                        newVaultPassphraseField.clear()
+                        confirmVaultPassphraseField.clear()
+                    }
+                }
+            }
+        }
+        Connections {
+            target: chat
+            function onSecretStorageOperationFinished(operation, jid, success, error) {
+                if (operation !== "change-passphrase")
+                    return
+                changeVaultPassphraseDialog.rotationInProgress = false
+                changeVaultPassphraseDialog.operationStatus = success
+                    ? qsTr("Vault passphrase changed successfully.")
+                    : qsTr("Could not change the vault passphrase: %1").arg(error)
+            }
         }
     }
 

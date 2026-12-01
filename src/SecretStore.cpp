@@ -628,3 +628,38 @@ bool FileSecretStore::removeSecret(const QString &identifier,
     wipeEntries(&entries);
     return written;
 }
+
+bool FileSecretStore::changePassphrase(QByteArrayView currentPassphrase,
+                                           QByteArrayView newPassphrase,
+                                           QString *error)
+{
+    if (error)
+        error->clear();
+    if (newPassphrase.size() < 12) {
+        setError(error, QStringLiteral("Use a passphrase containing at least 12 bytes"));
+        return false;
+    }
+
+    ProtectionMode mode;
+    WipingByteArray payload;
+    if (!readEntries(&mode, currentPassphrase, &payload.value, error))
+        return false;
+    if (mode != ProtectionMode::Passphrase) {
+        wipe(&payload.value);
+        setError(error, QStringLiteral("A plaintext secret store does not have a passphrase to change"));
+        return false;
+    }
+
+    QMap<QString, QByteArray> entries;
+    if (!parseEntries(payload.value, &entries, error)) {
+        wipe(&payload.value);
+        wipeEntries(&entries);
+        return false;
+    }
+    wipe(&payload.value);
+
+    const bool written = writeEntries(ProtectionMode::Passphrase, entries,
+                                      newPassphrase, error);
+    wipeEntries(&entries);
+    return written;
+}

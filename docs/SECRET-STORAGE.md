@@ -60,6 +60,7 @@ Generate a random application vault key and protect it with a key stored in Andr
 Use a well-reviewed library rather than designing cryptographic primitives. The current implementation plan is libsodium: Argon2id for password-based key derivation and XChaCha20-Poly1305 for authenticated encryption. Each vault needs a random salt and nonce, a versioned header with bounded KDF parameters, authenticated metadata/context, atomic writes and a documented password-change/migration path. Never store the passphrase or derived key. Wrong passwords, tampering, truncation and unsupported format versions must fail closed.
 
 The KDF parameters must be calibrated for target devices and checked against safe upper bounds before allocating memory. Secret buffers should be kept short-lived and cleared with the library's secure zeroisation primitives where possible. The vault format must be versioned to permit future algorithm upgrades.
+- The Preferences UI supports changing an existing vault passphrase. The current passphrase is verified before any write; all entries are re-encrypted using fresh salt and nonce values and committed atomically. An incorrect current passphrase, invalid replacement or failed atomic write leaves the original vault intact. This rotates the vault passphrase only; it does not migrate data between providers.
 
 ### Explicit plaintext mode
 
@@ -82,7 +83,7 @@ Plaintext is an intentional compatibility choice, not an automatic fallback and 
 3. **Partially implemented:** libsodium Argon2id/XChaCha20-Poly1305 encrypted file vault and explicit plaintext file mode. The encrypted mode is selectable for GNU/Linux account-password persistence; the plaintext mode remains core-only and is not exposed in the application. The current CI coverage is GNU/Linux only; Windows, macOS, Android and HarmonyOS builds still need validation.
 4. Implement Windows KeePassXC CLI integration without secret-bearing command-line arguments.
 5. Implement Android Keystore wrapping and validate lock/invalidation behaviour on real devices.
-6. **Partially implemented:** add provider choice in Preferences and use the passphrase vault for account-password save/load/forget. The passphrase is never persisted; first-run policy, provider migration, lock policy and platform-specific tests remain outstanding.
+6. **Partially implemented:** add provider choice in Preferences and use the passphrase vault for account-password save/load/forget, including an explicit passphrase-change workflow. The passphrase is never persisted; first-run policy, provider migration, lock policy and platform-specific tests remain outstanding.
 7. Only then persist account credentials and begin durable OMEMO key/session integration.
 
 Asteria currently persists account passwords on GNU/Linux only, after explicit user opt-in, through the system keyring or passphrase-encrypted vault. The vault is not yet verified on other platforms. OMEMO material remains non-persistent. Do not use its current SQLite history database as a substitute.

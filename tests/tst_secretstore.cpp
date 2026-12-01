@@ -184,6 +184,122 @@ private Q_SLOTS:
                                  QByteArray("not allowed"), &error));
     }
 
+    void encryptedStorePassphraseCanBeChanged()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("vault.bin"));
+        FileSecretStore store(path);
+        const QByteArray oldPassphrase("correct old vault passphrase");
+        const QByteArray newPassphrase("different new vault passphrase");
+
+        QString error;
+        QVERIFY2(store.create(FileSecretStore::ProtectionMode::Passphrase,
+                              oldPassphrase, &error), qPrintable(error));
+        QVERIFY2(store.setSecret(QStringLiteral("account/first"),
+                                 QByteArray("first credential"), oldPassphrase, &error),
+                 qPrintable(error));
+        QVERIFY2(store.setSecret(QStringLiteral("account/second"),
+                                 QByteArray("second credential"), oldPassphrase, &error),
+                 qPrintable(error));
+
+        QFile beforeFile(path);
+        QVERIFY(beforeFile.open(QIODevice::ReadOnly));
+        const QByteArray originalBytes = beforeFile.readAll();
+        beforeFile.close();
+
+        QVERIFY2(store.changePassphrase(oldPassphrase, newPassphrase, &error),
+                 qPrintable(error));
+
+        QFile afterFile(path);
+        QVERIFY(afterFile.open(QIODevice::ReadOnly));
+        const QByteArray rotatedBytes = afterFile.readAll();
+        QVERIFY(rotatedBytes != originalBytes);
+
+        QByteArray recovered;
+        QVERIFY(!store.secret(QStringLiteral("account/first"), oldPassphrase,
+                              &recovered, &error));
+        QVERIFY(recovered.isEmpty());
+
+        QVERIFY2(store.secret(QStringLiteral("account/first"), newPassphrase,
+                              &recovered, &error), qPrintable(error));
+        QCOMPARE(recovered, QByteArray("first credential"));
+        QVERIFY2(store.secret(QStringLiteral("account/second"), newPassphrase,
+                              &recovered, &error), qPrintable(error));
+        QCOMPARE(recovered, QByteArray("second credential"));
+    }
+
+    void failedPassphraseChangePreservesOriginalVault()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("vault.bin"));
+        FileSecretStore store(path);
+        const QByteArray passphrase("known good vault passphrase");
+        const QByteArray replacement("replacement vault passphrase");
+
+        QString error;
+        QVERIFY2(store.create(FileSecretStore::ProtectionMode::Passphrase,
+                              passphrase, &error), qPrintable(error));
+        QVERIFY2(store.setSecret(QStringLiteral("account/secret"),
+                                 QByteArray("do not lose this"), passphrase, &error),
+                 qPrintable(error));
+
+        QFile beforeFile(path);
+        QVERIFY(beforeFile.open(QIODevice::ReadOnly));
+        const QByteArray originalBytes = beforeFile.readAll();
+        beforeFile.close();
+
+        QVERIFY(!store.changePassphrase(QByteArray("incorrect old passphrase"),
+                                        replacement, &error));
+        QVERIFY(!error.isEmpty());
+
+        QVERIFY(!store.changePassphrase(passphrase, QByteArray("short"), &error));
+        QVERIFY(!error.isEmpty());
+
+        QFile afterFile(path);
+        QVERIFY(afterFile.open(QIODevice::ReadOnly));
+        QCOMPARE(afterFile.readAll(), originalBytes);
+
+        QByteArray recovered;
+        QVERIFY2(store.secret(QStringLiteral("account/secret"), passphrase,
+                              &recovered, &error), qPrintable(error));
+        QCOMPARE(recovered, QByteArray("do not lose this"));
+        QVERIFY(!store.secret(QStringLiteral("account/secret"), replacement,
+                              &recovered, &error));
+        QVERIFY(recovered.isEmpty());
+    }
+
+    void plaintextStoreCannotBeChangedToPassphraseThroughRotation()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("plaintext.bin"));
+        FileSecretStore store(path);
+
+        QString error;
+        QVERIFY2(store.create(FileSecretStore::ProtectionMode::Plaintext, {}, &error),
+                 qPrintable(error));
+        QVERIFY2(store.setSecret(QStringLiteral("account/plain"),
+                                 QByteArray("plain value"), {}, &error), qPrintable(error));
+
+        QFile beforeFile(path);
+        QVERIFY(beforeFile.open(QIODevice::ReadOnly));
+        const QByteArray originalBytes = beforeFile.readAll();
+        beforeFile.close();
+
+        QVERIFY(!store.changePassphrase({}, QByteArray("new vault passphrase"), &error));
+        QVERIFY(!error.isEmpty());
+
+        QFile afterFile(path);
+        QVERIFY(afterFile.open(QIODevice::ReadOnly));
+        QCOMPARE(afterFile.readAll(), originalBytes);
+        QByteArray recovered;
+        QVERIFY2(store.secret(QStringLiteral("account/plain"), {}, &recovered, &error),
+                 qPrintable(error));
+        QCOMPARE(recovered, QByteArray("plain value"));
+    }
+
     void identifiersAndFormatsAreValidated()
     {
         QTemporaryDir directory;

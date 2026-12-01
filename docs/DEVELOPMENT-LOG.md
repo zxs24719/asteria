@@ -182,3 +182,12 @@ This file records verified repository work so a later development session can re
 - Lock acquisition waits at most five seconds. Busy and permission failures return explicit errors rather than proceeding without a lock. Qt's stale-lock handling remains enabled for this short-lived operation.
 - Added Qt Test coverage for exclusive access to one vault path, lock release after scope exit, and independent locks for separate vault files.
 - Updated the Roadmap, feature ledger and secret-storage design. This serialises Asteria instances; it does not protect against an unrelated program that edits the vault without using the same lock protocol.
+
+
+### P1: Passphrase rotation for the encrypted credential vault
+
+- Added `FileSecretStore::changePassphrase()`: it authenticates the current passphrase, parses the complete entry set and re-encrypts all entries using the existing libsodium Argon2id/XChaCha20-Poly1305 format with a fresh salt and nonce.
+- The updated vault is written through the existing `QSaveFile` atomic-write path. Wrong current passphrases, plaintext stores and invalid replacement passphrases fail without modifying the original file.
+- Added regression tests for successful rotation with multiple entries, rejection of incorrect/short replacement passphrases, preservation of the original vault on failure, and refusal to rotate plaintext stores.
+- Added a Preferences dialog for current/new/confirmed passphrases. The controller performs the operation asynchronously while holding both the process-local mutex and cross-process vault lock; passphrase buffers are cleared after use.
+- Updated the Roadmap, feature status, secret-storage design, README and Simplified Chinese sample catalogue. Provider migration, KeePassXC, Android Keystore and cross-platform validation remain open.

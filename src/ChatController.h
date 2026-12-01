@@ -189,6 +189,9 @@ public:
                                                const QString &unlockCredential = QString());
     Q_INVOKABLE void forgetRememberedPassword(const QString &jid,
                                               const QString &unlockCredential = QString());
+    Q_INVOKABLE void changeCredentialVaultPassphrase(const QString &currentPassphrase,
+                                                     const QString &newPassphrase,
+                                                     const QString &confirmation);
     Q_INVOKABLE bool sendMessage(const QString &body);
     Q_INVOKABLE bool retryMessage(const QString &messageId);
     Q_INVOKABLE void uploadFile(const QUrl &localFileUrl);
