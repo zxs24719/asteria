@@ -12,6 +12,7 @@
 #include <QSaveFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonParseError>
 #include <QUuid>
 
 #include <algorithm>
