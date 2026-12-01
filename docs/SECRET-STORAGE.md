@@ -13,7 +13,7 @@
 - The login dialog remembers the last-used JID (not its password) in QSettings. Saved credentials are looked up only when the user has enabled the opt-in preference, and may be explicitly forgotten from the dialog.
 - Account-password persistence is now available on GNU/Linux through the system keyring or an explicitly selected passphrase-encrypted file vault. The passphrase is requested for each operation and never stored in QSettings. The vault is not yet validated on Windows, macOS, Android or HarmonyOS NEXT, and does not store OMEMO keys.
 - **Not yet implemented:** KeePassXC as a separately selectable provider (including explicit database/group selection), Android Keystore, a complete cross-platform provider-selection wizard, provider migration, Windows/macOS/Android/HarmonyOS builds, and OMEMO key/session integration.
-- Account passwords are persistent only on GNU/Linux when the user has enabled the explicit remember-password option. They remain non-persistent on other platforms. No OMEMO secrets exist in this preview, and this store must not be mistaken for shipped end-to-end encryption.
+- The system-keyring adapter is GNU/Linux-only. The passphrase-vault account workflow is offered on other builds as an explicit alternative, but its integrated platform behaviour has so far been validated only by GNU/Linux CI. Windows, macOS, Android and HarmonyOS NEXT still need dedicated build/runtime tests before they can be described as supported. No OMEMO secrets exist in this preview, and this store must not be mistaken for shipped end-to-end encryption.
 
 ## Data in scope
 
