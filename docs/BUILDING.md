@@ -7,6 +7,7 @@
 - QXmpp 1.16+ built for the same target platform, Qt version/ABI and compiler toolchain.
 - A working TLS backend provided by the Qt/QXmpp build.
 - libsodium (development headers and library), used by the file-backed encrypted secret vault.
+- On GNU/Linux, libsecret development files (Freedesktop Secret Service adapter).
 
 QXmpp is a separate library dependency. Its source is at https://invent.kde.org/libraries/qxmpp/ and its API documentation is at https://doc.qxmpp.org/qxmpp-dev/.
 
@@ -64,7 +65,7 @@ For a system package on Debian Unstable, check whether the available QXmpp build
 ~~~sh
 sudo apt install build-essential cmake ninja-build pkg-config \
   qt6-base-dev qt6-declarative-dev qt6-tools-dev qt6-tools-dev-tools \
-  libqt6sql6-sqlite libqxmppqt6-dev libsodium-dev
+  libqt6sql6-sqlite libqxmppqt6-dev libsodium-dev libsecret-1-dev
 ~~~
 
 Other distributions may split Qt Quick Controls 2, LinguistTools and QXmpp into different development packages. Install the development packages for all CMake components listed in CMakeLists.txt.
