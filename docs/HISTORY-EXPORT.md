@@ -42,4 +42,4 @@ The importer validates the metadata and every message record, including required
 
 An outgoing message exported as queued or sending is restored as **failed**, not queued. A backup can capture an uncertain send, and automatically replaying it after import could send a duplicate message to a contact. The user must review such a message and explicitly retry it. Importing does not restore passwords, encryption keys, sessions, trust decisions, contacts or server-side archive state. The version 1 format treats failureReason as optional, so exports created before this field was introduced remain importable.
 
-The import feature is an on-demand history merge, not a scheduled backup service or a full database-file restore.
+The import feature is an on-demand history merge, not a full database-file restore. An optional scheduled-backup workflow reuses this version 1 JSON Lines format: it is disabled by default, writes at most once every seven days while Asteria is running and the account is connected, and keeps the eight newest backup files per account in the user-selected directory. Scheduled files remain plaintext and must be protected like manual exports.

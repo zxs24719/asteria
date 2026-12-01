@@ -864,6 +864,45 @@ ApplicationWindow {
                 wrapMode: Text.WordWrap
                 font.pixelSize: 10
             }
+            Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+            Label { text: qsTr("Scheduled history backups"); color: window.muted; font.pixelSize: 12 }
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Enable weekly backups")
+                    color: window.ink
+                    wrapMode: Text.WordWrap
+                }
+                Switch {
+                    enabled: chat.scheduledHistoryBackupDirectory.length > 0
+                    checked: chat.scheduledHistoryBackupEnabled
+                    onToggled: chat.setScheduledHistoryBackupEnabled(checked)
+                }
+            }
+            Button {
+                Layout.fillWidth: true
+                text: chat.scheduledHistoryBackupDirectory.length > 0
+                    ? qsTr("Change backup folder…")
+                    : qsTr("Choose backup folder…")
+                onClicked: { settingsPopup.close(); historyBackupFolderDialog.open() }
+            }
+            Label {
+                Layout.fillWidth: true
+                text: chat.scheduledHistoryBackupDirectory.length > 0
+                    ? chat.scheduledHistoryBackupDirectory
+                    : qsTr("No backup folder selected")
+                color: window.muted
+                wrapMode: Text.WrapAnywhere
+                font.pixelSize: 10
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Off by default. When enabled, a plain-text JSON Lines backup is made at most once every seven days while Asteria is running and the account is connected. The eight newest backups per account are retained.")
+                color: window.muted
+                wrapMode: Text.WordWrap
+                font.pixelSize: 10
+            }
             Button {
                 Layout.fillWidth: true
                 text: qsTr("Export local history…")
@@ -922,6 +961,12 @@ ApplicationWindow {
                 color: window.muted; wrapMode: Text.WordWrap; font.pixelSize: 10
             }
         }
+    }
+
+    FolderDialog {
+        id: historyBackupFolderDialog
+        title: qsTr("Choose a folder for scheduled history backups")
+        onAccepted: chat.setScheduledHistoryBackupDirectory(selectedFolder)
     }
 
     FileDialog {

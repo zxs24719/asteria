@@ -88,3 +88,12 @@ qt_add_executable(tst_messageretrypolicy
 target_include_directories(tst_messageretrypolicy PRIVATE ../src)
 target_link_libraries(tst_messageretrypolicy PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME message-retry-policy COMMAND tst_messageretrypolicy)
+
+
+qt_add_executable(tst_historybackuppolicy
+    tst_historybackuppolicy.cpp
+    ../src/HistoryBackupPolicy.h
+)
+target_include_directories(tst_historybackuppolicy PRIVATE ../src)
+target_link_libraries(tst_historybackuppolicy PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME history-backup-policy COMMAND tst_historybackuppolicy)
