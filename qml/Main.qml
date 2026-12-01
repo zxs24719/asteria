@@ -1522,6 +1522,11 @@ ApplicationWindow {
                 if (found && passwordField.text.length === 0)
                     passwordField.text = password
             }
+            function onSecretStorageOperationFinished(operation, jid, success, error) {
+                if (operation === "forget" && success
+                    && jidField.text.trim().split("/")[0] === jid)
+                    passwordField.clear()
+            }
         }
     }
 
