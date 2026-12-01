@@ -5,10 +5,15 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 
+#ifndef ASTERIA_VERSION
+#define ASTERIA_VERSION "0.0.0"
+#endif
+
 int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
     QGuiApplication::setApplicationName(QStringLiteral("Asteria XMPP"));
+    QGuiApplication::setApplicationVersion(QStringLiteral(ASTERIA_VERSION));
     QGuiApplication::setOrganizationName(QStringLiteral("Asteria Project"));
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 
