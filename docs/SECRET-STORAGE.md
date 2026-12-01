@@ -1,6 +1,6 @@
 # Sensitive-data storage design
 
-**Status: initial file-backed storage core implemented; platform keyring adapters and application integration remain incomplete.**
+**Status: file-backed storage core implemented; GNU/Linux account-password integration is partial; other platform adapters and OMEMO integration remain incomplete.**
 
 ## Current implementation status
 
@@ -13,7 +13,7 @@
 - The login dialog remembers the last-used JID (not its password) in QSettings. Saved credentials are looked up only when the user has enabled the opt-in preference, and may be explicitly forgotten from the dialog.
 - This integration currently covers account passwords on GNU/Linux only. It does not make the file-backed passphrase/plaintext vault a selectable application provider and does not store OMEMO keys.
 - **Not yet implemented:** KeePassXC as a separately selectable provider (including explicit database/group selection), Android Keystore, passphrase-vault unlock UI, a cross-platform provider-selection wizard, provider migration, Windows/macOS/Android/HarmonyOS builds, and OMEMO key/session integration.
-- Account passwords therefore remain non-persistent. No OMEMO secrets exist in this preview, and this store must not be mistaken for shipped end-to-end encryption.
+- Account passwords are persistent only on GNU/Linux when the user has enabled the explicit remember-password option. They remain non-persistent on other platforms. No OMEMO secrets exist in this preview, and this store must not be mistaken for shipped end-to-end encryption.
 
 ## Data in scope
 
