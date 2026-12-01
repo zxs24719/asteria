@@ -306,4 +306,9 @@
 <message><source>Accept</source><translation>接受</translation></message>
 <message><source>No pending presence requests.</source><translation>没有待处理的在线状态请求。</translation></message>
 </context>
+<context><name>ChatController</name>
+<message><source>Temporary connection failure; waiting for network connectivity before retrying</source><translation>临时连接故障；等待网络恢复后重试</translation></message>
+<message><source>Temporary connection failure; retrying in %1 seconds (attempt %2 of %3)</source><translation>临时连接故障；将在 %1 秒后重试（第 %2 次，共 %3 次）</translation></message>
+<message><source>Temporary connection failure after %1 automatic retries: %2</source><translation>自动重试 %1 次后仍发生临时连接故障：%2</translation></message>
+</context>
 </TS>

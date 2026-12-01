@@ -145,3 +145,12 @@ This file records verified repository work so a later development session can re
 - Use QXmpp's typed `SendError` values instead of matching human-readable error text: socket-write and disconnected errors are labelled as temporary connection failures, encryption errors are separated for user attention, and unrecognised errors remain explicitly unclassified.
 - Include the category in the existing bounded, persisted failure diagnostic shown below the failed message. This does not auto-retry a failed message; the user must deliberately retry after addressing the cause, preserving the existing at-least-once warning.
 - Added pure unit tests for all categories, including conservative handling of unknown error kinds. Updated the roadmap and feature ledger to keep network-change-aware retry scheduling as outstanding work.
+
+
+### P1: Network-aware bounded retry for direct messages
+
+- Added a small, pure retry-policy helper with a four-attempt limit and 2/5/15/30-second backoff; unit tests cover each delay, the cap and conservative network-state handling.
+- Integrated Qt Network Information reachability notifications. A retry timer pauses only when the OS explicitly reports `Disconnected`, then resumes after a reachability change. Unsupported or `Unknown` reachability is not treated as proof of disconnection.
+- Only QXmpp's typed temporary connection failures enter the automatic retry path. Encryption and unclassified failures remain failed for user review; retry exhaustion also returns to the existing manual Retry workflow.
+- Retry attempt counters are deliberately session-local. Restart recovery continues to requeue in-flight messages, retaining the documented at-least-once semantics rather than claiming exactly-once delivery.
+- Updated the roadmap, feature ledger and Simplified Chinese sample translation. Multi-server verification and server-side delivery guarantees remain outstanding.

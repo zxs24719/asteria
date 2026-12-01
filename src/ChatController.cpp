@@ -3,6 +3,7 @@
 #include "ArchiveDateRange.h"
 #include "LanguageCatalog.h"
 #include "MessageSendFailure.h"
+#include "MessageRetryPolicy.h"
 #include "PresenceSnapshot.h"
 #include "SecretStore.h"
 
@@ -11,6 +12,7 @@
 #include <QDateTime>
 #include <QFileInfo>
 #include <QNetworkAccessManager>
+#include <QNetworkInformation>
 #include <QNetworkCookie>
 #include <QNetworkCookieJar>
 #include <QNetworkReply>
@@ -155,6 +157,24 @@ ChatController::ChatController(QObject *parent)
     : QObject(parent), m_messages(this), m_historySearchResults(this)
 {
     m_networkAccessManager = new QNetworkAccessManager(this);
+    m_messageRetryClock.start();
+    m_messageRetryTimer.setSingleShot(true);
+    connect(&m_messageRetryTimer, &QTimer::timeout,
+            this, &ChatController::flushQueuedMessages);
+
+    QNetworkInformation::loadDefaultBackend();
+    m_networkInformation = QNetworkInformation::instance();
+    if (m_networkInformation
+        && m_networkInformation->supports(QNetworkInformation::Feature::Reachability)) {
+        connect(m_networkInformation, &QNetworkInformation::reachabilityChanged,
+                this, [this](QNetworkInformation::Reachability reachability) {
+                    if (reachability == QNetworkInformation::Reachability::Disconnected) {
+                        m_messageRetryTimer.stop();
+                    } else {
+                        rescheduleAutomaticMessageRetries();
+                    }
+                });
+    }
     m_automaticReconnectEnabled = Asteria::automaticReconnectEnabled(QSettings());
     m_sendDisplayedMarkersEnabled = QSettings().value(
         QStringLiteral("privacy/sendDisplayedMarkers"), false).toBool();
@@ -272,6 +292,7 @@ ChatController::ChatController(QObject *parent)
             m_contactPresence = std::move(offlinePresence);
             emit contactPresenceChanged();
         }
+        rescheduleAutomaticMessageRetries();
         setStatus(tr("Disconnected"));
     });
     connect(m_client, &QXmppClient::error, this, [this](QXmppClient::Error error) {
@@ -289,6 +310,7 @@ ChatController::ChatController(QObject *parent)
             m_subscriptionRequests.clear();
             emit subscriptionRequestsChanged();
         }
+        rescheduleAutomaticMessageRetries();
         setStatus(tr("XMPP connection error (%1)").arg(static_cast<int>(error)));
     });
     connect(m_client, &QXmppClient::messageReceived,
@@ -1948,6 +1970,12 @@ bool ChatController::retryMessage(const QString &messageId)
         return false;
     }
 
+    // A deliberate manual retry starts a fresh retry budget.
+    m_pendingAutomaticRetries.remove(messageId);
+    m_automaticRetryDueMs.remove(messageId);
+    m_automaticRetryAttempts.remove(messageId);
+    rescheduleAutomaticMessageRetries();
+
     // Keep both the normal conversation model and a currently visible search
     // result in sync. If the normal window no longer contains the old message,
     // append the stored record so its new queued/sending state is still shown.
@@ -2301,21 +2329,78 @@ void ChatController::cancelFileDownload()
 }
 
 
+bool ChatController::networkDefinitelyDisconnected() const
+{
+    return m_networkInformation
+        && m_networkInformation->supports(QNetworkInformation::Feature::Reachability)
+        && m_networkInformation->reachability()
+            == QNetworkInformation::Reachability::Disconnected;
+}
+
+void ChatController::rescheduleAutomaticMessageRetries()
+{
+#if ASTERIA_WITH_QXMPP
+    if (m_pendingAutomaticRetries.isEmpty() || !m_client || !m_client->isConnected()
+        || networkDefinitelyDisconnected()) {
+        m_messageRetryTimer.stop();
+        return;
+    }
+
+    const qint64 now = m_messageRetryClock.elapsed();
+    qint64 nextDelay = -1;
+    for (const QString &messageId : m_pendingAutomaticRetries) {
+        const qint64 remaining = qMax<qint64>(
+            0, m_automaticRetryDueMs.value(messageId, now) - now);
+        if (nextDelay < 0 || remaining < nextDelay)
+            nextDelay = remaining;
+    }
+
+    if (nextDelay >= 0)
+        m_messageRetryTimer.start(static_cast<int>(qMin<qint64>(nextDelay, 60000)));
+#else
+    m_messageRetryTimer.stop();
+#endif
+}
+
+void ChatController::scheduleAutomaticMessageRetry(const ChatMessage &message, int attempt)
+{
+    if (message.id.isEmpty() || !Asteria::isAutomaticMessageRetryAllowed(attempt))
+        return;
+
+    const int delay = Asteria::automaticMessageRetryDelayMs(attempt);
+    m_pendingAutomaticRetries.insert(message.id);
+    m_automaticRetryDueMs.insert(message.id, m_messageRetryClock.elapsed() + delay);
+    rescheduleAutomaticMessageRetries();
+}
+
 void ChatController::flushQueuedMessages()
 {
 #if ASTERIA_WITH_QXMPP
     if (!m_client || !m_client->isConnected() || m_ownJid.isEmpty()
-        || !m_historyStore.isOpen())
+        || !m_historyStore.isOpen()) {
+        rescheduleAutomaticMessageRetries();
         return;
+    }
 
     QString error;
     const auto queuedMessages = m_historyStore.loadQueuedMessages(m_ownJid, 250, &error);
     if (!error.isEmpty()) {
         setStatus(tr("Could not load queued messages: %1").arg(error));
+        rescheduleAutomaticMessageRetries();
         return;
     }
-    for (const auto &message : queuedMessages)
+
+    const qint64 now = m_messageRetryClock.elapsed();
+    for (const auto &message : queuedMessages) {
+        if (m_pendingAutomaticRetries.contains(message.id)) {
+            if (m_automaticRetryDueMs.value(message.id, now) > now)
+                continue;
+            m_pendingAutomaticRetries.remove(message.id);
+            m_automaticRetryDueMs.remove(message.id);
+        }
         sendQueuedMessage(message);
+    }
+    rescheduleAutomaticMessageRetries();
 #endif
 }
 
@@ -2354,7 +2439,7 @@ void ChatController::sendQueuedMessage(const ChatMessage &message)
         stanza.setOutOfBandUrl(message.outOfBandUrl);
 
     m_client->send(std::move(stanza)).then(
-        this, [this, peer, id = message.id, generation](auto result) {
+        this, [this, peer, id = message.id, generation, message](auto result) {
             if (m_outgoingSendGenerations.value(id, 0) != generation)
                 return;
             m_outgoingSendGenerations.remove(id);
@@ -2366,7 +2451,7 @@ void ChatController::sendQueuedMessage(const ChatMessage &message)
             QString failureReason;
             if (const auto *error = std::get_if<QXmppError>(&result)) {
                 nextStatus = ChatMessageStatus::Failed;
-                const QString detail = error->description.simplified().left(440);
+                const QString detail = error->description.simplified().left(400);
                 const QString diagnostic = detail.isEmpty()
                     ? tr("No additional error details were provided")
                     : detail;
@@ -2387,19 +2472,53 @@ void ChatController::sendQueuedMessage(const ChatMessage &message)
                     }
                 }
 
-                switch (Asteria::classifyMessageSendFailure(errorKind)) {
-                case Asteria::MessageSendFailureCategory::TemporaryConnection:
-                    failureReason = tr("Temporary connection failure: %1").arg(diagnostic);
-                    break;
-                case Asteria::MessageSendFailureCategory::EncryptionRequiresAttention:
+                const auto category = Asteria::classifyMessageSendFailure(errorKind);
+                if (category == Asteria::MessageSendFailureCategory::TemporaryConnection) {
+                    const int retryAttempt = m_automaticRetryAttempts.value(id, 0) + 1;
+                    if (Asteria::isAutomaticMessageRetryAllowed(retryAttempt)
+                        && m_historyStore.isOpen()) {
+                        QString historyError;
+                        if (m_historyStore.updateMessageStatus(
+                                m_ownJid, peer, id, ChatMessageStatus::Queued, &historyError)) {
+                            m_automaticRetryAttempts.insert(id, retryAttempt);
+                            m_messages.setMessageStatus(peer, id, ChatMessageStatus::Queued);
+                            m_historySearchResults.setMessageStatus(
+                                peer, id, ChatMessageStatus::Queued);
+                            scheduleAutomaticMessageRetry(message, retryAttempt);
+
+                            if (networkDefinitelyDisconnected()) {
+                                setStatus(tr("Temporary connection failure; waiting for network connectivity before retrying"));
+                            } else {
+                                const int delaySeconds =
+                                    (Asteria::automaticMessageRetryDelayMs(retryAttempt) + 999) / 1000;
+                                setStatus(tr("Temporary connection failure; retrying in %1 seconds (attempt %2 of %3)")
+                                              .arg(delaySeconds)
+                                              .arg(retryAttempt)
+                                              .arg(Asteria::MaximumAutomaticMessageRetries));
+                            }
+                            return;
+                        }
+                        failureReason = tr("Temporary connection failure: %1").arg(diagnostic);
+                        nextText = tr("Message state could not be saved: %1").arg(historyError);
+                    } else if (Asteria::isAutomaticMessageRetryAllowed(retryAttempt)) {
+                        failureReason = tr("Temporary connection failure: %1").arg(diagnostic);
+                    } else {
+                        failureReason = tr("Temporary connection failure after %1 automatic retries: %2")
+                                            .arg(Asteria::MaximumAutomaticMessageRetries)
+                                            .arg(diagnostic);
+                    }
+                } else if (category == Asteria::MessageSendFailureCategory::EncryptionRequiresAttention) {
                     failureReason = tr("Encryption failure: %1").arg(diagnostic);
-                    break;
-                case Asteria::MessageSendFailureCategory::Unclassified:
+                } else {
                     failureReason = tr("Unclassified send failure: %1").arg(diagnostic);
-                    break;
                 }
                 failureReason = failureReason.left(512);
-                nextText = tr("Could not send message: %1").arg(failureReason);
+                if (nextText == tr("Message sent; awaiting delivery receipt"))
+                    nextText = tr("Could not send message: %1").arg(failureReason);
+            } else {
+                m_automaticRetryAttempts.remove(id);
+                m_pendingAutomaticRetries.remove(id);
+                m_automaticRetryDueMs.remove(id);
             }
 
             QString historyError;
@@ -2409,8 +2528,12 @@ void ChatController::sendQueuedMessage(const ChatMessage &message)
                 setStatus(tr("Message state could not be saved: %1").arg(historyError));
                 return;
             }
+            m_automaticRetryAttempts.remove(id);
+            m_pendingAutomaticRetries.remove(id);
+            m_automaticRetryDueMs.remove(id);
             m_messages.setMessageStatus(peer, id, nextStatus, failureReason);
             m_historySearchResults.setMessageStatus(peer, id, nextStatus, failureReason);
+            rescheduleAutomaticMessageRetries();
             setStatus(nextText);
         });
 #else
