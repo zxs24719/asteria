@@ -28,7 +28,7 @@ Asteria is a Qt Quick / C++20 XMPP client built around QXmpp. Its long-term ambi
 Asteria is still an early preview:
 
 - **OMEMO is not implemented.** TLS protects the connection to the server; it does not provide end-to-end encryption. Do not use this preview for sensitive conversations.
-- **Sensitive-data storage is not implemented yet.** Account passwords are not persisted. The intended provider choices and platform defaults are documented in [Secret storage design](docs/SECRET-STORAGE.md); do not treat the local history database as a credential or OMEMO key store.
+- **Sensitive-data storage is only partially implemented.** A provider-neutral API and local plaintext/passphrase file stores exist; the encrypted vault uses libsodium Argon2id and XChaCha20-Poly1305. The core is not yet integrated into account sign-in or OMEMO, and GNU/Linux keyring, KeePassXC, Android Keystore, provider selection UI and cross-platform verification remain outstanding. Account passwords are still not persisted. See [Secret storage design](docs/SECRET-STORAGE.md).
 - **MAM is still partial.** Archive retrieval uses QXmpp's task-based API and RSM pagination; retrieved messages are cached in SQLite, while date filters and complete archive synchronisation remain incomplete. Decryption is attempted by QXmpp when a suitable end-to-end encryption handler is configured. Asteria does not yet ship OMEMO device/key management.
 - **MUC is basic rather than complete.** Invitations, public room discovery, participant display and some moderation actions exist. Room bans, complete affiliation management, room configuration and broader interoperability tests remain.
 - **Carbons are registered through QXmpp**, but multi-resource behaviour still needs interoperability testing.
