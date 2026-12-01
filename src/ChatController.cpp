@@ -835,6 +835,10 @@ void ChatController::selectContact(const QString &jid)
     if (m_selectedPeer != bareJid) {
         clearLocalHistorySearch();
         if (m_historyContextActive) {
+            // Discard the temporary context window and restore the normal
+            // bounded history before changing the model's conversation filter.
+            m_messages.clearAll();
+            restoreLocalHistory(m_selectedPeer);
             m_historyContextActive = false;
             emit historyContextChanged();
         }
