@@ -219,3 +219,11 @@ This file records verified repository work so a later development session can re
 - Added Preferences workflow for the connected account's saved XMPP password between the GNU/Linux Secret Service keyring and the passphrase vault. The source and destination vault passphrases are used only for the asynchronous operation and are not persisted.
 - Added unit tests for successful migration, missing source, destination conflict, retry of an identical destination, destination write/read failures, and source cleanup failure.
 - Updated the Roadmap, feature ledger, secret-storage design, README and Simplified Chinese catalogue. Migration for additional accounts/secret purposes and validation on other platforms remain outstanding.
+
+
+### P1: Interrupted atomic vault-write regression
+
+- Added a child-process test mode that writes partial replacement data through QSaveFile, flushes the staging file and exits via std::_Exit before commit or destructor cleanup.
+- Verified the uncommitted staging file remains present while the original vault file is byte-for-byte unchanged and its stored secret remains readable.
+- Verified a normal subsequent secret update still commits and reads back successfully after the simulated interruption.
+- Updated the Roadmap, feature ledger and secret-storage design. This tests process termination before atomic commit; it does not claim durability against hardware failure or sudden power loss.

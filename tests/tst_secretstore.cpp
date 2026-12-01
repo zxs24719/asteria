@@ -1,10 +1,16 @@
 #include "SecretStore.h"
 
+#include <QCoreApplication>
 #include <QDataStream>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QProcess>
+#include <QSaveFile>
 #include <QTemporaryDir>
 #include <QTest>
+
+#include <cstdlib>
 
 #ifdef Q_OS_UNIX
 #include <sys/stat.h>
@@ -138,6 +144,62 @@ private Q_SLOTS:
         QVERIFY(!store.secret(QStringLiteral("account/example.org/omemo-device"),
                               passphrase, &recovered, &error));
         QVERIFY(recovered.isEmpty());
+    }
+
+
+    void interruptedAtomicReplacementLeavesLastKnownGoodVaultReadable()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("vault.bin"));
+        FileSecretStore store(path);
+        const QByteArray passphrase("known good vault passphrase");
+        QString error;
+
+        QVERIFY2(store.create(FileSecretStore::ProtectionMode::Passphrase,
+                              passphrase, &error), qPrintable(error));
+        QVERIFY2(store.setSecret(QStringLiteral("account/secret"),
+                                 QByteArray("last known good credential"),
+                                 passphrase, &error), qPrintable(error));
+
+        QFile beforeFile(path);
+        QVERIFY(beforeFile.open(QIODevice::ReadOnly));
+        const QByteArray originalBytes = beforeFile.readAll();
+        beforeFile.close();
+        QVERIFY(!originalBytes.isEmpty());
+
+        // The child exits without destroying QSaveFile or committing its partial
+        // replacement, leaving the staging file behind as a simulated crash.
+        QProcess child;
+        child.start(QCoreApplication::applicationFilePath(),
+                    {QStringLiteral("--leave-uncommitted-save-file"), path});
+        QVERIFY2(child.waitForStarted(), qPrintable(child.errorString()));
+        QVERIFY2(child.waitForFinished(), qPrintable(child.errorString()));
+        QCOMPARE(child.exitStatus(), QProcess::NormalExit);
+        QCOMPARE(child.exitCode(), 0);
+
+        const QStringList stagedFiles = QDir(directory.path()).entryList(
+            QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot);
+        QVERIFY2(stagedFiles.size() >= 2,
+                 "The interrupted child should leave an uncommitted staging file");
+
+        QFile afterCrashFile(path);
+        QVERIFY(afterCrashFile.open(QIODevice::ReadOnly));
+        QCOMPARE(afterCrashFile.readAll(), originalBytes);
+        afterCrashFile.close();
+
+        QByteArray recovered;
+        QVERIFY2(store.secret(QStringLiteral("account/secret"), passphrase,
+                              &recovered, &error), qPrintable(error));
+        QCOMPARE(recovered, QByteArray("last known good credential"));
+
+        QVERIFY2(store.setSecret(QStringLiteral("account/secret"),
+                                 QByteArray("replacement after recovery"),
+                                 passphrase, &error), qPrintable(error));
+        recovered.clear();
+        QVERIFY2(store.secret(QStringLiteral("account/secret"), passphrase,
+                              &recovered, &error), qPrintable(error));
+        QCOMPARE(recovered, QByteArray("replacement after recovery"));
     }
 
     void wrongPassphraseDoesNotExposeData()
@@ -544,5 +606,27 @@ private Q_SLOTS:
     }
 };
 
-QTEST_GUILESS_MAIN(tst_SecretStore)
+int main(int argc, char *argv[])
+{
+    QCoreApplication application(argc, argv);
+    const QStringList arguments = application.arguments();
+    if (arguments.size() == 3
+        && arguments.at(1) == QStringLiteral("--leave-uncommitted-save-file")) {
+        QSaveFile interruptedFile(arguments.at(2));
+        if (!interruptedFile.open(QIODevice::WriteOnly)) {
+            std::_Exit(2);
+        }
+        const QByteArray partialReplacement("incomplete replacement vault");
+        if (interruptedFile.write(partialReplacement) != partialReplacement.size()
+            || !interruptedFile.flush()) {
+            std::_Exit(3);
+        }
+
+        // Bypass QSaveFile destructor to model abrupt process termination.
+        std::_Exit(0);
+    }
+
+    tst_SecretStore test;
+    return QTest::qExec(&test, argc, argv);
+}
 #include "tst_secretstore.moc"
