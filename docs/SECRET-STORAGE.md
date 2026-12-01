@@ -9,8 +9,10 @@
 - The encrypted format uses libsodium Argon2id (interactive work limits) and XChaCha20-Poly1305 authenticated encryption. Each rewrite uses a fresh random salt and nonce; the format header is authenticated as associated data.
 - Writes use `QSaveFile` with direct-write fallback disabled. On Unix, the file requests owner-only read/write permissions.
 - Unit tests cover binary round-tripping, replacement and removal, wrong passphrases, tamper detection, invalid headers, explicit plaintext creation and Unix permissions.
-- A GNU/Linux adapter using libsecret and the Freedesktop Secret Service API is now present. It stores named secrets in the default collection and supports arbitrary binary values through base64 encoding. This is an adapter, not yet the application's selected/default provider; it is synchronous and must be called away from the UI thread.
-- **Not yet implemented:** KeePassXC as a separately selectable provider (including explicit database/group selection), Android Keystore, the first-run/provider settings UI, vault unlock prompts, provider migration, Windows/macOS/Android/HarmonyOS builds, and wiring credentials or OMEMO material into this store.
+- A GNU/Linux adapter using libsecret and the Freedesktop Secret Service API is present and is now used by the account sign-in flow when the user opts in to remembering their password. Reads, writes and deletion run through Qt Concurrent workers, keeping libsecret's synchronous calls off the Qt Quick UI thread. The system keyring is never silently replaced by a file backend.
+- The login dialog remembers the last-used JID (not its password) in QSettings. Saved credentials are looked up only when the user has enabled the opt-in preference, and may be explicitly forgotten from the dialog.
+- This integration currently covers account passwords on GNU/Linux only. It does not make the file-backed passphrase/plaintext vault a selectable application provider and does not store OMEMO keys.
+- **Not yet implemented:** KeePassXC as a separately selectable provider (including explicit database/group selection), Android Keystore, passphrase-vault unlock UI, a cross-platform provider-selection wizard, provider migration, Windows/macOS/Android/HarmonyOS builds, and OMEMO key/session integration.
 - Account passwords therefore remain non-persistent. No OMEMO secrets exist in this preview, and this store must not be mistaken for shipped end-to-end encryption.
 
 ## Data in scope
@@ -82,7 +84,7 @@ Plaintext is an intentional compatibility choice, not an automatic fallback and 
 6. Add first-run/provider-selection UI, migration, lock policy and platform-specific tests.
 7. Only then persist account credentials and begin durable OMEMO key/session integration.
 
-Until these steps are complete, Asteria continues not to persist account passwords. Do not use its current SQLite history database as a substitute.
+Until these steps are complete, Asteria persists account passwords only on GNU/Linux and only after the user enables the explicit remember-password option. Other platforms and OMEMO material remain non-persistent. Do not use its current SQLite history database as a substitute.
 
 ## References
 
