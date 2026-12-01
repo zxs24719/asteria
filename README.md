@@ -11,6 +11,7 @@ Asteria is a Qt Quick / C++20 XMPP client built around QXmpp. Its long-term ambi
 - Qt Quick interface with a responsive desktop / narrow-screen layout.
 - British English (en_GB) as the initial UI language.
 - XMPP account sign-in and roster retrieval through QXmpp.
+- Public XMPP identity is configured as **Asteria** with the project version; software-version replies omit the operating system by default, with an explicit opt-in privacy switch.
 - Direct text messaging with stable message IDs.
 - XEP-0184 delivery-receipt requests and delivery-state indicators.
 - Resource-aware contact presence with per-device states and priorities, configurable own availability, outbound presence-subscription requests, and accept/refuse controls for incoming requests.
@@ -27,6 +28,7 @@ Asteria is a Qt Quick / C++20 XMPP client built around QXmpp. Its long-term ambi
 Asteria is still an early preview:
 
 - **OMEMO is not implemented.** TLS protects the connection to the server; it does not provide end-to-end encryption. Do not use this preview for sensitive conversations.
+- **Sensitive-data storage is not implemented yet.** Account passwords are not persisted. The intended provider choices and platform defaults are documented in [Secret storage design](docs/SECRET-STORAGE.md); do not treat the local history database as a credential or OMEMO key store.
 - **MAM is still partial.** Archive retrieval uses QXmpp's task-based API and RSM pagination; retrieved messages are cached in SQLite, while date filters and complete archive synchronisation remain incomplete. Decryption is attempted by QXmpp when a suitable end-to-end encryption handler is configured. Asteria does not yet ship OMEMO device/key management.
 - **MUC is basic rather than complete.** Invitations, public room discovery, participant display and some moderation actions exist. Room bans, complete affiliation management, room configuration and broader interoperability tests remain.
 - **Carbons are registered through QXmpp**, but multi-resource behaviour still needs interoperability testing.
@@ -35,7 +37,7 @@ Asteria is still an early preview:
 - The locale selector and locale catalogue are not equivalent to 200 completed translations. British English is the source language and Simplified Chinese is a partial sample translation; other strings fall back to English.
 - The code has not been built and tested on all five target platforms. CI currently targets GNU/Linux only. HarmonyOS support depends on the Qt kit and toolchain available for the target release.
 
-See the [Roadmap](docs/ROADMAP.md), [Feature status](docs/FEATURES.md), [local history export format](docs/HISTORY-EXPORT.md), [XEP matrix](docs/XEP-MATRIX.md), [Notification standards note](docs/NOTIFICATION-STANDARDS.md) and [Building guide](docs/BUILDING.md).
+See the [Roadmap](docs/ROADMAP.md), [Feature status](docs/FEATURES.md), [secret storage design](docs/SECRET-STORAGE.md), [local history export format](docs/HISTORY-EXPORT.md), [XEP matrix](docs/XEP-MATRIX.md), [Notification standards note](docs/NOTIFICATION-STANDARDS.md) and [Building guide](docs/BUILDING.md).
 
 ## Build
 
