@@ -61,6 +61,12 @@ public:
 
     bool protectionMode(ProtectionMode *mode, QString *error = nullptr) const;
 
+    // Re-encrypts every entry using a new salt/nonce and the replacement passphrase.
+    // The original vault remains intact if validation or the atomic write fails.
+    bool changePassphrase(QByteArrayView currentPassphrase,
+                          QByteArrayView newPassphrase,
+                          QString *error = nullptr);
+
     bool setSecret(const QString &identifier,
                    QByteArrayView secret,
                    QByteArrayView unlockCredential,
