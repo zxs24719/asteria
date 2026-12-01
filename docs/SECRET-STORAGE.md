@@ -1,8 +1,16 @@
 # Sensitive-data storage design
 
-**Status: design approved for implementation; no secret-storage backend is shipped yet.**
+**Status: initial file-backed storage core implemented; platform keyring adapters and application integration remain incomplete.**
 
-Asteria must use one provider abstraction for account credentials and future OMEMO material. This document records the intended user-visible choices and security invariants; it is not a claim that the integrations already work.
+## Current implementation status
+
+- A provider-neutral `SecretStore` interface now defines set/read/remove operations.
+- `FileSecretStore` implements two explicitly selected modes: a plaintext file, or a passphrase-encrypted vault.
+- The encrypted format uses libsodium Argon2id (interactive work limits) and XChaCha20-Poly1305 authenticated encryption. Each rewrite uses a fresh random salt and nonce; the format header is authenticated as associated data.
+- Writes use `QSaveFile` with direct-write fallback disabled. On Unix, the file requests owner-only read/write permissions.
+- Unit tests cover binary round-tripping, replacement and removal, wrong passphrases, tamper detection, invalid headers, explicit plaintext creation and Unix permissions.
+- **Not yet implemented:** GNU/Linux Secret Service, KeePassXC integration, Android Keystore, the first-run/provider settings UI, vault unlock prompts, provider migration, Windows/macOS/Android/HarmonyOS builds, and wiring credentials or OMEMO material into this store.
+- Account passwords therefore remain non-persistent. No OMEMO secrets exist in this preview, and this store must not be mistaken for shipped end-to-end encryption.
 
 ## Data in scope
 
