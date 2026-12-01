@@ -1,6 +1,6 @@
 # Sensitive-data storage design
 
-**Status: file-backed storage core implemented; GNU/Linux account-password integration is partial; other platform adapters and OMEMO integration remain incomplete.**
+**Status: file-backed encrypted/plaintext storage core implemented; GNU/Linux account-password integration supports both the system keyring and opt-in passphrase vault; other platform adapters and OMEMO integration remain incomplete.**
 
 ## Current implementation status
 
@@ -11,8 +11,8 @@
 - Unit tests cover binary round-tripping, replacement and removal, wrong passphrases, tamper detection, invalid headers, explicit plaintext creation and Unix permissions.
 - A GNU/Linux adapter using libsecret and the Freedesktop Secret Service API is present and is now used by the account sign-in flow when the user opts in to remembering their password. Reads, writes and deletion run through Qt Concurrent workers, keeping libsecret's synchronous calls off the Qt Quick UI thread. The system keyring is never silently replaced by a file backend.
 - The login dialog remembers the last-used JID (not its password) in QSettings. Saved credentials are looked up only when the user has enabled the opt-in preference, and may be explicitly forgotten from the dialog.
-- This integration currently covers account passwords on GNU/Linux only. It does not make the file-backed passphrase/plaintext vault a selectable application provider and does not store OMEMO keys.
-- **Not yet implemented:** KeePassXC as a separately selectable provider (including explicit database/group selection), Android Keystore, passphrase-vault unlock UI, a cross-platform provider-selection wizard, provider migration, Windows/macOS/Android/HarmonyOS builds, and OMEMO key/session integration.
+- Account-password persistence is now available on GNU/Linux through the system keyring or an explicitly selected passphrase-encrypted file vault. The passphrase is requested for each operation and never stored in QSettings. The vault is not yet validated on Windows, macOS, Android or HarmonyOS NEXT, and does not store OMEMO keys.
+- **Not yet implemented:** KeePassXC as a separately selectable provider (including explicit database/group selection), Android Keystore, a complete cross-platform provider-selection wizard, provider migration, Windows/macOS/Android/HarmonyOS builds, and OMEMO key/session integration.
 - Account passwords are persistent only on GNU/Linux when the user has enabled the explicit remember-password option. They remain non-persistent on other platforms. No OMEMO secrets exist in this preview, and this store must not be mistaken for shipped end-to-end encryption.
 
 ## Data in scope
@@ -78,13 +78,13 @@ Plaintext is an intentional compatibility choice, not an automatic fallback and 
 
 1. **Implemented (initial core):** provider-neutral set/read/remove API and a versioned file-backed implementation.
 2. Implement and test GNU/Linux Secret Service support, including KeePassXC's exposed collection.
-3. **Partially implemented:** libsodium Argon2id/XChaCha20-Poly1305 encrypted file vault and explicit plaintext file mode. The current CI coverage is GNU/Linux only; Windows, macOS, Android and HarmonyOS builds still need validation.
+3. **Partially implemented:** libsodium Argon2id/XChaCha20-Poly1305 encrypted file vault and explicit plaintext file mode. The encrypted mode is selectable for GNU/Linux account-password persistence; the plaintext mode remains core-only and is not exposed in the application. The current CI coverage is GNU/Linux only; Windows, macOS, Android and HarmonyOS builds still need validation.
 4. Implement Windows KeePassXC CLI integration without secret-bearing command-line arguments.
 5. Implement Android Keystore wrapping and validate lock/invalidation behaviour on real devices.
-6. Add first-run/provider-selection UI, migration, lock policy and platform-specific tests.
+6. **Partially implemented:** add provider choice in Preferences and use the passphrase vault for account-password save/load/forget. The passphrase is never persisted; first-run policy, provider migration, lock policy and platform-specific tests remain outstanding.
 7. Only then persist account credentials and begin durable OMEMO key/session integration.
 
-Until these steps are complete, Asteria persists account passwords only on GNU/Linux and only after the user enables the explicit remember-password option. Other platforms and OMEMO material remain non-persistent. Do not use its current SQLite history database as a substitute.
+Asteria currently persists account passwords on GNU/Linux only, after explicit user opt-in, through the system keyring or passphrase-encrypted vault. The vault is not yet verified on other platforms. OMEMO material remains non-persistent. Do not use its current SQLite history database as a substitute.
 
 ## References
 

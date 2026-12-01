@@ -953,11 +953,33 @@ ApplicationWindow {
                     else loginDialog.open()
                 }
             }
+            Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+            Label { text: qsTr("Account password storage"); color: window.muted; font.pixelSize: 12 }
+            ComboBox {
+                id: credentialProviderPicker
+                Layout.fillWidth: true
+                model: chat.systemKeyringSupported
+                    ? [
+                        {label: qsTr("Desktop system keyring"), code: "system-keyring"},
+                        {label: qsTr("Passphrase-encrypted vault"), code: "passphrase-vault"},
+                        {label: qsTr("Do not save passwords"), code: "disabled"}
+                    ]
+                    : [
+                        {label: qsTr("Passphrase-encrypted vault"), code: "passphrase-vault"},
+                        {label: qsTr("Do not save passwords"), code: "disabled"}
+                    ]
+                textRole: "label"
+                valueRole: "code"
+                Component.onCompleted: currentIndex = Math.max(0, indexOfValue(chat.credentialProvider))
+                onActivated: chat.setCredentialProvider(currentValue)
+            }
             Label {
                 Layout.fillWidth: true
-                text: chat.systemKeyringSupported
-                    ? qsTr("Passwords are never stored in Asteria settings. Saving is optional and uses the desktop system keyring.")
-                    : qsTr("Account passwords are not persisted by this build.")
+                text: chat.credentialProvider === "system-keyring"
+                    ? qsTr("The desktop keyring is used only after you opt in. A keyring error never triggers a plaintext fallback.")
+                    : chat.credentialProvider === "passphrase-vault"
+                        ? qsTr("The vault is encrypted with libsodium. Its passphrase is requested when saving or loading a password and is never stored in Asteria settings.")
+                        : qsTr("Account passwords are not persisted.")
                 color: window.muted; wrapMode: Text.WordWrap; font.pixelSize: 10
             }
         }
@@ -1545,7 +1567,9 @@ ApplicationWindow {
             if (jidField.text.length === 0)
                 jidField.text = chat.lastAccountJid
             passwordField.clear()
-            if (chat.systemKeyringSupported && chat.rememberAccountPassword
+            vaultPassphraseField.clear()
+            vaultPassphraseConfirmationField.clear()
+            if (chat.credentialProvider === "system-keyring" && chat.rememberAccountPassword
                 && jidField.text.trim().length > 0)
                 chat.requestRememberedPassword(jidField.text)
             jidField.forceActiveFocus()
@@ -1555,9 +1579,11 @@ ApplicationWindow {
             spacing: 12
             Label {
                 Layout.fillWidth: true
-                text: chat.systemKeyringSupported
-                    ? qsTr("Sign in with your XMPP address. You may optionally save the password in your system keyring.")
-                    : qsTr("Sign in with your XMPP address. Password saving is not available in this build.")
+                text: chat.credentialProvider === "system-keyring"
+                    ? qsTr("Sign in with your XMPP address. Saving the password in the desktop keyring is optional.")
+                    : chat.credentialProvider === "passphrase-vault"
+                        ? qsTr("Sign in with your XMPP address. You may optionally save the password in your encrypted vault.")
+                        : qsTr("Sign in with your XMPP address. Account passwords will not be saved.")
                 color: window.muted; wrapMode: Text.WordWrap
             }
             TextField {
@@ -1567,7 +1593,7 @@ ApplicationWindow {
                 selectByMouse: true
                 inputMethodHints: Qt.ImhEmailCharactersOnly
                 onEditingFinished: {
-                    if (chat.systemKeyringSupported && chat.rememberAccountPassword
+                    if (chat.credentialProvider === "system-keyring" && chat.rememberAccountPassword
                         && passwordField.text.length === 0 && text.trim().length > 0)
                         chat.requestRememberedPassword(text)
                 }
@@ -1580,26 +1606,70 @@ ApplicationWindow {
                 selectByMouse: true
                 onAccepted: signInButton.clicked()
             }
+            TextField {
+                id: vaultPassphraseField
+                Layout.fillWidth: true
+                visible: chat.credentialProvider === "passphrase-vault"
+                placeholderText: qsTr("Vault passphrase (at least 12 bytes)")
+                echoMode: TextInput.Password
+                selectByMouse: true
+            }
+            TextField {
+                id: vaultPassphraseConfirmationField
+                Layout.fillWidth: true
+                visible: chat.credentialProvider === "passphrase-vault"
+                    && !chat.credentialVaultExists && rememberPasswordCheck.checked
+                placeholderText: qsTr("Confirm new vault passphrase")
+                echoMode: TextInput.Password
+                selectByMouse: true
+            }
+            Button {
+                Layout.fillWidth: true
+                visible: chat.credentialProvider === "passphrase-vault" && chat.credentialVaultExists
+                text: qsTr("Load saved password")
+                enabled: jidField.text.trim().length > 0 && vaultPassphraseField.text.length >= 12
+                onClicked: {
+                    chat.requestRememberedPassword(jidField.text, vaultPassphraseField.text)
+                    vaultPassphraseField.clear()
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: chat.credentialProvider === "passphrase-vault"
+                text: chat.credentialVaultExists
+                    ? qsTr("The existing encrypted vault is unlocked only for this operation. Asteria does not save its passphrase.")
+                    : qsTr("A new encrypted vault is created after a successful sign-in when password saving is enabled. Choose a passphrase of at least 12 bytes and confirm it.")
+                color: window.muted; wrapMode: Text.WordWrap; font.pixelSize: 10
+            }
             RowLayout {
                 Layout.fillWidth: true
-                visible: chat.systemKeyringSupported
+                visible: chat.credentialProvider !== "disabled"
                 CheckBox {
                     id: rememberPasswordCheck
                     Layout.fillWidth: true
-                    text: qsTr("Remember password in system keyring")
+                    text: chat.credentialProvider === "system-keyring"
+                        ? qsTr("Remember password in system keyring")
+                        : qsTr("Remember password in encrypted vault")
                     checked: chat.rememberAccountPassword
                     onToggled: {
                         chat.setRememberAccountPassword(checked)
-                        if (checked && passwordField.text.length === 0 && jidField.text.trim().length > 0)
+                        if (checked && chat.credentialProvider === "system-keyring"
+                            && passwordField.text.length === 0 && jidField.text.trim().length > 0)
                             chat.requestRememberedPassword(jidField.text)
                     }
                 }
                 ToolButton {
                     text: qsTr("Forget")
                     enabled: jidField.text.trim().length > 0
-                    onClicked: chat.forgetRememberedPassword(jidField.text)
+                        && (chat.credentialProvider === "system-keyring"
+                            || (chat.credentialProvider === "passphrase-vault"
+                                && vaultPassphraseField.text.length >= 12))
+                    onClicked: {
+                        chat.forgetRememberedPassword(jidField.text, vaultPassphraseField.text)
+                        vaultPassphraseField.clear()
+                    }
                     ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Remove this account's saved password from the system keyring")
+                    ToolTip.text: qsTr("Remove this account's saved password from the selected provider")
                 }
             }
             Label {
@@ -1615,10 +1685,20 @@ ApplicationWindow {
                 Button {
                     id: signInButton
                     text: chat.connecting ? qsTr("Connecting…") : qsTr("Connect")
-                    enabled: !chat.connecting && jidField.text.trim().length > 0 && passwordField.text.length > 0
+                    enabled: !chat.connecting && jidField.text.trim().length > 0
+                        && passwordField.text.length > 0
+                        && (!rememberPasswordCheck.checked
+                            || chat.credentialProvider !== "passphrase-vault"
+                            || (vaultPassphraseField.text.length >= 12
+                                && (chat.credentialVaultExists
+                                    || vaultPassphraseField.text === vaultPassphraseConfirmationField.text)))
                     onClicked: {
-                        chat.connectAccount(jidField.text, passwordField.text)
-                        passwordField.text = ""
+                        chat.connectAccount(jidField.text, passwordField.text,
+                                            vaultPassphraseField.text,
+                                            vaultPassphraseConfirmationField.text)
+                        passwordField.clear()
+                        vaultPassphraseField.clear()
+                        vaultPassphraseConfirmationField.clear()
                     }
                     background: Rectangle { radius: 10; color: parent.enabled ? window.accent : "#c6c9d4" }
                     contentItem: Label { text: parent.text; color: "white"; horizontalAlignment: Text.AlignHCenter }
@@ -1635,6 +1715,7 @@ ApplicationWindow {
                     return
                 if (found && passwordField.text.length === 0)
                     passwordField.text = password
+                vaultPassphraseField.clear()
             }
             function onSecretStorageOperationFinished(operation, jid, success, error) {
                 if (operation === "forget" && success

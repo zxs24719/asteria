@@ -164,3 +164,12 @@ This file records verified repository work so a later development session can re
 - Each account/directory pair is backed up at most once every seven days. The eight newest matching backups are retained. The exported JSONL remains plaintext and excludes credentials and OMEMO secret material.
 - Added policy tests for first-run, exact weekly boundary, early execution, future timestamps and retention count. Updated the roadmap, feature status, export-format note and Simplified Chinese sample translations.
 - This is scheduled export, not database encryption or raw SQLite restore. The application must be running and the account connected when the scheduled check occurs.
+
+
+### P1: Passphrase-encrypted account credential vault (partial 1B completion)
+
+- Connected the existing libsodium `FileSecretStore` passphrase-encrypted mode to the account-password save, lookup and forget workflows.
+- Added a Preferences provider selector. GNU/Linux retains the desktop Secret Service keyring as its default and now offers the encrypted vault as an explicit alternative; other builds can choose the encrypted vault or disable password persistence.
+- Vault operations run on Qt Concurrent workers. The passphrase is supplied for each save/load/forget operation, is never stored in QSettings, and is wiped from the controller's pending buffer after connection completion.
+- A missing vault is created only after a successful sign-in with password saving explicitly enabled and matching passphrase confirmation. Existing vaults must be passphrase-encrypted; an existing plaintext or corrupt file is never silently replaced or used as a fallback.
+- Updated Roadmap, feature status, secret-storage design and README. GNU/Linux CI covers the integration; Windows, macOS, Android and HarmonyOS builds, KeePassXC selection, provider migration, and OMEMO key storage remain outstanding.
