@@ -4,6 +4,15 @@ This file records verified repository work so a later development session can re
 
 ## 2026-12-01
 
+### P1: Explicit XMPP client identity and operating-system disclosure control
+
+- Reuse QXmpp's built-in Service Discovery and Software Version managers instead of registering a second discovery manager.
+- Configure the XEP-0030 client identity as Asteria and XEP-0092 software-version responses as the project name/version rather than allowing the QXmpp library version to become the fallback product version.
+- Suppress the operating-system name/version in XEP-0092 responses by default. Added a persisted, explicit privacy switch to disclose it; the default is off.
+- Set the Qt application version from the CMake project version so the displayed and reported version stay in sync.
+- Added the sensitive-data storage design document and promoted its implementation to a prerequisite for OMEMO. This commit does not yet add credential storage or expose nonfunctional provider choices.
+- XEP-0030/XEP-0092 behaviour still needs packet-level checks against independent XMPP clients and servers.
+
 ### P1: Local-history retention and JSON Lines export
 
 - Added a persisted retention preference with keep-all, 30-day, 90-day and 365-day choices. The default remains keep-all; a configured policy is applied at startup and immediately when changed.
