@@ -481,6 +481,10 @@ bool FileSecretStore::writeEntries(ProtectionMode mode,
         return false;
     }
 
+    if (file.value.size() > MaximumFileSize) {
+        setError(error, QStringLiteral("The complete secret-store file exceeds its size limit"));
+        return false;
+    }
     return writeAtomically(m_filePath, file.value, error);
 }
 
