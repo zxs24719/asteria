@@ -77,6 +77,11 @@ void wipeQString(QString *value)
     value->clear();
 }
 
+QString bareAccountJid(const QString &jid)
+{
+    return jid.trimmed().section(u'/', 0, 0);
+}
+
 class NoCookieJar final : public QNetworkCookieJar
 {
 protected:
