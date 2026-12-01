@@ -44,6 +44,9 @@ class ChatController final : public QObject
     Q_PROPERTY(bool carbonEnabled READ carbonEnabled NOTIFY carbonEnabledChanged)
     Q_PROPERTY(bool sendDisplayedMarkersEnabled READ sendDisplayedMarkersEnabled NOTIFY sendDisplayedMarkersEnabledChanged)
     Q_PROPERTY(bool shareOperatingSystemInfo READ shareOperatingSystemInfo NOTIFY shareOperatingSystemInfoChanged)
+    Q_PROPERTY(bool systemKeyringSupported READ systemKeyringSupported CONSTANT)
+    Q_PROPERTY(bool rememberAccountPassword READ rememberAccountPassword NOTIFY rememberAccountPasswordChanged)
+    Q_PROPERTY(QString lastAccountJid READ lastAccountJid NOTIFY lastAccountJidChanged)
     Q_PROPERTY(bool selectedIsRoom READ selectedIsRoom NOTIFY selectedIsRoomChanged)
     Q_PROPERTY(QVariantList roomParticipants READ roomParticipants NOTIFY roomParticipantsChanged)
     Q_PROPERTY(QString roomSubject READ roomSubject NOTIFY roomDetailsChanged)
@@ -87,6 +90,16 @@ public:
     bool carbonEnabled() const;
     bool sendDisplayedMarkersEnabled() const { return m_sendDisplayedMarkersEnabled; }
     bool shareOperatingSystemInfo() const { return m_shareOperatingSystemInfo; }
+    bool systemKeyringSupported() const
+    {
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+        return true;
+#else
+        return false;
+#endif
+    }
+    bool rememberAccountPassword() const { return m_rememberAccountPassword; }
+    QString lastAccountJid() const { return m_lastAccountJid; }
     bool selectedIsRoom() const { return m_selectedIsRoom; }
     QVariantList roomParticipants() const { return m_roomParticipants; }
     QString roomSubject() const { return m_roomSubject; }
@@ -151,6 +164,9 @@ public:
                                           const QString &markerId);
     Q_INVOKABLE void setSendDisplayedMarkersEnabled(bool enabled);
     Q_INVOKABLE void setShareOperatingSystemInfo(bool enabled);
+    Q_INVOKABLE void setRememberAccountPassword(bool enabled);
+    Q_INVOKABLE void requestRememberedPassword(const QString &jid);
+    Q_INVOKABLE void forgetRememberedPassword(const QString &jid);
     Q_INVOKABLE bool sendMessage(const QString &body);
     Q_INVOKABLE bool retryMessage(const QString &messageId);
     Q_INVOKABLE void uploadFile(const QUrl &localFileUrl);
@@ -171,6 +187,12 @@ signals:
     void carbonEnabledChanged();
     void sendDisplayedMarkersEnabledChanged();
     void shareOperatingSystemInfoChanged();
+    void rememberAccountPasswordChanged();
+    void lastAccountJidChanged();
+    void rememberedPasswordRetrieved(const QString &jid, const QString &password,
+                                     bool found, const QString &error);
+    void secretStorageOperationFinished(const QString &operation, const QString &jid,
+                                        bool success, const QString &error);
     void displayedMarkerSent();
     void selectedIsRoomChanged();
     void roomParticipantsChanged();
@@ -225,6 +247,8 @@ private:
     void joinRoomInternal(const QString &roomJid, const QString &nickname,
                           const QString &password);
     void removeRoomInvitation(const QString &roomJid);
+    void persistPendingAccountPassword();
+    void clearPendingAccountPassword();
 
     QXmppClient *m_client = nullptr;
     QXmppRosterManager *m_rosterManager = nullptr;
@@ -247,6 +271,9 @@ private:
     QString m_status = QStringLiteral("Not connected");
     QString m_ownJid;
     QString m_connectedAccountJid;
+    QString m_lastAccountJid;
+    QString m_pendingCredentialJid;
+    QString m_pendingCredentialPassword;
     QHash<QString, quint64> m_outgoingSendGenerations;
     QString m_selectedPeer;
     QStringList m_contacts;
@@ -286,6 +313,8 @@ private:
     int m_historyRetentionDays = 0;
     bool m_sendDisplayedMarkersEnabled = false;
     bool m_shareOperatingSystemInfo = false;
+    bool m_rememberAccountPassword = false;
+    bool m_pendingCredentialRemember = false;
     bool m_selectedIsRoom = false;
     bool m_canChangeRoomSubject = false;
     bool m_canSetRoomRoles = false;
