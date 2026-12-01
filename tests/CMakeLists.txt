@@ -48,3 +48,15 @@ target_include_directories(tst_archivedaterange PRIVATE ../src)
 target_link_libraries(tst_archivedaterange PRIVATE Qt6::Core Qt6::Test)
 
 add_test(NAME archive-date-range COMMAND tst_archivedaterange)
+
+ 
+qt_add_executable(tst_secretstore
+    tst_secretstore.cpp
+    ../src/SecretStore.cpp
+    ../src/SecretStore.h
+)
+
+target_include_directories(tst_secretstore PRIVATE ../src)
+target_link_libraries(tst_secretstore PRIVATE Qt6::Core Qt6::Test PkgConfig::SODIUM)
+
+add_test(NAME secret-store COMMAND tst_secretstore)
