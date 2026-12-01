@@ -14,6 +14,25 @@ class tst_SecretStore final : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
+    void identifiersAreScopedByAccountAndPurpose()
+    {
+        const QString first = secretIdentifierForAccount(
+            QStringLiteral("alice@example.org"), QStringLiteral("xmpp-password"));
+        QVERIFY(!first.isEmpty());
+        QCOMPARE(first, secretIdentifierForAccount(
+            QStringLiteral("alice@example.org"), QStringLiteral("xmpp-password")));
+        QVERIFY(first != secretIdentifierForAccount(
+            QStringLiteral("bob@example.org"), QStringLiteral("xmpp-password")));
+        QVERIFY(first != secretIdentifierForAccount(
+            QStringLiteral("alice@example.org"), QStringLiteral("omemo-identity")));
+        QVERIFY(first.startsWith(QStringLiteral("account/")));
+        QVERIFY(!first.contains(QStringLiteral("alice@example.org")));
+        QVERIFY(secretIdentifierForAccount(QStringLiteral("alice@example.org/phone"),
+                                           QStringLiteral("xmpp-password")).isEmpty());
+        QVERIFY(secretIdentifierForAccount(QStringLiteral("alice@example.org"),
+                                           QStringLiteral("../password")).isEmpty());
+    }
+
     void encryptedStoreRoundTripsAndReplacesSecrets()
     {
         QTemporaryDir directory;

@@ -5,6 +5,9 @@
 #include <QString>
 #include <QMap>
 
+// Produces a stable, account-scoped identifier without embedding the bare JID.
+QString secretIdentifierForAccount(const QString &bareJid, const QString &purpose);
+
 class SecretStore
 {
 public:

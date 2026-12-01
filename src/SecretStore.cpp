@@ -1,6 +1,7 @@
 #include "SecretStore.h"
 
 #include <QDataStream>
+#include <QCryptographicHash>
 #include <QFile>
 #include <QFileInfo>
 #include <QSaveFile>
@@ -12,6 +13,29 @@
 #endif
 
 #include <utility>
+
+QString secretIdentifierForAccount(const QString &bareJid, const QString &purpose)
+{
+    const QString account = bareJid.trimmed();
+    const QString category = purpose.trimmed();
+    if (account.isEmpty() || account.contains(u'/') || account.contains(QChar::Null)
+        || account.contains(u' ') || category.isEmpty() || category.size() > 64)
+        return {};
+
+    for (const QChar character : category) {
+        const ushort value = character.unicode();
+        const bool valid = (value >= u'a' && value <= u'z')
+            || (value >= u'A' && value <= u'Z')
+            || (value >= u'0' && value <= u'9')
+            || value == u'-' || value == u'_' || value == u'.';
+        if (!valid)
+            return {};
+    }
+
+    const QByteArray accountDigest = QCryptographicHash::hash(
+        account.toUtf8(), QCryptographicHash::Sha256).toHex();
+    return QStringLiteral("account/%1/%2").arg(QString::fromLatin1(accountDigest), category);
+}
 
 namespace {
 constexpr auto VaultMagic = "ASTRSECR";

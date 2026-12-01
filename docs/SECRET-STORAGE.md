@@ -15,7 +15,7 @@
 
 ## Data in scope
 
-The store will hold only secret material, separated by account and purpose:
+The store will hold only secret material, separated by account and purpose. The shared `secretIdentifierForAccount()` helper derives a stable namespace from the SHA-256 digest of the trimmed bare JID and an allow-listed purpose label, so storage identifiers do not contain the full JID and two accounts cannot collide merely by using the same secret purpose:
 
 - XMPP account passwords and any future XEP-0484 FAST tokens/credentials.
 - OMEMO private identity keys, signed and one-time pre-keys, ratchet/session state and trust material.
