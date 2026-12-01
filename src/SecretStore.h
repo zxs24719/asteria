@@ -23,6 +23,24 @@ public:
                               QString *error = nullptr) = 0;
 };
 
+#ifdef Q_OS_LINUX
+class SecretServiceStore final : public SecretStore
+{
+public:
+    bool setSecret(const QString &identifier,
+                   QByteArrayView secret,
+                   QByteArrayView unlockCredential,
+                   QString *error = nullptr) override;
+    bool secret(const QString &identifier,
+                QByteArrayView unlockCredential,
+                QByteArray *value,
+                QString *error = nullptr) const override;
+    bool removeSecret(const QString &identifier,
+                      QByteArrayView unlockCredential,
+                      QString *error = nullptr) override;
+};
+#endif
+
 class FileSecretStore final : public SecretStore
 {
 public:
