@@ -143,8 +143,8 @@ public:
     void setQmlEngine(QQmlEngine *engine);
 
     Q_INVOKABLE void connectAccount(const QString &jid, const QString &password,
-                                    const QString &vaultPassphrase = {},
-                                    const QString &vaultPassphraseConfirmation = {});
+                                    const QString &vaultPassphrase = QString(),
+                                    const QString &vaultPassphraseConfirmation = QString());
     Q_INVOKABLE void setAutomaticReconnectEnabled(bool enabled);
     Q_INVOKABLE void disconnectAccount();
     Q_INVOKABLE void selectContact(const QString &jid);
@@ -186,9 +186,9 @@ public:
     Q_INVOKABLE void setCredentialProvider(const QString &provider);
     Q_INVOKABLE void setRememberAccountPassword(bool enabled);
     Q_INVOKABLE void requestRememberedPassword(const QString &jid,
-                                               const QString &unlockCredential = {});
+                                               const QString &unlockCredential = QString());
     Q_INVOKABLE void forgetRememberedPassword(const QString &jid,
-                                              const QString &unlockCredential = {});
+                                              const QString &unlockCredential = QString());
     Q_INVOKABLE bool sendMessage(const QString &body);
     Q_INVOKABLE bool retryMessage(const QString &messageId);
     Q_INVOKABLE void uploadFile(const QUrl &localFileUrl);
@@ -263,7 +263,7 @@ private:
     void setDownloading(bool downloading);
     void setDownloadProgress(qreal progress);
     void writeDownloadChunk();
-    bool sendMessageTo(const QString &peer, bool isRoom, const QString &body, const QString &outOfBandUrl = {});
+    bool sendMessageTo(const QString &peer, bool isRoom, const QString &body, const QString &outOfBandUrl = QString());
     void refreshRoster();
     QString presenceDisplayName(const QString &state) const;
     void refreshContactPresence(const QString &bareJid);
