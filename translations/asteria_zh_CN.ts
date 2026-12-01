@@ -330,4 +330,27 @@
 <message><source>Off by default. When enabled, a plain-text JSON Lines backup is made at most once every seven days while Asteria is running and the account is connected. The eight newest backups per account are retained.</source><translation>默认关闭。启用后，Asteria 运行且账户已连接时，最多每七天创建一次明文 JSON Lines 备份。每个账户保留最新的八份备份。</translation></message>
 <message><source>Choose a folder for scheduled history backups</source><translation>选择定期历史记录备份文件夹</translation></message>
 </context>
+
+<context><name>ChatController</name>
+<message><source>Select the passphrase-encrypted vault before changing its passphrase</source><translation>更改口令前，请先选择口令加密保险库</translation></message>
+<message><source>No encrypted credential vault exists yet</source><translation>尚未创建加密凭据保险库</translation></message>
+<message><source>Use a new vault passphrase containing at least 12 bytes</source><translation>新保险库口令至少需要包含 12 个字节</translation></message>
+<message><source>The new vault passphrases do not match</source><translation>两次输入的新保险库口令不一致</translation></message>
+<message><source>Choose a new passphrase different from the current one</source><translation>新口令必须与当前口令不同</translation></message>
+<message><source>The credential vault passphrase was changed</source><translation>凭据保险库口令已更换</translation></message>
+<message><source>Could not change the credential vault passphrase: %1</source><translation>无法更换凭据保险库口令：%1</translation></message>
+</context>
+<context><name>Main</name>
+<message><source>Change vault passphrase…</source><translation>更换保险库口令……</translation></message>
+<message><source>Change vault passphrase</source><translation>更换保险库口令</translation></message>
+<message><source>Enter the current passphrase and confirm a new one. All saved credentials remain in the vault; only the encryption passphrase changes.</source><translation>请输入当前口令并确认新口令。已保存的凭据仍保留在保险库中；仅更换加密口令。</translation></message>
+<message><source>Current vault passphrase</source><translation>当前保险库口令</translation></message>
+<message><source>New vault passphrase (at least 12 bytes)</source><translation>新保险库口令（至少 12 字节）</translation></message>
+<message><source>Confirm new vault passphrase</source><translation>确认新保险库口令</translation></message>
+<message><source>Cancel</source><translation>取消</translation></message>
+<message><source>Change passphrase</source><translation>更换口令</translation></message>
+<message><source>Changing the vault passphrase…</source><translation>正在更换保险库口令……</translation></message>
+<message><source>Vault passphrase changed successfully.</source><translation>保险库口令已成功更换。</translation></message>
+<message><source>Could not change the vault passphrase: %1</source><translation>无法更换保险库口令：%1</translation></message>
+</context>
 </TS>
