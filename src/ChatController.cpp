@@ -1446,6 +1446,91 @@ void ChatController::forgetRememberedPassword(const QString &jid,
     }));
 }
 
+void ChatController::migrateRememberedAccountPassword(
+    const QString &sourceVaultPassphrase,
+    const QString &targetVaultPassphrase,
+    const QString &targetVaultConfirmation)
+{
+    const auto reportFailure = [this](const QString &message) {
+        emit secretStorageOperationFinished(QStringLiteral("migrate"), m_ownJid,
+                                            false, message);
+        setStatus(message);
+    };
+
+    if (!m_connected || m_ownJid.isEmpty()) {
+        reportFailure(tr("Connect an account before migrating a saved password"));
+        return;
+    }
+    if (!m_rememberAccountPassword) {
+        reportFailure(tr("Enable password saving before migrating a saved credential"));
+        return;
+    }
+
+    const QString sourceProvider = m_credentialProvider;
+    const QString targetProvider = sourceProvider == QStringLiteral("system-keyring")
+        ? QStringLiteral("passphrase-vault")
+        : sourceProvider == QStringLiteral("passphrase-vault")
+            ? QStringLiteral("system-keyring") : QString();
+    if (targetProvider.isEmpty() || !systemKeyringSupported()) {
+        reportFailure(tr("Credential migration between these providers is unavailable in this build"));
+        return;
+    }
+
+    const bool sourceUsesVault = sourceProvider == QStringLiteral("passphrase-vault");
+    const bool targetUsesVault = targetProvider == QStringLiteral("passphrase-vault");
+    auto sourceBytes = std::make_shared<SecureSecretBytes>();
+    auto targetBytes = std::make_shared<SecureSecretBytes>();
+    sourceBytes->value = sourceVaultPassphrase.toUtf8();
+    targetBytes->value = targetVaultPassphrase.toUtf8();
+
+    if (sourceUsesVault && sourceBytes->value.size() < 12) {
+        reportFailure(tr("Enter the current vault passphrase to migrate the saved password"));
+        return;
+    }
+    if (targetUsesVault && targetBytes->value.size() < 12) {
+        reportFailure(tr("Use a destination vault passphrase containing at least 12 bytes"));
+        return;
+    }
+    if (targetUsesVault && !credentialVaultExists()
+        && targetVaultPassphrase != targetVaultConfirmation) {
+        reportFailure(tr("The destination vault passphrases do not match"));
+        return;
+    }
+
+    const QString account = m_ownJid;
+    auto *watcher = new QFutureWatcher<SecretTaskResult>(this);
+    connect(watcher, &QFutureWatcher<SecretTaskResult>::finished, this,
+            [this, watcher, account, targetProvider] {
+                const SecretTaskResult result = watcher->result();
+                watcher->deleteLater();
+                if (result.success) {
+                    m_credentialProvider = targetProvider;
+                    QSettings().setValue(QStringLiteral("security/credentialProvider"),
+                                         targetProvider);
+                    emit credentialProviderChanged();
+                    setStatus(tr("The saved account password was migrated successfully"));
+                } else {
+                    setStatus(tr("Could not migrate the saved account password: %1")
+                                  .arg(result.error));
+                }
+                emit secretStorageOperationFinished(QStringLiteral("migrate"), account,
+                                                    result.success, result.error);
+            });
+    watcher->setFuture(QtConcurrent::run(
+        [sourceProvider, targetProvider, account, sourceBytes, targetBytes] {
+            SecretTaskResult result;
+            result.accountJid = account;
+            QString error;
+            const SecretMigrationOutcome outcome = migrateAccountPasswordBetweenProviders(
+                sourceProvider, targetProvider, account,
+                QByteArrayView(sourceBytes->value),
+                QByteArrayView(targetBytes->value), &error);
+            result.success = outcome == SecretMigrationOutcome::Migrated;
+            result.error = result.success ? QString() : error;
+            return result;
+        }));
+}
+
 void ChatController::changeCredentialVaultPassphrase(
     const QString &currentPassphrase,
     const QString &newPassphrase,
