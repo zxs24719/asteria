@@ -982,6 +982,11 @@ ApplicationWindow {
                         : qsTr("Account passwords are not persisted.")
                 color: window.muted; wrapMode: Text.WordWrap; font.pixelSize: 10
             }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Changing providers does not migrate or remove saved credentials. Select the original provider and use Forget to remove an existing entry.")
+                color: window.muted; wrapMode: Text.WordWrap; font.pixelSize: 10
+            }
         }
     }
 

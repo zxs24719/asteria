@@ -170,6 +170,7 @@ This file records verified repository work so a later development session can re
 
 - Connected the existing libsodium `FileSecretStore` passphrase-encrypted mode to the account-password save, lookup and forget workflows.
 - Added a Preferences provider selector. GNU/Linux retains the desktop Secret Service keyring as its default and now offers the encrypted vault as an explicit alternative; other builds can choose the encrypted vault or disable password persistence.
-- Vault operations run on Qt Concurrent workers. The passphrase is supplied for each save/load/forget operation, is never stored in QSettings, and is wiped from the controller's pending buffer after connection completion.
+- Vault operations run on Qt Concurrent workers and are serialised within the process to prevent overlapping file updates. The passphrase is supplied for each save/load/forget operation, is never stored in QSettings, and is wiped from the controller's pending buffer after connection completion.
+- Changing the provider or opting out while a connection is still pending clears the queued credential, so a later connection success cannot unexpectedly persist a password under an earlier preference.
 - A missing vault is created only after a successful sign-in with password saving explicitly enabled and matching passphrase confirmation. Existing vaults must be passphrase-encrypted; an existing plaintext or corrupt file is never silently replaced or used as a fallback.
 - Updated Roadmap, feature status, secret-storage design and README. GNU/Linux CI covers the integration; Windows, macOS, Android and HarmonyOS builds, KeePassXC selection, provider migration, and OMEMO key storage remain outstanding.

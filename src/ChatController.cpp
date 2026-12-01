@@ -25,6 +25,7 @@
 #include <QSettings>
 #include <QSysInfo>
 #include <QStandardPaths>
+#include <QMutexLocker>
 #include <QLocale>
 #include <QQmlEngine>
 #include <QUrl>
@@ -94,6 +95,8 @@ void wipeQString(QString *value)
     value->clear();
 }
 
+QMutex credentialVaultMutex;
+
 QString credentialVaultFilePath()
 {
     const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
@@ -142,6 +145,7 @@ bool loadAccountPassword(const QString &provider, const QString &account,
     }
 
     if (provider == QStringLiteral("passphrase-vault")) {
+        QMutexLocker locker(&credentialVaultMutex);
         const QString path = credentialVaultFilePath();
         if (path.isEmpty()) {
             setCredentialError(error, QStringLiteral("The application data directory is unavailable"));
@@ -188,6 +192,7 @@ bool saveAccountPassword(const QString &provider, const QString &account,
     }
 
     if (provider == QStringLiteral("passphrase-vault")) {
+        QMutexLocker locker(&credentialVaultMutex);
         if (unlockCredential.size() < 12) {
             setCredentialError(error, QStringLiteral("Use a vault passphrase containing at least 12 bytes"));
             return false;
@@ -249,6 +254,7 @@ bool removeAccountPassword(const QString &provider, const QString &account,
     }
 
     if (provider == QStringLiteral("passphrase-vault")) {
+        QMutexLocker locker(&credentialVaultMutex);
         const QString path = credentialVaultFilePath();
         if (path.isEmpty()) {
             setCredentialError(error, QStringLiteral("The application data directory is unavailable"));
@@ -1175,6 +1181,7 @@ void ChatController::setCredentialProvider(const QString &provider)
     if (m_credentialProvider == provider)
         return;
 
+    clearPendingAccountPassword();
     m_credentialProvider = provider;
     QSettings().setValue(QStringLiteral("security/credentialProvider"), provider);
     if (provider == QStringLiteral("disabled") && m_rememberAccountPassword) {
@@ -1195,6 +1202,8 @@ void ChatController::setRememberAccountPassword(bool enabled)
         return;
     m_rememberAccountPassword = enabled;
     QSettings().setValue(QStringLiteral("security/rememberAccountPassword"), enabled);
+    if (!enabled)
+        clearPendingAccountPassword();
     emit rememberAccountPasswordChanged();
 }
 
