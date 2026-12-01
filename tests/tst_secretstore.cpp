@@ -1,5 +1,6 @@
 #include "SecretStore.h"
 
+#include <QDataStream>
 #include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
@@ -159,6 +160,102 @@ private Q_SLOTS:
                               &recovered, &error));
         QVERIFY(recovered.isEmpty());
         QVERIFY(!error.isEmpty());
+    }
+
+    void malformedVaultPayloadRecordsAreRejected()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+
+        QList<QByteArray> malformedPayloads;
+
+        // Declares an eight-byte identifier/value body but contains only two bytes.
+        {
+            QByteArray payload;
+            QDataStream stream(&payload, QIODevice::WriteOnly);
+            stream.setVersion(QDataStream::Qt_6_0);
+            stream.setByteOrder(QDataStream::BigEndian);
+            stream << quint32(1) << quint32(5) << quint32(3);
+            QCOMPARE(stream.writeRawData("id", 2), 2);
+            malformedPayloads.append(payload);
+        }
+
+        // Identifier length exceeds the format's documented upper bound.
+        {
+            QByteArray payload;
+            QDataStream stream(&payload, QIODevice::WriteOnly);
+            stream.setVersion(QDataStream::Qt_6_0);
+            stream.setByteOrder(QDataStream::BigEndian);
+            stream << quint32(1) << quint32(513) << quint32(0);
+            malformedPayloads.append(payload);
+        }
+
+        // Entry count exceeds the bounded number of entries supported by the format.
+        {
+            QByteArray payload;
+            QDataStream stream(&payload, QIODevice::WriteOnly);
+            stream.setVersion(QDataStream::Qt_6_0);
+            stream.setByteOrder(QDataStream::BigEndian);
+            stream << quint32(4097);
+            malformedPayloads.append(payload);
+        }
+
+        // A payload with no entries must not accept additional trailing bytes.
+        {
+            QByteArray payload;
+            QDataStream stream(&payload, QIODevice::WriteOnly);
+            stream.setVersion(QDataStream::Qt_6_0);
+            stream.setByteOrder(QDataStream::BigEndian);
+            stream << quint32(0);
+            QCOMPARE(stream.writeRawData("x", 1), 1);
+            malformedPayloads.append(payload);
+        }
+
+        // Duplicate identifiers would make the stored credential ambiguous.
+        {
+            QByteArray payload;
+            QDataStream stream(&payload, QIODevice::WriteOnly);
+            stream.setVersion(QDataStream::Qt_6_0);
+            stream.setByteOrder(QDataStream::BigEndian);
+            const QByteArray identifier("account/duplicate");
+            stream << quint32(2);
+            for (int i = 0; i < 2; ++i) {
+                stream << static_cast<quint32>(identifier.size()) << quint32(1);
+                QCOMPARE(stream.writeRawData(identifier.constData(), identifier.size()),
+                         identifier.size());
+                QCOMPARE(stream.writeRawData("x", 1), 1);
+            }
+            malformedPayloads.append(payload);
+        }
+
+        const QString identifier = secretIdentifierForAccount(
+            QStringLiteral("alice@example.org"), QStringLiteral("xmpp-password"));
+        QVERIFY(!identifier.isEmpty());
+
+        for (qsizetype index = 0; index < malformedPayloads.size(); ++index) {
+            const QString path = directory.filePath(
+                QStringLiteral("malformed-%1.vault").arg(index));
+            QByteArray fileBytes("ASTRSECR", 8);
+            fileBytes.append(char(1));
+            fileBytes.append('P');
+            fileBytes.append(malformedPayloads.at(index));
+
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write(fileBytes), static_cast<qint64>(fileBytes.size()));
+            file.close();
+
+            FileSecretStore store(path);
+            QByteArray recovered("stale output must be cleared");
+            QString error;
+            QVERIFY(!store.secret(identifier, {}, &recovered, &error));
+            QVERIFY(recovered.isEmpty());
+            QVERIFY(!error.isEmpty());
+
+            QFile unchangedFile(path);
+            QVERIFY(unchangedFile.open(QIODevice::ReadOnly));
+            QCOMPARE(unchangedFile.readAll(), fileBytes);
+        }
     }
 
     void truncatedVaultHeadersAndCiphertextsAreRejected()

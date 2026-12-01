@@ -205,3 +205,9 @@ This file records verified repository work so a later development session can re
 - Both cases must fail closed and clear any pre-existing caller output buffer instead of returning partial secret data.
 - Verified that attempts to read the separate damaged files do not modify the original valid vault, which remains readable with its original passphrase.
 - Updated the Roadmap, secret-storage design and feature ledger. Interrupted atomic-write testing and platform-provider loss handling remain outstanding.
+
+### P1: Malformed encrypted-vault payload records
+
+- Added parser regression cases for truncated identifier/value data, identifier lengths above the format bound, entry counts above the maximum, duplicate identifiers and trailing bytes after the declared records.
+- Each malformed plaintext-format fixture is read through the public `FileSecretStore` API and must fail closed, return no secret bytes and leave the malformed file unchanged.
+- Updated the Roadmap, secret-storage design and feature ledger. Provider migration, idle locking, interrupted atomic-write tests and platform-provider loss handling remain outstanding.
