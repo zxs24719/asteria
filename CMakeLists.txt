@@ -15,7 +15,8 @@ endif()
 option(ASTERIA_REQUIRE_QXMPP "Fail configuration when QXmpp is not found" ON)
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Sql Qml Quick QuickControls2 LinguistTools)
-find_package(PkgConfig QUIET)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(SODIUM REQUIRED IMPORTED_TARGET libsodium)
 
 # QXmpp installs a pkg-config file. Debian's Qt 6 development package uses
 # the module name QXmppQt6; other packagers may use a lower-case name.
@@ -49,6 +50,8 @@ qt_add_executable(AsteriaXMPP
     src/ArchiveDateRange.h
     src/LanguageCatalog.cpp
     src/LanguageCatalog.h
+    src/SecretStore.cpp
+    src/SecretStore.h
 )
 
 target_compile_definitions(AsteriaXMPP PRIVATE ASTERIA_VERSION="${PROJECT_VERSION}")
@@ -75,6 +78,7 @@ target_link_libraries(AsteriaXMPP PRIVATE
     Qt6::Qml
     Qt6::Quick
     Qt6::QuickControls2
+    PkgConfig::SODIUM
 )
 
 # New locale catalogues added under translations/ are picked up automatically.
