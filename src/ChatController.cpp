@@ -1333,6 +1333,84 @@ void ChatController::forgetRememberedPassword(const QString &jid,
     }));
 }
 
+void ChatController::changeCredentialVaultPassphrase(
+    const QString &currentPassphrase,
+    const QString &newPassphrase,
+    const QString &confirmation)
+{
+    const auto reportFailure = [this](const QString &error) {
+        emit secretStorageOperationFinished(QStringLiteral("change-passphrase"), {},
+                                            false, error);
+        setStatus(error);
+    };
+
+    if (m_credentialProvider != QStringLiteral("passphrase-vault")) {
+        reportFailure(tr("Select the passphrase-encrypted vault before changing its passphrase"));
+        return;
+    }
+    if (!credentialVaultExists()) {
+        reportFailure(tr("No encrypted credential vault exists yet"));
+        return;
+    }
+
+    auto currentBytes = std::make_shared<SecureSecretBytes>();
+    auto newBytes = std::make_shared<SecureSecretBytes>();
+    currentBytes->value = currentPassphrase.toUtf8();
+    newBytes->value = newPassphrase.toUtf8();
+
+    if (newBytes->value.size() < 12) {
+        reportFailure(tr("Use a new vault passphrase containing at least 12 bytes"));
+        return;
+    }
+    if (newPassphrase != confirmation) {
+        reportFailure(tr("The new vault passphrases do not match"));
+        return;
+    }
+    if (currentPassphrase == newPassphrase) {
+        reportFailure(tr("Choose a new passphrase different from the current one"));
+        return;
+    }
+
+    auto *watcher = new QFutureWatcher<SecretTaskResult>(this);
+    connect(watcher, &QFutureWatcher<SecretTaskResult>::finished, this,
+            [this, watcher] {
+                const SecretTaskResult result = watcher->result();
+                watcher->deleteLater();
+                emit secretStorageOperationFinished(QStringLiteral("change-passphrase"), {},
+                                                    result.success, result.error);
+                if (result.success)
+                    setStatus(tr("The credential vault passphrase was changed"));
+                else
+                    setStatus(tr("Could not change the credential vault passphrase: %1")
+                                  .arg(result.error));
+            });
+    watcher->setFuture(QtConcurrent::run([currentBytes, newBytes] {
+        SecretTaskResult result;
+        QString error;
+        QMutexLocker locker(&credentialVaultMutex);
+        const QString path = credentialVaultFilePath();
+        if (path.isEmpty()) {
+            error = QStringLiteral("The application data directory is unavailable");
+        } else if (!ensureCredentialVaultDirectory(path, &error)) {
+            // Keep the directory-creation error.
+        } else {
+            CredentialVaultFileLock fileLock(path);
+            if (!fileLock.isLocked()) {
+                error = fileLock.errorString();
+            } else if (!QFileInfo::exists(path)) {
+                error = QStringLiteral("The encrypted credential vault does not exist");
+            } else {
+                FileSecretStore store(path);
+                result.success = store.changePassphrase(
+                    QByteArrayView(currentBytes->value),
+                    QByteArrayView(newBytes->value), &error);
+            }
+        }
+        result.error = result.success ? QString() : error;
+        return result;
+    }));
+}
+
 void ChatController::persistPendingAccountPassword()
 {
     if (!m_pendingCredentialRemember || m_pendingCredentialJid.isEmpty()
