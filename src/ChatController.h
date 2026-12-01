@@ -192,9 +192,6 @@ public:
     Q_INVOKABLE void migrateRememberedAccountPassword(const QString &sourceVaultPassphrase,
                                                        const QString &targetVaultPassphrase,
                                                        const QString &targetVaultConfirmation);
-    Q_INVOKABLE void migrateRememberedAccountPassword(const QString &sourceVaultPassphrase,
-                                                       const QString &targetVaultPassphrase,
-                                                       const QString &targetVaultConfirmation);
     Q_INVOKABLE void changeCredentialVaultPassphrase(const QString &currentPassphrase,
                                                      const QString &newPassphrase,
                                                      const QString &confirmation);
