@@ -9,7 +9,8 @@
 - The encrypted format uses libsodium Argon2id (interactive work limits) and XChaCha20-Poly1305 authenticated encryption. Each rewrite uses a fresh random salt and nonce; the format header is authenticated as associated data.
 - Writes use `QSaveFile` with direct-write fallback disabled. On Unix, the file requests owner-only read/write permissions.
 - Unit tests cover binary round-tripping, replacement and removal, wrong passphrases, tamper detection, invalid headers, explicit plaintext creation and Unix permissions.
-- **Not yet implemented:** GNU/Linux Secret Service, KeePassXC integration, Android Keystore, the first-run/provider settings UI, vault unlock prompts, provider migration, Windows/macOS/Android/HarmonyOS builds, and wiring credentials or OMEMO material into this store.
+- A GNU/Linux adapter using libsecret and the Freedesktop Secret Service API is now present. It stores named secrets in the default collection and supports arbitrary binary values through base64 encoding. This is an adapter, not yet the application's selected/default provider; it is synchronous and must be called away from the UI thread.
+- **Not yet implemented:** KeePassXC as a separately selectable provider (including explicit database/group selection), Android Keystore, the first-run/provider settings UI, vault unlock prompts, provider migration, Windows/macOS/Android/HarmonyOS builds, and wiring credentials or OMEMO material into this store.
 - Account passwords therefore remain non-persistent. No OMEMO secrets exist in this preview, and this store must not be mistaken for shipped end-to-end encryption.
 
 ## Data in scope
@@ -37,7 +38,9 @@ The provider list describes Asteria's intended policy, not a claim that other op
 
 ### GNU/Linux system keyring
 
-Use the Freedesktop Secret Service D-Bus API. This can target a desktop keyring implementation such as GNOME Keyring or KWallet, depending on the desktop session. The backend must detect service/collection lock state and surface unlock or cancellation to the user. It must never copy a secret into an unencrypted settings file as a fallback.
+The initial `SecretServiceStore` adapter uses libsecret, which communicates through the Freedesktop Secret Service D-Bus API. This can target a desktop keyring implementation such as GNOME Keyring or KWallet, depending on the desktop session. KeePassXC also implements this service interface, but Asteria does not yet expose a separate KeePassXC selector or database/group picker.
+
+The current adapter calls libsecret's synchronous API. Those calls may block while the service prompts the user to unlock a collection, so they must run on a worker thread and must never execute in the Qt Quick UI thread. The caller must surface service errors and cancellation. It must never copy a secret into an unencrypted settings file as a fallback.
 
 ### KeePassXC
 
