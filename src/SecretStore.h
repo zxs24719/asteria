@@ -3,7 +3,7 @@
 #include <QByteArray>
 #include <QByteArrayView>
 #include <QString>
-#include <QJsonObject>
+#include <QMap>
 
 class SecretStore
 {
@@ -78,7 +78,7 @@ private:
                      QByteArray *payload,
                      QString *error) const;
     bool writeEntries(ProtectionMode mode,
-                      const QJsonObject &entries,
+                      const QMap<QString, QByteArray> &entries,
                       QByteArrayView unlockCredential,
                       QString *error) const;
 
