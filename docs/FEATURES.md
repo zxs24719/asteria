@@ -10,7 +10,7 @@ Legend:
 | Area | Status | Notes |
 |---|---|---|
 | XMPP stream, SASL and TLS | QXmpp-provided | Connection uses QXmpp. Certificate validation is not intentionally disabled. |
-| Account sign-in | Implemented (basic) | One account at a time; credentials are passed to QXmpp and are not persisted by this prototype. |
+| Account sign-in | Implemented (basic) | One account at a time. On GNU/Linux, the user may opt in to saving the password in the desktop Secret Service keyring; lookup, storage and removal run off the UI thread. No password is saved to QSettings. Other platforms do not yet persist credentials. |
 | Client metadata disclosure | Implemented (basic, QXmpp-managed) | XEP-0030 identity is explicitly named Asteria; XEP-0092 replies identify Asteria and the project version. The operating-system name/version is omitted by default and is disclosed only after the user enables the privacy switch. Wire-level interoperability tests remain outstanding. |
 | Sensitive-data storage | Partial (storage adapters only) | A provider-neutral interface, account-scoped identifier helper, file-backed plaintext/passphrase vault and GNU/Linux libsecret / Freedesktop Secret Service adapter exist. The encrypted format uses libsodium Argon2id and XChaCha20-Poly1305 with atomic writes. The keyring adapter is not yet selected by the application or integrated into sign-in; KeePassXC selection, Android Keystore, provider UI, Windows/macOS/Android/HarmonyOS validation and OMEMO integration remain incomplete. |
 | Account registration (XEP-0077) | Not implemented | No account-creation workflow. Public registration remains controlled by each server. |
@@ -44,7 +44,7 @@ Legend:
 ## Security notes
 
 - The code does not call `setIgnoreSslErrors(true)`.
-- The prototype does not persist account passwords. A provider-neutral secret-store interface, file-backed encrypted/plaintext core and GNU/Linux Secret Service adapter exist, but they are not wired into sign-in or OMEMO. The GNU/Linux adapter uses libsecret and must be called on a worker thread. Application-default selection, KeePassXC selection, Android Keystore, first-run UI and provider migration remain unimplemented; see [Secret storage design](SECRET-STORAGE.md).
+- GNU/Linux account passwords may be saved only after explicit user opt-in, using the libsecret / Freedesktop Secret Service adapter on a worker thread. Passwords are not written to QSettings. Other platforms still do not persist account passwords, and no OMEMO secret material is stored. The file-backed encrypted/plaintext core is not yet selectable in the application; KeePassXC selection, Android Keystore, passphrase-vault unlock UI and provider migration remain unimplemented; see [Secret storage design](SECRET-STORAGE.md).
 - XEP-0030 identifies the client as Asteria. XEP-0092 reports Asteria and the project version; the operating-system name/version is not returned unless the user explicitly enables it. This does not hide that Asteria is an XMPP client or conceal its advertised protocol features.
 - TLS secures the client-to-server transport but is not end-to-end encryption.
 - OMEMO is not implemented and no encrypted status is shown.
