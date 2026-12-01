@@ -230,7 +230,6 @@ ChatController::ChatController(QObject *parent)
         setConnecting(false);
         setConnected(false);
         setHistoryLoading(false);
-        clearPendingAccountPassword();
         if (!m_subscriptionRequests.isEmpty()) {
             m_subscriptionRequests.clear();
             emit subscriptionRequestsChanged();
@@ -742,6 +741,9 @@ void ChatController::requestRememberedPassword(const QString &jid)
                 watcher->deleteLater();
                 emit rememberedPasswordRetrieved(account, result.password,
                                                  result.found, result.error);
+                if (!result.found && !result.error.isEmpty())
+                    setStatus(tr("Could not retrieve a saved password from the system keyring: %1")
+                                  .arg(result.error));
             });
     watcher->setFuture(QtConcurrent::run([account] {
         SecretTaskResult result;
@@ -979,6 +981,7 @@ void ChatController::refuseSubscriptionRequest(const QString &jid)
 void ChatController::disconnectAccount()
 {
     ++m_sessionGeneration;
+    clearPendingAccountPassword();
 #if ASTERIA_WITH_QXMPP
     if (m_client)
         m_client->disconnectFromServer();
