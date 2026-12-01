@@ -2,8 +2,10 @@
 #include "ArchiveDateRange.h"
 #include "LanguageCatalog.h"
 #include "PresenceSnapshot.h"
+#include "SecretStore.h"
 
 #include <QCoreApplication>
+#include <QFutureWatcher>
 #include <QDateTime>
 #include <QFileInfo>
 #include <QNetworkAccessManager>
@@ -17,6 +19,8 @@
 #include <QLocale>
 #include <QQmlEngine>
 #include <QUrl>
+#include <QtConcurrent/QtConcurrentRun>
+#include <sodium.h>
 #include <algorithm>
 #include <optional>
 #include <QUuid>
@@ -46,6 +50,32 @@
 
 namespace {
 constexpr qint64 MaxDownloadBytes = 256LL * 1024 * 1024;
+
+struct SecretTaskResult {
+    QString accountJid;
+    QString password;
+    QString error;
+    bool success = false;
+    bool found = false;
+};
+
+struct SecureSecretBytes {
+    QByteArray value;
+    ~SecureSecretBytes()
+    {
+        if (!value.isEmpty())
+            sodium_memzero(value.data(), static_cast<size_t>(value.size()));
+    }
+};
+
+void wipeQString(QString *value)
+{
+    if (!value || value->isEmpty())
+        return;
+    value->detach();
+    sodium_memzero(value->data(), static_cast<size_t>(value->size()) * sizeof(QChar));
+    value->clear();
+}
 
 class NoCookieJar final : public QNetworkCookieJar
 {
@@ -122,6 +152,9 @@ ChatController::ChatController(QObject *parent)
         QStringLiteral("privacy/sendDisplayedMarkers"), false).toBool();
     m_shareOperatingSystemInfo = QSettings().value(
         QStringLiteral("privacy/shareOperatingSystemInfo"), false).toBool();
+    m_rememberAccountPassword = QSettings().value(
+        QStringLiteral("security/rememberAccountPassword"), false).toBool();
+    m_lastAccountJid = QSettings().value(QStringLiteral("accounts/lastJid")).toString();
     const int storedRetention = QSettings().value(
         QStringLiteral("history/retentionDays"), 0).toInt();
     m_historyRetentionDays = storedRetention == 30 || storedRetention == 90
@@ -179,6 +212,7 @@ ChatController::ChatController(QObject *parent)
         setConnected(true);
         refreshMucServices();
         setStatus(tr("Connected securely; waiting for roster"));
+        persistPendingAccountPassword();
         flushQueuedMessages();
     });
     connect(m_client, &QXmppClient::disconnected, this, [this] {
@@ -191,6 +225,8 @@ ChatController::ChatController(QObject *parent)
         setConnecting(false);
         setConnected(false);
         setHistoryLoading(false);
+        clearPendingAccountPassword();
+        clearPendingAccountPassword();
         if (!m_subscriptionRequests.isEmpty()) {
             m_subscriptionRequests.clear();
             emit subscriptionRequestsChanged();
@@ -611,6 +647,17 @@ void ChatController::connectAccount(const QString &jid, const QString &password)
     }
 
     const QString nextOwnJid = cleanJid.section(u'/', 0, 0);
+    if (m_lastAccountJid != nextOwnJid) {
+        m_lastAccountJid = nextOwnJid;
+        QSettings().setValue(QStringLiteral("accounts/lastJid"), m_lastAccountJid);
+        emit lastAccountJidChanged();
+    }
+    clearPendingAccountPassword();
+    m_pendingCredentialRemember = m_rememberAccountPassword && systemKeyringSupported();
+    if (m_pendingCredentialRemember) {
+        m_pendingCredentialJid = nextOwnJid;
+        m_pendingCredentialPassword = password;
+    }
     if (m_ownJid != nextOwnJid) {
         m_knownRoomJids.clear();
         m_ownPresenceStatus = QStringLiteral("online");
@@ -658,6 +705,153 @@ void ChatController::connectAccount(const QString &jid, const QString &password)
     Q_UNUSED(password)
     setStatus(tr("QXmpp was not found at build time. Install QXmpp and rebuild."));
 #endif
+}
+
+void ChatController::setRememberAccountPassword(bool enabled)
+{
+    if (!systemKeyringSupported()) {
+        if (enabled)
+            setStatus(tr("System keyring password storage is not available in this build"));
+        enabled = false;
+    }
+    if (m_rememberAccountPassword == enabled)
+        return;
+    m_rememberAccountPassword = enabled;
+    QSettings().setValue(QStringLiteral("security/rememberAccountPassword"), enabled);
+    emit rememberAccountPasswordChanged();
+}
+
+void ChatController::requestRememberedPassword(const QString &jid)
+{
+    const QString account = bareAccountJid(jid);
+    if (account.isEmpty()) {
+        emit rememberedPasswordRetrieved(account, {}, false,
+                                         tr("Enter a valid account JID first"));
+        return;
+    }
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    auto *watcher = new QFutureWatcher<SecretTaskResult>(this);
+    connect(watcher, &QFutureWatcher<SecretTaskResult>::finished, this,
+            [this, watcher, account] {
+                const SecretTaskResult result = watcher->result();
+                watcher->deleteLater();
+                emit rememberedPasswordRetrieved(account, result.password,
+                                                 result.found, result.error);
+            });
+    watcher->setFuture(QtConcurrent::run([account] {
+        SecretTaskResult result;
+        result.accountJid = account;
+        SecretServiceStore store;
+        QByteArray secret;
+        QString error;
+        const QString identifier = secretIdentifierForAccount(
+            account, QStringLiteral("xmpp-password"));
+        if (!identifier.isEmpty() && store.secret(identifier, {}, &secret, &error)) {
+            result.found = true;
+            result.password = QString::fromUtf8(secret);
+        } else if (error != QStringLiteral("The secret was not found in the system keyring")) {
+            result.error = error;
+        }
+        if (!secret.isEmpty())
+            sodium_memzero(secret.data(), static_cast<size_t>(secret.size()));
+        return result;
+    }));
+#else
+    emit rememberedPasswordRetrieved(account, {}, false,
+                                     tr("System keyring password storage is not available in this build"));
+#endif
+}
+
+void ChatController::forgetRememberedPassword(const QString &jid)
+{
+    const QString account = bareAccountJid(jid);
+    if (account.isEmpty()) {
+        emit secretStorageOperationFinished(QStringLiteral("forget"), account, false,
+                                            tr("Enter a valid account JID first"));
+        return;
+    }
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    auto *watcher = new QFutureWatcher<SecretTaskResult>(this);
+    connect(watcher, &QFutureWatcher<SecretTaskResult>::finished, this,
+            [this, watcher, account] {
+                const SecretTaskResult result = watcher->result();
+                watcher->deleteLater();
+                emit secretStorageOperationFinished(QStringLiteral("forget"), account,
+                                                    result.success, result.error);
+                if (result.success)
+                    setStatus(tr("Saved password removed from the system keyring"));
+                else
+                    setStatus(tr("Could not remove the saved password: %1").arg(result.error));
+            });
+    watcher->setFuture(QtConcurrent::run([account] {
+        SecretTaskResult result;
+        result.accountJid = account;
+        SecretServiceStore store;
+        QString error;
+        const QString identifier = secretIdentifierForAccount(
+            account, QStringLiteral("xmpp-password"));
+        result.success = !identifier.isEmpty() && store.removeSecret(identifier, {}, &error);
+        if (!result.success
+            && error == QStringLiteral("The secret was not found in the system keyring"))
+            result.success = true;
+        result.error = result.success ? QString() : error;
+        return result;
+    }));
+#else
+    emit secretStorageOperationFinished(QStringLiteral("forget"), account, false,
+                                        tr("System keyring password storage is not available in this build"));
+#endif
+}
+
+void ChatController::persistPendingAccountPassword()
+{
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    if (!m_pendingCredentialRemember || m_pendingCredentialJid.isEmpty()
+        || m_pendingCredentialPassword.isEmpty()) {
+        clearPendingAccountPassword();
+        return;
+    }
+
+    const QString account = m_pendingCredentialJid;
+    auto secretBytes = std::make_shared<SecureSecretBytes>();
+    secretBytes->value = m_pendingCredentialPassword.toUtf8();
+    clearPendingAccountPassword();
+
+    auto *watcher = new QFutureWatcher<SecretTaskResult>(this);
+    connect(watcher, &QFutureWatcher<SecretTaskResult>::finished, this,
+            [this, watcher, account] {
+                const SecretTaskResult result = watcher->result();
+                watcher->deleteLater();
+                emit secretStorageOperationFinished(QStringLiteral("save"), account,
+                                                    result.success, result.error);
+                if (result.success)
+                    setStatus(tr("Connected; account password saved in the system keyring"));
+                else
+                    setStatus(tr("Connected, but the password could not be saved: %1")
+                                  .arg(result.error));
+            });
+    watcher->setFuture(QtConcurrent::run([account, secretBytes] {
+        SecretTaskResult result;
+        result.accountJid = account;
+        SecretServiceStore store;
+        QString error;
+        const QString identifier = secretIdentifierForAccount(
+            account, QStringLiteral("xmpp-password"));
+        result.success = !identifier.isEmpty()
+            && store.setSecret(identifier, QByteArrayView(secretBytes->value), {}, &error);
+        result.error = result.success ? QString() : error;
+        return result;
+    }));
+#else
+    clearPendingAccountPassword();
+#endif
+}
+
+void ChatController::clearPendingAccountPassword()
+{
+    wipeQString(&m_pendingCredentialPassword);
+    m_pendingCredentialJid.clear();
+    m_pendingCredentialRemember = false;
 }
 
 void ChatController::setOwnPresence(const QString &status, const QString &statusText)
