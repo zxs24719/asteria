@@ -23,7 +23,7 @@ public:
                               QString *error = nullptr) = 0;
 };
 
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
 class SecretServiceStore final : public SecretStore
 {
 public:
