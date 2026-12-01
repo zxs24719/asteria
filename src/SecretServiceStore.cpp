@@ -44,10 +44,13 @@ bool decodePassword(const gchar *stored, QByteArray *decoded, QString *error)
         return false;
     }
 
-    const QByteArray encoded(stored);
+    QByteArray encoded(stored);
     *decoded = QByteArray::fromBase64(
         encoded, QByteArray::AbortOnBase64DecodingErrors);
-    if (decoded->toBase64() != encoded) {
+    const bool valid = decoded->toBase64() == encoded;
+    if (!encoded.isEmpty())
+        sodium_memzero(encoded.data(), static_cast<size_t>(encoded.size()));
+    if (!valid) {
         decoded->clear();
         setError(error, QStringLiteral("The system keyring entry has an invalid encoding"));
         return false;
@@ -100,6 +103,8 @@ bool SecretServiceStore::secret(const QString &identifier,
                                 QByteArray *value,
                                 QString *error) const
 {
+    if (error)
+        error->clear();
     Q_UNUSED(unlockCredential)
     if (!validIdentifier(identifier) || !value) {
         setError(error, QStringLiteral("A valid secret identifier and output are required"));
@@ -142,6 +147,8 @@ bool SecretServiceStore::removeSecret(const QString &identifier,
                                       QByteArrayView unlockCredential,
                                       QString *error)
 {
+    if (error)
+        error->clear();
     Q_UNUSED(unlockCredential)
     if (!validIdentifier(identifier)) {
         setError(error, QStringLiteral("The secret identifier is invalid"));
