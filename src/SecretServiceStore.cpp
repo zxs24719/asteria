@@ -1,9 +1,11 @@
+#if defined(__linux__) && !defined(__ANDROID__)
+#include <libsecret/secret.h>
+#include <sodium.h>
+#endif
+
 #include "SecretStore.h"
 
 #if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
-
-#include <libsecret/secret.h>
-#include <sodium.h>
 
 #include <utility>
 
