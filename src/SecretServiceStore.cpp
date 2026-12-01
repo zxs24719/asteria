@@ -5,6 +5,8 @@
 #include <secret/secret.h>
 #include <sodium.h>
 
+#include <utility>
+
 namespace {
 const SecretSchema AsteriaSecretSchema = {
     "org.asteria.SecretStore",
@@ -35,21 +37,22 @@ bool validIdentifier(const QString &identifier)
         && encoded.size() <= 512;
 }
 
-QByteArray decodePassword(const gchar *stored, QString *error)
+bool decodePassword(const gchar *stored, QByteArray *decoded, QString *error)
 {
-    if (!stored) {
+    if (!stored || !decoded) {
         setError(error, QStringLiteral("The secret was not found in the system keyring"));
-        return {};
+        return false;
     }
 
     const QByteArray encoded(stored);
-    const QByteArray decoded = QByteArray::fromBase64(
+    *decoded = QByteArray::fromBase64(
         encoded, QByteArray::AbortOnBase64DecodingErrors);
-    if (decoded.toBase64() != encoded) {
+    if (decoded->toBase64() != encoded) {
+        decoded->clear();
         setError(error, QStringLiteral("The system keyring entry has an invalid encoding"));
-        return {};
+        return false;
     }
-    return decoded;
+    return true;
 }
 } // namespace
 
@@ -58,6 +61,8 @@ bool SecretServiceStore::setSecret(const QString &identifier,
                                    QByteArrayView unlockCredential,
                                    QString *error)
 {
+    if (error)
+        error->clear();
     Q_UNUSED(unlockCredential)
     if (!validIdentifier(identifier)) {
         setError(error, QStringLiteral("The secret identifier is invalid"));
@@ -124,9 +129,10 @@ bool SecretServiceStore::secret(const QString &identifier,
         return false;
     }
 
-    QByteArray decoded = decodePassword(stored, error);
+    QByteArray decoded;
+    const bool decodedSuccessfully = decodePassword(stored, &decoded, error);
     secret_password_free(stored);
-    if (error && !error->isEmpty())
+    if (!decodedSuccessfully)
         return false;
     *value = std::move(decoded);
     return true;
