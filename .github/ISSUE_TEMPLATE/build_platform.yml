@@ -1,0 +1,87 @@
+name: Build or platform support
+description: Report a configuration, compilation, packaging or runtime problem on a target platform.
+title: "[Build/Platform]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Include the exact commands and the first relevant error. A short, reproducible build log is more useful than a complete unfiltered log.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Target platform
+      options:
+        - GNU/Linux
+        - Microsoft Windows
+        - Apple macOS
+        - Android
+        - Huawei HarmonyOS NEXT
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: platform_version
+    attributes:
+      label: Distribution/OS version and architecture
+      placeholder: "e.g. Debian unstable, x86_64"
+    validations:
+      required: true
+  - type: input
+    id: compiler
+    attributes:
+      label: Compiler and version
+      placeholder: "e.g. GCC ..., Clang ..., MSVC ..."
+    validations:
+      required: true
+  - type: input
+    id: qt
+    attributes:
+      label: Qt version and kit
+      placeholder: "e.g. Qt 6.8.x Desktop GCC 64-bit"
+    validations:
+      required: true
+  - type: input
+    id: qxmpp
+    attributes:
+      label: QXmpp version and build provenance
+      placeholder: "e.g. 1.17.2 from source, distro package, unknown"
+  - type: input
+    id: cmake
+    attributes:
+      label: CMake version and generator
+      placeholder: "e.g. CMake 3.31, Ninja"
+  - type: textarea
+    id: configure
+    attributes:
+      label: Exact configure command and output
+      description: Include the full CMake command and the first relevant error.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: build
+    attributes:
+      label: Exact build/test command and output
+      description: Include the command, failing target and the first relevant error. If configure succeeds but runtime fails, describe the runtime step.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result and acceptance criteria
+      description: What should build, install or run, and how can the fix be verified?
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Asteria Git commit
+      placeholder: "full/short SHA"
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Safe-to-share check
+      options:
+        - label: I have removed access tokens, private paths where sensitive, credentials and other secret values from the logs.
+          required: true

@@ -1,0 +1,87 @@
+name: XMPP interoperability report
+description: Report an XEP or wire-protocol behaviour that differs between Asteria and another implementation.
+title: "[Interop]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Interoperability reports are most useful when both sides and the exact protocol profile are identified. Do not include credentials or unredacted private conversations.
+  - type: input
+    id: xep
+    attributes:
+      label: RFC, XEP or protocol profile
+      description: Include document number, version/revision and status if known.
+      placeholder: "e.g. XEP-0313 v..."
+    validations:
+      required: true
+  - type: input
+    id: asteria_version
+    attributes:
+      label: Asteria version and Git commit
+      placeholder: "main @ full/short SHA"
+    validations:
+      required: true
+  - type: input
+    id: server
+    attributes:
+      label: XMPP server implementation and version
+      placeholder: "Prosody ..., ejabberd ..., Openfire ..., unknown ..."
+    validations:
+      required: true
+  - type: input
+    id: peer_client
+    attributes:
+      label: Other client or peer implementation and version
+      placeholder: "Client name/version, or another Asteria instance"
+    validations:
+      required: true
+  - type: textarea
+    id: discovery
+    attributes:
+      label: Relevant service-discovery information
+      description: Include the relevant advertised features, identities, forms or negotiated profile. Redact account identifiers.
+  - type: textarea
+    id: setup
+    attributes:
+      label: Preconditions and reproduction steps
+      description: Include account setup, server configuration that matters, both clients' state and numbered steps.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected protocol behaviour
+      description: Cite the relevant section of the RFC/XEP where possible.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Observed protocol behaviour
+      description: State which side sent, received or rejected the operation and include exact error text if available.
+    validations:
+      required: true
+  - type: textarea
+    id: exchange
+    attributes:
+      label: Minimal redacted XML or stanza exchange
+      description: Include only the smallest relevant sequence. Preserve element names, namespaces, attributes and ordering; replace private values with consistent placeholders.
+      render: text
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant client/server logs
+      description: Include timestamps and component names where useful. Redact JIDs, IP addresses, hostnames, credentials, tokens, message bodies and private room names.
+      render: text
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Interoperability test that would verify a fix
+      description: Describe the two implementations and the exchange that should succeed.
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Safe-to-share check
+      options:
+        - label: The XML/log excerpts do not contain passwords, tokens, private keys or unredacted private messages.
+          required: true

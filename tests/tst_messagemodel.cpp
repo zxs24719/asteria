@@ -374,7 +374,10 @@ private slots:
                             true, false, false,
                             QStringLiteral("bob@example.org")};
         failed.status = ChatMessageStatus::Failed;
+        failed.failureReason = QStringLiteral("remote-server-timeout");
         QVERIFY(model.append(failed));
+        QCOMPARE(model.data(model.index(0, 0), MessageModel::FailureReasonRole).toString(),
+                 QStringLiteral("remote-server-timeout"));
         QCOMPARE(model.data(model.index(0, 0), MessageModel::StatusRole).toString(),
                  QStringLiteral("failed"));
 
@@ -383,6 +386,7 @@ private slots:
                                        ChatMessageStatus::Queued));
         QCOMPARE(model.data(model.index(0, 0), MessageModel::StatusRole).toString(),
                  QStringLiteral("queued"));
+        QVERIFY(model.data(model.index(0, 0), MessageModel::FailureReasonRole).toString().isEmpty());
         QVERIFY(!model.data(model.index(0, 0), MessageModel::DeliveredRole).toBool());
     }
 

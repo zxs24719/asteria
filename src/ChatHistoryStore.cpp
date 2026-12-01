@@ -118,7 +118,7 @@ bool ChatHistoryStore::open(const QString &databasePath, QString *error)
         || !execute(m_database, QStringLiteral("PRAGMA synchronous = FULL"), error)
         || !migrate(error)
         || !execute(m_database,
-                    QStringLiteral("UPDATE messages SET status = 1 WHERE status = 2 AND delivered = 0"),
+                    QStringLiteral("UPDATE messages SET status = 1, failure_reason = '' WHERE status = 2 AND delivered = 0"),
                     error)) {
         close();
         return false;
@@ -189,7 +189,8 @@ bool ChatHistoryStore::migrate(QString *error)
                 "displayed INTEGER NOT NULL DEFAULT 0,"
                 "markable INTEGER NOT NULL DEFAULT 0,"
                 "marker_sent INTEGER NOT NULL DEFAULT 0,"
-                "marker_id TEXT NOT NULL DEFAULT '')"),
+                "marker_id TEXT NOT NULL DEFAULT '',"
+                "failure_reason TEXT NOT NULL DEFAULT '')"),
             QStringLiteral(
                 "CREATE UNIQUE INDEX messages_identity ON messages "
                 "(account_jid, conversation_jid, sender_jid, message_id) "
@@ -220,6 +221,10 @@ bool ChatHistoryStore::migrate(QString *error)
         };
     }
 
+    if (version > 0)
+        migrationStatements.append(QStringLiteral(
+            "ALTER TABLE messages ADD COLUMN failure_reason TEXT NOT NULL DEFAULT ''"));
+
     for (const QString &statement : migrationStatements) {
         if (!execute(m_database, statement, error)) {
             m_database.rollback();
@@ -227,7 +232,7 @@ bool ChatHistoryStore::migrate(QString *error)
         }
     }
 
-    if (!execute(m_database, QStringLiteral("PRAGMA user_version = 3"), error)) {
+    if (!execute(m_database, QStringLiteral("PRAGMA user_version = 4"), error)) {
         m_database.rollback();
         return false;
     }
@@ -270,8 +275,8 @@ bool ChatHistoryStore::saveMessage(const QString &accountJid,
         "INSERT OR IGNORE INTO messages "
         "(account_jid, conversation_jid, sender_jid, recipient_jid, body, message_id, "
         "sent_at_utc, outgoing, delivered, archived, out_of_band_url, status, "
-        "displayed, markable, marker_sent, marker_id) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
+        "displayed, markable, marker_sent, marker_id, failure_reason) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
     query.addBindValue(account);
     query.addBindValue(conversation);
     query.addBindValue(nonNullText(message.from));
@@ -291,6 +296,7 @@ bool ChatHistoryStore::saveMessage(const QString &accountJid,
     // schema deliberately keeps marker_id NOT NULL. Use an empty text value
     // for messages which do not carry a wire stanza ID.
     query.addBindValue(nonNullText(message.markerId));
+    query.addBindValue(nonNullText(message.failureReason.left(512)));
 
     if (query.exec())
         return true;
@@ -323,7 +329,7 @@ QVector<ChatMessage> ChatHistoryStore::loadMessages(const QString &accountJid,
     query.prepare(QStringLiteral(
         "SELECT sender_jid, recipient_jid, body, message_id, sent_at_utc, "
         "outgoing, delivered, archived, out_of_band_url, status, "
-        "displayed, markable, marker_sent, marker_id, row_id "
+        "displayed, markable, marker_sent, marker_id, failure_reason, row_id "
         "FROM messages WHERE account_jid = ? AND conversation_jid = ? "
         "ORDER BY sent_at_utc DESC, row_id DESC LIMIT ?"));
     query.addBindValue(account);
@@ -353,7 +359,8 @@ QVector<ChatMessage> ChatHistoryStore::loadMessages(const QString &accountJid,
         message.markable = query.value(11).toBool();
         message.markerSent = query.value(12).toBool();
         message.markerId = query.value(13).toString();
-        message.historyRowId = query.value(14).toLongLong();
+        message.failureReason = query.value(14).toString();
+        message.historyRowId = query.value(15).toLongLong();
         messages.append(std::move(message));
     }
 
@@ -396,7 +403,7 @@ QVector<ChatMessage> ChatHistoryStore::searchMessages(const QString &accountJid,
     query.prepare(QStringLiteral(
         "SELECT sender_jid, recipient_jid, body, message_id, sent_at_utc, "
         "outgoing, delivered, archived, out_of_band_url, status, "
-        "displayed, markable, marker_sent, marker_id, row_id "
+        "displayed, markable, marker_sent, marker_id, failure_reason, row_id "
         "FROM messages WHERE account_jid = ? AND conversation_jid = ? "
         "AND (body LIKE ? ESCAPE '\\' COLLATE NOCASE "
         "OR out_of_band_url LIKE ? ESCAPE '\\' COLLATE NOCASE) "
@@ -430,7 +437,8 @@ QVector<ChatMessage> ChatHistoryStore::searchMessages(const QString &accountJid,
         message.markable = query.value(11).toBool();
         message.markerSent = query.value(12).toBool();
         message.markerId = query.value(13).toString();
-        message.historyRowId = query.value(14).toLongLong();
+        message.failureReason = query.value(14).toString();
+        message.historyRowId = query.value(15).toLongLong();
         messages.append(std::move(message));
     }
 
@@ -497,7 +505,8 @@ QVector<ChatMessage> ChatHistoryStore::loadContextMessages(const QString &accoun
         message.markable = row.value(11).toBool();
         message.markerSent = row.value(12).toBool();
         message.markerId = row.value(13).toString();
-        message.historyRowId = row.value(14).toLongLong();
+        message.failureReason = row.value(14).toString();
+        message.historyRowId = row.value(15).toLongLong();
         return message;
     };
 
@@ -508,7 +517,7 @@ QVector<ChatMessage> ChatHistoryStore::loadContextMessages(const QString &accoun
     beforeQuery.prepare(QStringLiteral(
         "SELECT sender_jid, recipient_jid, body, message_id, sent_at_utc, "
         "outgoing, delivered, archived, out_of_band_url, status, "
-        "displayed, markable, marker_sent, marker_id, row_id "
+        "displayed, markable, marker_sent, marker_id, failure_reason, row_id "
         "FROM messages WHERE account_jid = ? AND conversation_jid = ? "
         "AND (sent_at_utc < ? OR (sent_at_utc = ? AND row_id <= ?)) "
         "ORDER BY sent_at_utc DESC, row_id DESC LIMIT ?"));
@@ -530,7 +539,7 @@ QVector<ChatMessage> ChatHistoryStore::loadContextMessages(const QString &accoun
     afterQuery.prepare(QStringLiteral(
         "SELECT sender_jid, recipient_jid, body, message_id, sent_at_utc, "
         "outgoing, delivered, archived, out_of_band_url, status, "
-        "displayed, markable, marker_sent, marker_id, row_id "
+        "displayed, markable, marker_sent, marker_id, failure_reason, row_id "
         "FROM messages WHERE account_jid = ? AND conversation_jid = ? "
         "AND (sent_at_utc > ? OR (sent_at_utc = ? AND row_id > ?)) "
         "ORDER BY sent_at_utc ASC, row_id ASC LIMIT ?"));
@@ -631,7 +640,7 @@ bool ChatHistoryStore::markIncomingMarkerSent(const QString &accountJid, const Q
 
 bool ChatHistoryStore::updateMessageStatus(const QString &accountJid, const QString &peerJid,
                                            const QString &messageId, ChatMessageStatus status,
-                                           QString *error)
+                                           QString *error, const QString &failureReason)
 {
     if (error)
         error->clear();
@@ -651,10 +660,13 @@ bool ChatHistoryStore::updateMessageStatus(const QString &accountJid, const QStr
     query.prepare(QStringLiteral(
         "UPDATE messages SET "
         "status = CASE WHEN status = 4 THEN status ELSE ? END, "
-        "delivered = CASE WHEN status = 4 OR ? = 4 THEN 1 ELSE 0 END "
+        "delivered = CASE WHEN status = 4 OR ? = 4 THEN 1 ELSE 0 END, "
+        "failure_reason = CASE WHEN status = 4 THEN '' WHEN ? = 5 THEN ? ELSE '' END "
         "WHERE account_jid = ? AND conversation_jid = ? AND message_id = ? AND outgoing = 1"));
     query.addBindValue(static_cast<int>(status));
     query.addBindValue(static_cast<int>(status));
+    query.addBindValue(static_cast<int>(status));
+    query.addBindValue(nonNullText(failureReason.left(512)));
     query.addBindValue(account);
     query.addBindValue(peer);
     query.addBindValue(messageId);
@@ -703,7 +715,7 @@ bool ChatHistoryStore::requeueFailedMessage(const QString &accountJid,
     select.prepare(QStringLiteral(
         "SELECT sender_jid, recipient_jid, body, message_id, sent_at_utc, "
         "outgoing, delivered, archived, conversation_jid, out_of_band_url, status, "
-        "displayed, markable, marker_sent, marker_id, row_id "
+        "displayed, markable, marker_sent, marker_id, failure_reason, row_id "
         "FROM messages WHERE account_jid = ? AND conversation_jid = ? "
         "AND message_id = ? AND outgoing = 1 AND status = ? AND delivered = 0"));
     select.addBindValue(account);
@@ -738,12 +750,13 @@ bool ChatHistoryStore::requeueFailedMessage(const QString &accountJid,
     retry.markable = select.value(12).toBool();
     retry.markerSent = select.value(13).toBool();
     retry.markerId = select.value(14).toString();
-    retry.historyRowId = select.value(15).toLongLong();
+    retry.failureReason = select.value(15).toString();
+    retry.historyRowId = select.value(16).toLongLong();
     select.finish();
 
     QSqlQuery update(m_database);
     update.prepare(QStringLiteral(
-        "UPDATE messages SET status = ? WHERE account_jid = ? AND conversation_jid = ? "
+        "UPDATE messages SET status = ?, failure_reason = '' WHERE account_jid = ? AND conversation_jid = ? "
         "AND message_id = ? AND outgoing = 1 AND status = ? AND delivered = 0"));
     update.addBindValue(static_cast<int>(ChatMessageStatus::Queued));
     update.addBindValue(account);
@@ -770,6 +783,7 @@ bool ChatHistoryStore::requeueFailedMessage(const QString &accountJid,
 
     retry.status = ChatMessageStatus::Queued;
     retry.delivered = false;
+    retry.failureReason.clear();
     *message = std::move(retry);
     return true;
 }
@@ -796,7 +810,7 @@ QVector<ChatMessage> ChatHistoryStore::loadQueuedMessages(const QString &account
     query.prepare(QStringLiteral(
         "SELECT sender_jid, recipient_jid, body, message_id, sent_at_utc, "
         "outgoing, delivered, archived, conversation_jid, out_of_band_url, status, "
-        "displayed, markable, marker_sent, marker_id "
+        "displayed, markable, marker_sent, marker_id, failure_reason "
         "FROM messages WHERE account_jid = ? AND outgoing = 1 AND status = 1 "
         "ORDER BY sent_at_utc ASC, row_id ASC LIMIT ?"));
     query.addBindValue(account);
@@ -824,6 +838,7 @@ QVector<ChatMessage> ChatHistoryStore::loadQueuedMessages(const QString &account
         message.markable = query.value(12).toBool();
         message.markerSent = query.value(13).toBool();
         message.markerId = query.value(14).toString();
+        message.failureReason = query.value(15).toString();
         messages.append(std::move(message));
     }
 
@@ -847,7 +862,7 @@ bool ChatHistoryStore::requeueSendingMessages(const QString &accountJid, QString
 
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral(
-        "UPDATE messages SET status = 1 "
+        "UPDATE messages SET status = 1, failure_reason = '' "
         "WHERE account_jid = ? AND outgoing = 1 AND status = 2"));
     query.addBindValue(account);
     if (query.exec())
@@ -958,7 +973,7 @@ bool ChatHistoryStore::exportMessages(const QString &accountJid,
     query.prepare(QStringLiteral(
         "SELECT conversation_jid, sender_jid, recipient_jid, body, message_id, "
         "sent_at_utc, outgoing, delivered, archived, out_of_band_url, status, "
-        "displayed, markable, marker_sent, marker_id "
+        "displayed, markable, marker_sent, marker_id, failure_reason "
         "FROM messages WHERE account_jid = ? "
         "ORDER BY conversation_jid COLLATE NOCASE, sent_at_utc ASC, row_id ASC"));
     query.addBindValue(account);
@@ -986,6 +1001,7 @@ bool ChatHistoryStore::exportMessages(const QString &accountJid,
         record.insert(QStringLiteral("markable"), query.value(12).toBool());
         record.insert(QStringLiteral("markerSent"), query.value(13).toBool());
         record.insert(QStringLiteral("markerId"), query.value(14).toString());
+        record.insert(QStringLiteral("failureReason"), query.value(15).toString());
         if (!writeRecord(record)) {
             query.finish();
             output.cancelWriting();
@@ -1132,15 +1148,15 @@ bool ChatHistoryStore::importMessages(const QString &expectedAccountJid,
         "INSERT OR IGNORE INTO messages "
         "(account_jid, conversation_jid, sender_jid, recipient_jid, body, message_id, "
         "sent_at_utc, outgoing, delivered, archived, out_of_band_url, status, "
-        "displayed, markable, marker_sent, marker_id) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
+        "displayed, markable, marker_sent, marker_id, failure_reason) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
     QSqlQuery duplicateWithoutId(m_database);
     duplicateWithoutId.prepare(QStringLiteral(
         "SELECT 1 FROM messages WHERE account_jid = ? AND conversation_jid = ? "
         "AND sender_jid = ? AND recipient_jid = ? AND body = ? AND message_id = '' "
         "AND sent_at_utc = ? AND outgoing = ? AND delivered = ? AND archived = ? "
         "AND out_of_band_url = ? AND status = ? AND displayed = ? AND markable = ? "
-        "AND marker_sent = ? AND marker_id = ? LIMIT 1"));
+        "AND marker_sent = ? AND marker_id = ? AND failure_reason = ? LIMIT 1"));
 
     const auto bindMessage = [&account](QSqlQuery &query, const ChatMessage &message) {
         query.bindValue(0, account);
@@ -1159,6 +1175,7 @@ bool ChatHistoryStore::importMessages(const QString &expectedAccountJid,
         query.bindValue(13, message.markable);
         query.bindValue(14, message.markerSent);
         query.bindValue(15, nonNullText(message.markerId));
+        query.bindValue(16, nonNullText(message.failureReason.left(512)));
     };
 
     int insertedRecords = 0;
@@ -1228,12 +1245,19 @@ bool ChatHistoryStore::importMessages(const QString &expectedAccountJid,
         if (!statusValue.isDouble() || status < 0 || status > 5)
             return rollbackFailure(QStringLiteral("status must be an integer between 0 and 5"));
         message.status = static_cast<ChatMessageStatus>(status);
+        if (record.contains(QStringLiteral("failureReason"))) {
+            if (!readString(QStringLiteral("failureReason"), &message.failureReason))
+                return rollbackFailure(QStringLiteral("failureReason must be a string when present"));
+        }
+        message.failureReason = message.failureReason.left(512);
         // Do not silently resend messages whose original send outcome is uncertain.
         if (message.outgoing
             && (message.status == ChatMessageStatus::Queued
                 || message.status == ChatMessageStatus::Sending)) {
             message.status = ChatMessageStatus::Failed;
             message.delivered = false;
+            message.failureReason = QStringLiteral(
+                "Restored from backup; review before retrying");
         }
 
         if (message.id.isEmpty()) {
@@ -1252,6 +1276,7 @@ bool ChatHistoryStore::importMessages(const QString &expectedAccountJid,
             duplicateWithoutId.bindValue(12, message.markable);
             duplicateWithoutId.bindValue(13, message.markerSent);
             duplicateWithoutId.bindValue(14, nonNullText(message.markerId));
+            duplicateWithoutId.bindValue(15, nonNullText(message.failureReason));
             if (!duplicateWithoutId.exec())
                 return rollbackFailure(duplicateWithoutId.lastError().text());
             const bool alreadyExists = duplicateWithoutId.next();

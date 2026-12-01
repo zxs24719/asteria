@@ -1,0 +1,119 @@
+name: Bug report
+description: Report a reproducible defect in Asteria.
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Give the smallest reliable reproduction you can. Include the application version or commit and redact private data from logs.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      description: Choose the closest component. Select Other if you are unsure.
+      options:
+        - Account sign-in and connection
+        - Direct messaging and delivery
+        - Presence and roster
+        - Local history and search
+        - MAM archive retrieval
+        - Group chat (MUC)
+        - File upload or download
+        - Secret storage and privacy
+        - User interface and accessibility
+        - Language and translations
+        - Build, packaging or installation
+        - Other / unsure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Asteria version
+      description: Release/version string, or write "main" and provide the commit below.
+      placeholder: "0.1.0 or main"
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Git commit
+      description: Full or short commit SHA, if known.
+      placeholder: "e.g. 5c92db7"
+  - type: input
+    id: environment
+    attributes:
+      label: Operating system, version and architecture
+      placeholder: "Debian unstable, x86_64"
+    validations:
+      required: true
+  - type: input
+    id: dependency_versions
+    attributes:
+      label: Qt and QXmpp versions
+      description: Include compiler or package source when relevant. Write "unknown" if you cannot determine them.
+      placeholder: "Qt 6.8.x; QXmpp 1.17.2"
+  - type: dropdown
+    id: reproducibility
+    attributes:
+      label: How often does it happen?
+      options:
+        - Every time
+        - Often, but not every time
+        - Occasionally
+        - Happened once
+        - Not yet reproducible
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Minimal steps to reproduce
+      description: Number the steps. Include required account/server state, selected conversation and relevant settings, but never include credentials.
+      placeholder: |
+        1. Start Asteria...
+        2. Connect to a test account...
+        3. Open...
+        4. Perform...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+      description: State the observable result that should happen.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+      description: State what happened instead. Include exact error text where possible.
+    validations:
+      required: true
+  - type: input
+    id: regression
+    attributes:
+      label: Regression details
+      description: Did an earlier version or commit work? Give its version/commit if known.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or screenshots
+      description: Attach only the smallest useful excerpt. Redact passwords, tokens, private keys, JIDs, hostnames, IPs, message bodies and personal file paths.
+      render: text
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: What would confirm the fix?
+      description: Describe an observable result or test that would prove the defect is fixed.
+      placeholder: "For example: after reconnect, the message is sent once and its state is restored correctly."
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Privacy and report quality
+      options:
+        - label: I have removed passwords, authentication tokens, private keys and private message content from this report.
+          required: true
+        - label: I have included the exact steps and expected/actual behaviour, or explained why the issue cannot yet be reproduced.
+          required: true

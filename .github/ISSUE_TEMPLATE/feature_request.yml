@@ -1,0 +1,64 @@
+name: Feature request
+description: Propose a user-facing capability or an improvement to an existing workflow.
+title: "[Feature]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the user problem and a testable outcome, not just a library or protocol you would like added. A protocol name alone is not a complete workflow.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem and user scenario
+      description: Who encounters this problem, in what situation, and what limitation exists today?
+      placeholder: "When I..., I need to..., but Asteria currently..."
+    validations:
+      required: true
+  - type: textarea
+    id: proposed
+    attributes:
+      label: Proposed behaviour
+      description: Describe the workflow from the user's point of view. Mention relevant screens, controls and error/cancellation behaviour.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Testable acceptance criteria
+      description: List observable conditions that would let a maintainer verify completion.
+      placeholder: |
+        - [ ] Given..., when..., then...
+        - [ ] Failure/cancellation leaves...
+        - [ ] A regression test covers...
+    validations:
+      required: true
+  - type: input
+    id: protocol
+    attributes:
+      label: Related RFC, XEP or external specification
+      description: Include the exact document number, profile/version and link, if applicable.
+      placeholder: "e.g. XEP-xxxx, version ..."
+  - type: textarea
+    id: compatibility
+    attributes:
+      label: Compatibility and platform requirements
+      description: Which platforms, Qt/QXmpp versions, servers or peer clients need to work? Is there a fallback for peers without the capability?
+  - type: textarea
+    id: privacy
+    attributes:
+      label: Privacy, security and free-software considerations
+      description: What data is disclosed or stored? What explicit consent, permission or opt-out is required? Does the design introduce a mandatory proprietary dependency?
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Include a simpler alternative or explain why existing workflows cannot solve the problem.
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope check
+      options:
+        - label: I have described a user need rather than prescribing a specific internal implementation.
+          required: true
+        - label: Acceptance criteria are observable and can be covered by tests or a documented manual check.
+          required: true

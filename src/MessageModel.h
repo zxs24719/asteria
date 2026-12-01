@@ -30,6 +30,7 @@ struct ChatMessage final {
     bool markable = false;
     bool markerSent = false;
     QString markerId;
+    QString failureReason;
     qint64 historyRowId = 0;
 };
 
@@ -52,6 +53,7 @@ public:
         MarkableRole,
         MarkerSentRole,
         MarkerIdRole,
+        FailureReasonRole,
         HistoryRowIdRole
     };
     Q_ENUM(Roles)
@@ -70,7 +72,7 @@ public:
                             const QString &markerId) const;
     bool markIncomingMarkerSent(const QString &peerJid, const QString &messageId);
     bool setMessageStatus(const QString &peerJid, const QString &messageId,
-                          ChatMessageStatus status);
+                          ChatMessageStatus status, const QString &failureReason = {});
     void clearAll();
 
 private:

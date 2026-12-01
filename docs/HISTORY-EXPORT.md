@@ -30,7 +30,7 @@ Records are exported for one account only, sorted by conversation JID and then m
 
 ## Privacy and limitations
 
-The file contains message text, contact JIDs and any stored out-of-band URLs. It is plain text, not an encrypted backup. On Unix-like systems Asteria requests owner-only read/write permissions for the created file, but the user must still choose a protected destination and handle the file securely.
+The file contains message text, contact JIDs, stored out-of-band URLs and, when present, send-failure summaries returned by the server. It is plain text, not an encrypted backup. On Unix-like systems Asteria requests owner-only read/write permissions for the created file, but the user must still choose a protected destination and handle the file securely.
 
 The export does not contain account passwords or OMEMO private keys, sessions or trust material. The format version is explicit so future changes can be made without silently changing the meaning of existing exports.
 
@@ -40,6 +40,6 @@ Asteria can import a version 1 JSON Lines export into the **currently signed-in 
 
 The importer validates the metadata and every message record, including required field types, bare conversation JIDs, UTC timestamps and message-status values. An unsupported version, mismatched account, malformed line or database error aborts the complete operation; all inserted rows from that import are rolled back. Imports are streamed and limited to 256 MiB, 4 MiB per line and one million message records.
 
-An outgoing message exported as queued or sending is restored as **failed**, not queued. A backup can capture an uncertain send, and automatically replaying it after import could send a duplicate message to a contact. The user must review such a message and explicitly retry it. Importing does not restore passwords, encryption keys, sessions, trust decisions, contacts or server-side archive state.
+An outgoing message exported as queued or sending is restored as **failed**, not queued. A backup can capture an uncertain send, and automatically replaying it after import could send a duplicate message to a contact. The user must review such a message and explicitly retry it. Importing does not restore passwords, encryption keys, sessions, trust decisions, contacts or server-side archive state. The version 1 format treats failureReason as optional, so exports created before this field was introduced remain importable.
 
-The import feature is an on-demand history merge, not a scheduled backup service or a full database-file restore. Keep exports protected: they remain plain text and include message bodies and JIDs.
+The import feature is an on-demand history merge, not a scheduled backup service or a full database-file restore.

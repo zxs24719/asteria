@@ -93,6 +93,7 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
     case MarkableRole: return message.markable;
     case MarkerSentRole: return message.markerSent;
     case MarkerIdRole: return message.markerId;
+    case FailureReasonRole: return message.failureReason;
     case HistoryRowIdRole: return QVariant::fromValue<qlonglong>(message.historyRowId);
     default: return {};
     }
@@ -115,6 +116,7 @@ QHash<int, QByteArray> MessageModel::roleNames() const
         {MarkableRole, "markable"},
         {MarkerSentRole, "markerSent"},
         {MarkerIdRole, "markerId"},
+        {FailureReasonRole, "failureReason"},
         {HistoryRowIdRole, "historyRowId"}
     };
 }
@@ -286,7 +288,7 @@ bool MessageModel::markIncomingMarkerSent(const QString &peerJid, const QString 
 }
 
 bool MessageModel::setMessageStatus(const QString &peerJid, const QString &messageId,
-                                    ChatMessageStatus status)
+                                    ChatMessageStatus status, const QString &failureReason)
 {
     const QString barePeer = peerJid.section(u'/', 0, 0);
     if (barePeer.isEmpty() || messageId.isEmpty())
@@ -300,17 +302,20 @@ bool MessageModel::setMessageStatus(const QString &peerJid, const QString &messa
         if (message.status == ChatMessageStatus::Delivered
             && status != ChatMessageStatus::Delivered)
             return false;
-        if (message.status == status)
+        const QString nextFailureReason = status == ChatMessageStatus::Failed
+            ? failureReason.left(512) : QString();
+        if (message.status == status && message.failureReason == nextFailureReason)
             return false;
 
         message.status = status;
         message.delivered = status == ChatMessageStatus::Delivered;
+        message.failureReason = nextFailureReason;
         const auto visible = visibleMessageIndices();
         const auto it = std::find(visible.cbegin(), visible.cend(), static_cast<int>(i));
         if (it != visible.cend()) {
             const int row = static_cast<int>(std::distance(visible.cbegin(), it));
             const auto modelIndex = index(row, 0);
-            emit dataChanged(modelIndex, modelIndex, {DeliveredRole, StatusRole});
+            emit dataChanged(modelIndex, modelIndex, {DeliveredRole, StatusRole, FailureReasonRole});
         }
         return true;
     }

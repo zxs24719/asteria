@@ -466,7 +466,7 @@ private slots:
         ChatHistoryStore store;
         QString error;
         QVERIFY2(store.open(path, &error), qPrintable(error));
-        QCOMPARE(store.schemaVersion(&error), 3);
+        QCOMPARE(store.schemaVersion(&error), 4);
         const auto messages = store.loadMessages(QStringLiteral("me@example.org"),
                                                  QStringLiteral("bob@example.org"),
                                                  50, &error);
@@ -774,7 +774,7 @@ private slots:
         ChatHistoryStore store;
         QString error;
         QVERIFY2(store.open(path, &error), qPrintable(error));
-        QCOMPARE(store.schemaVersion(&error), 3);
+        QCOMPARE(store.schemaVersion(&error), 4);
         const auto messages = store.loadMessages(QStringLiteral("me@example.org"),
                                                  QStringLiteral("bob@example.org"), 50, &error);
         QVERIFY2(error.isEmpty(), qPrintable(error));
@@ -783,6 +783,152 @@ private slots:
         QVERIFY(!messages.constFirst().markable);
         QVERIFY(!messages.constFirst().markerSent);
         QVERIFY(messages.constFirst().markerId.isEmpty());
+    }
+
+    void migratesVersionThreeDatabaseWithFailureReasonColumn()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = databasePath(directory);
+        const QString connectionName = QStringLiteral("version-three-history-test");
+        {
+            QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connectionName);
+            database.setDatabaseName(path);
+            QVERIFY(database.open());
+            {
+                QSqlQuery query(database);
+                QVERIFY(query.exec(QStringLiteral(
+                    "CREATE TABLE messages ("
+                    "row_id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                    "account_jid TEXT NOT NULL,"
+                    "conversation_jid TEXT NOT NULL,"
+                    "sender_jid TEXT NOT NULL,"
+                    "recipient_jid TEXT NOT NULL,"
+                    "body TEXT NOT NULL,"
+                    "message_id TEXT NOT NULL DEFAULT '',"
+                    "sent_at_utc TEXT NOT NULL,"
+                    "outgoing INTEGER NOT NULL,"
+                    "delivered INTEGER NOT NULL DEFAULT 0,"
+                    "archived INTEGER NOT NULL DEFAULT 0,"
+                    "out_of_band_url TEXT NOT NULL DEFAULT '',"
+                    "status INTEGER NOT NULL DEFAULT 3,"
+                    "displayed INTEGER NOT NULL DEFAULT 0,"
+                    "markable INTEGER NOT NULL DEFAULT 0,"
+                    "marker_sent INTEGER NOT NULL DEFAULT 0,"
+                    "marker_id TEXT NOT NULL DEFAULT '')")));
+                QVERIFY(query.exec(QStringLiteral(
+                    "INSERT INTO messages "
+                    "(account_jid, conversation_jid, sender_jid, recipient_jid, body, "
+                    "message_id, sent_at_utc, outgoing, delivered, archived, out_of_band_url, "
+                    "status, displayed, markable, marker_sent, marker_id) "
+                    "VALUES ('me@example.org', 'bob@example.org', 'me@example.org', "
+                    "'bob@example.org', 'Version three', 'v3-id', "
+                    "'2026-12-01T10:00:00.000Z', 1, 0, 0, '', 3, 0, 0, 0, '')")));
+                QVERIFY(query.exec(QStringLiteral("PRAGMA user_version = 3")));
+            }
+            database.close();
+            database = QSqlDatabase();
+        }
+        QSqlDatabase::removeDatabase(connectionName);
+
+        ChatHistoryStore store;
+        QString error;
+        QVERIFY2(store.open(path, &error), qPrintable(error));
+        QCOMPARE(store.schemaVersion(&error), 4);
+        const auto messages = store.loadMessages(QStringLiteral("me@example.org"),
+                                                 QStringLiteral("bob@example.org"), 50, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QCOMPARE(messages.size(), 1);
+        QVERIFY(messages.constFirst().failureReason.isEmpty());
+    }
+
+    void persistsFailureReasonAcrossRestartAndClearsOnRetry()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = databasePath(directory);
+        QString error;
+
+        {
+            ChatHistoryStore store;
+            QVERIFY2(store.open(path, &error), qPrintable(error));
+            ChatMessage failed = sampleMessage(QStringLiteral("failure-detail"),
+                                                QStringLiteral("Please deliver"),
+                                                QDateTime::currentDateTimeUtc());
+            failed.status = ChatMessageStatus::Failed;
+            failed.failureReason = QStringLiteral("remote-server-timeout");
+            QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), failed, &error),
+                     qPrintable(error));
+        }
+
+        ChatHistoryStore reopened;
+        QVERIFY2(reopened.open(path, &error), qPrintable(error));
+        auto messages = reopened.loadMessages(QStringLiteral("me@example.org"),
+                                              QStringLiteral("bob@example.org"), 50, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QCOMPARE(messages.size(), 1);
+        QCOMPARE(messages.constFirst().failureReason, QStringLiteral("remote-server-timeout"));
+
+        ChatMessage retried;
+        QVERIFY2(reopened.requeueFailedMessage(QStringLiteral("me@example.org"),
+                                               QStringLiteral("bob@example.org"),
+                                               QStringLiteral("failure-detail"),
+                                               &retried, &error), qPrintable(error));
+        QVERIFY(retried.failureReason.isEmpty());
+        messages = reopened.loadMessages(QStringLiteral("me@example.org"),
+                                         QStringLiteral("bob@example.org"), 50, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QVERIFY(messages.constFirst().failureReason.isEmpty());
+        QCOMPARE(messages.constFirst().status, ChatMessageStatus::Queued);
+    }
+
+    void importsVersionOneHistoryWithoutFailureReason()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString sourcePath = directory.filePath(QStringLiteral("source.sqlite3"));
+        const QString destinationPath = directory.filePath(QStringLiteral("destination.sqlite3"));
+        const QString exportPath = directory.filePath(QStringLiteral("legacy.jsonl"));
+        QString error;
+
+        ChatHistoryStore source;
+        QVERIFY2(source.open(sourcePath, &error), qPrintable(error));
+        QVERIFY2(source.saveMessage(QStringLiteral("me@example.org"),
+                                    sampleMessage(QStringLiteral("legacy-1"),
+                                                  QStringLiteral("Legacy backup"),
+                                                  QDateTime(QDate(2026, 12, 1), QTime(8, 0), Qt::UTC)),
+                                    &error), qPrintable(error));
+        QVERIFY2(source.exportMessages(QStringLiteral("me@example.org"), exportPath, &error),
+                 qPrintable(error));
+
+        QFile file(exportPath);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QList<QByteArray> lines = file.readAll().split('\n');
+        file.close();
+        QVERIFY(lines.size() >= 3);
+        QJsonObject record = QJsonDocument::fromJson(lines.at(1)).object();
+        QVERIFY(record.contains(QStringLiteral("failureReason")));
+        record.remove(QStringLiteral("failureReason"));
+        lines[1] = QJsonDocument(record).toJson(QJsonDocument::Compact);
+        const QByteArray legacyExport = lines.join('\n');
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QCOMPARE(file.write(legacyExport), qint64(legacyExport.size()));
+        file.close();
+
+        ChatHistoryStore destination;
+        QVERIFY2(destination.open(destinationPath, &error), qPrintable(error));
+        int imported = 0;
+        int duplicates = 0;
+        QVERIFY2(destination.importMessages(QStringLiteral("me@example.org"), exportPath,
+                                            &imported, &duplicates, &error), qPrintable(error));
+        QCOMPARE(imported, 1);
+        QCOMPARE(duplicates, 0);
+        const auto messages = destination.loadMessages(QStringLiteral("me@example.org"),
+                                                        QStringLiteral("bob@example.org"), 50, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QCOMPARE(messages.size(), 1);
+        QCOMPARE(messages.constFirst().body, QStringLiteral("Legacy backup"));
+        QVERIFY(messages.constFirst().failureReason.isEmpty());
     }
 
     void rejectsDatabaseFromANewerSchemaVersion()
@@ -833,6 +979,8 @@ private slots:
         first.markable = true;
         first.markerSent = true;
         first.markerId = QStringLiteral("wire-marker-1");
+        first.status = ChatMessageStatus::Failed;
+        first.failureReason = QStringLiteral("remote-server-timeout");
         QVERIFY2(source.saveMessage(QStringLiteral("me@example.org"), first, &error),
                  qPrintable(error));
 
@@ -864,8 +1012,11 @@ private slots:
         QVERIFY(restored.at(0).markable);
         QVERIFY(restored.at(0).markerSent);
         QCOMPARE(restored.at(0).markerId, QStringLiteral("wire-marker-1"));
+        QCOMPARE(restored.at(0).failureReason, QStringLiteral("remote-server-timeout"));
         QCOMPARE(restored.at(1).id, QStringLiteral("restore-pending"));
         QCOMPARE(restored.at(1).status, ChatMessageStatus::Failed);
+        QCOMPARE(restored.at(1).failureReason,
+                 QStringLiteral("Restored from backup; review before retrying"));
 
         QVERIFY2(destination.importMessages(QStringLiteral("me@example.org"), exportPath,
                                             &imported, &duplicates, &error), qPrintable(error));

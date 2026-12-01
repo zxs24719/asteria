@@ -499,6 +499,7 @@ ApplicationWindow {
                         required property bool outgoing
                         required property bool delivered
                         required property string messageStatus
+                        required property string failureReason
                         required property bool archived
                         required property string outOfBandUrl
                         required property string messageId
@@ -563,6 +564,16 @@ ApplicationWindow {
                                     text: qsTr("Retry")
                                     Layout.alignment: Qt.AlignLeft
                                     onClicked: chat.retryMessage(messageId)
+                                }
+                                Label {
+                                    visible: outgoing && messageStatus === "failed" && failureReason.length > 0
+                                    Layout.fillWidth: true
+                                    text: failureReason
+                                    wrapMode: Text.WordWrap
+                                    maximumLineCount: 4
+                                    elide: Text.ElideRight
+                                    color: "#ffe3e3"
+                                    font.pixelSize: 11
                                 }
                                 Button {
                                     visible: outOfBandUrl.toLowerCase().startsWith("https://")

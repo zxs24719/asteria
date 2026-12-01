@@ -2349,20 +2349,24 @@ void ChatController::sendQueuedMessage(const ChatMessage &message)
 
             ChatMessageStatus nextStatus = ChatMessageStatus::Sent;
             QString nextText = tr("Message sent; awaiting delivery receipt");
+            QString failureReason;
             if (const auto *error = std::get_if<QXmppError>(&result)) {
                 nextStatus = ChatMessageStatus::Failed;
-                nextText = tr("Could not send message: %1").arg(error->description);
+                failureReason = error->description.simplified().left(512);
+                if (failureReason.isEmpty())
+                    failureReason = tr("The server did not provide additional error details");
+                nextText = tr("Could not send message: %1").arg(failureReason);
             }
 
             QString historyError;
             if (m_historyStore.isOpen()
                 && !m_historyStore.updateMessageStatus(m_ownJid, peer, id,
-                                                       nextStatus, &historyError)) {
+                                                       nextStatus, &historyError, failureReason)) {
                 setStatus(tr("Message state could not be saved: %1").arg(historyError));
                 return;
             }
-            m_messages.setMessageStatus(peer, id, nextStatus);
-            m_historySearchResults.setMessageStatus(peer, id, nextStatus);
+            m_messages.setMessageStatus(peer, id, nextStatus, failureReason);
+            m_historySearchResults.setMessageStatus(peer, id, nextStatus, failureReason);
             setStatus(nextText);
         });
 #else

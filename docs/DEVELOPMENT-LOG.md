@@ -122,3 +122,12 @@ This file records verified repository work so a later development session can re
 - Existing message IDs are de-duplicated using the local message identity. Messages without IDs use exact stored-field matching to make repeated imports idempotent where the export contains sufficient identity.
 - Imported outgoing messages that were queued or sending are restored as failed, requiring deliberate manual retry rather than risking an automatic duplicate send after reconnect.
 - Added Qt Test coverage for message/marker round-tripping, repeat-import deduplication, pending-send normalisation, account mismatch rejection and all-or-nothing rollback.
+
+
+### P1: Persistent direct-message failure details and issue intake
+
+- Bumped the local-history schema to v4 with an optional failure_reason column and a v3-to-v4 migration. The field is capped at 512 characters and is separate from the message body.
+- QXmpp send errors for direct messages now update the message state, persist a bounded/single-line summary and expose it as a dedicated message-model role. The chat bubble displays the explanation beneath the Retry action.
+- Manual retry and successful delivery clear the stale failure summary. Import/export carries the optional failureReason field; older v1 JSON Lines exports remain importable without it.
+- Added regression coverage for failure detail persistence across restart, clearing on retry, model-role exposure and schema migration.
+- Added structured GitHub Issue Forms for bug reports, feature requests, protocol interoperability and build/platform failures, plus guidance for actionable reproduction reports and safe log redaction.
