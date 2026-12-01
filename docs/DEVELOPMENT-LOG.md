@@ -4,13 +4,13 @@ This file records verified repository work so a later development session can re
 
 ## 2026-12-01
 
-### P1: GNU/Linux Secret Service adapter
+### P1: GNU/Linux Secret Service account-password integration
 
-- Added a GNU/Linux-only `SecretServiceStore` adapter backed by libsecret and the Freedesktop Secret Service API.
-- Secret identifiers are stored as lookup attributes in the default collection. Binary values are base64-encoded for libsecret's NUL-terminated password interface and decoded on retrieval.
-- Service errors and missing entries are returned to callers; there is no plaintext fallback. The adapter is available to provider selection code but is not yet wired into login or selected by default.
-- Documented that libsecret's synchronous API may block while a collection is unlocked; callers must run it on a worker thread, never the Qt Quick UI thread.
-- Added libsecret development files to GNU/Linux CI and the build guide. KeePassXC selection, provider UI, Android Keystore and credential/OMEMO integration remain open work.
+- Connected the libsecret-backed Secret Service adapter to XMPP account sign-in. Saving is opt-in and disabled by default.
+- The login dialog remembers only the last-used bare JID in QSettings; passwords are stored in the system keyring under account-scoped identifiers, never in ordinary application settings.
+- Added asynchronous saved-password lookup, storage and deletion using Qt Concurrent so libsecret's synchronous API and keyring unlock prompts cannot block the Qt Quick UI.
+- Users can enable or disable the remember-password preference and explicitly forget a saved password from the login dialog. Keyring errors are surfaced, and no plaintext fallback is attempted.
+- The integration is GNU/Linux-only. KeePassXC database/group selection, Windows KeePassXC, Android Keystore, passphrase-vault UI, provider migration and OMEMO key/session storage remain outstanding.
 
 ### P1: Initial sensitive-data storage core
 
