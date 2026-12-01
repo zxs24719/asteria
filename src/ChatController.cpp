@@ -2331,10 +2331,29 @@ void ChatController::cancelFileDownload()
 
 bool ChatController::networkDefinitelyDisconnected() const
 {
-    return m_networkInformation
-        && m_networkInformation->supports(QNetworkInformation::Feature::Reachability)
-        && m_networkInformation->reachability()
-            == QNetworkInformation::Reachability::Disconnected;
+    if (!m_networkInformation
+        || !m_networkInformation->supports(QNetworkInformation::Feature::Reachability))
+        return false;
+
+    Asteria::NetworkReachabilityHint hint = Asteria::NetworkReachabilityHint::Unknown;
+    switch (m_networkInformation->reachability()) {
+    case QNetworkInformation::Reachability::Unknown:
+        hint = Asteria::NetworkReachabilityHint::Unknown;
+        break;
+    case QNetworkInformation::Reachability::Disconnected:
+        hint = Asteria::NetworkReachabilityHint::Disconnected;
+        break;
+    case QNetworkInformation::Reachability::Local:
+        hint = Asteria::NetworkReachabilityHint::Local;
+        break;
+    case QNetworkInformation::Reachability::Site:
+        hint = Asteria::NetworkReachabilityHint::Site;
+        break;
+    case QNetworkInformation::Reachability::Online:
+        hint = Asteria::NetworkReachabilityHint::Online;
+        break;
+    }
+    return Asteria::shouldPauseAutomaticMessageRetries(hint);
 }
 
 void ChatController::rescheduleAutomaticMessageRetries()
@@ -2458,7 +2477,7 @@ void ChatController::sendQueuedMessage(const ChatMessage &message)
 
                 Asteria::MessageSendErrorKind errorKind =
                     Asteria::MessageSendErrorKind::Unknown;
-                if (const auto typedError = error->value<QXmpp::SendError>()) {
+                if (const auto typedError = error->template value<QXmpp::SendError>()) {
                     switch (*typedError) {
                     case QXmpp::SendError::SocketWriteError:
                         errorKind = Asteria::MessageSendErrorKind::SocketWrite;
