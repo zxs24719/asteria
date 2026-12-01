@@ -874,7 +874,13 @@ ApplicationWindow {
                     else loginDialog.open()
                 }
             }
-            Label { Layout.fillWidth: true; text: qsTr("Asteria is free software. No password is saved by this prototype."); color: window.muted; wrapMode: Text.WordWrap; font.pixelSize: 10 }
+            Label {
+                Layout.fillWidth: true
+                text: chat.systemKeyringSupported
+                    ? qsTr("Passwords are never stored in Asteria settings. Saving is optional and uses the desktop system keyring.")
+                    : qsTr("Account passwords are not persisted by this build.")
+                color: window.muted; wrapMode: Text.WordWrap; font.pixelSize: 10
+            }
         }
     }
 
@@ -1421,13 +1427,23 @@ ApplicationWindow {
         width: Math.min(window.width - 36, 430)
         standardButtons: Dialog.NoButton
         background: Rectangle { color: "white"; radius: 18; border.color: "#e7eaf1" }
-        onOpened: jidField.forceActiveFocus()
+        onOpened: {
+            if (jidField.text.length === 0)
+                jidField.text = chat.lastAccountJid
+            passwordField.clear()
+            if (chat.systemKeyringSupported && chat.rememberAccountPassword
+                && jidField.text.trim().length > 0)
+                chat.requestRememberedPassword(jidField.text)
+            jidField.forceActiveFocus()
+        }
         ColumnLayout {
             width: parent.width
             spacing: 12
             Label {
                 Layout.fillWidth: true
-                text: qsTr("Sign in with your XMPP address. Asteria does not save the password in this prototype.")
+                text: chat.systemKeyringSupported
+                    ? qsTr("Sign in with your XMPP address. You may optionally save the password in your system keyring.")
+                    : qsTr("Sign in with your XMPP address. Password saving is not available in this build.")
                 color: window.muted; wrapMode: Text.WordWrap
             }
             TextField {
@@ -1436,6 +1452,11 @@ ApplicationWindow {
                 placeholderText: "you@example.org"
                 selectByMouse: true
                 inputMethodHints: Qt.ImhEmailCharactersOnly
+                onEditingFinished: {
+                    if (chat.systemKeyringSupported && chat.rememberAccountPassword
+                        && passwordField.text.length === 0 && text.trim().length > 0)
+                        chat.requestRememberedPassword(text)
+                }
             }
             TextField {
                 id: passwordField
@@ -1444,6 +1465,28 @@ ApplicationWindow {
                 echoMode: TextInput.Password
                 selectByMouse: true
                 onAccepted: signInButton.clicked()
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                visible: chat.systemKeyringSupported
+                CheckBox {
+                    id: rememberPasswordCheck
+                    Layout.fillWidth: true
+                    text: qsTr("Remember password in system keyring")
+                    checked: chat.rememberAccountPassword
+                    onToggled: {
+                        chat.setRememberAccountPassword(checked)
+                        if (checked && passwordField.text.length === 0 && jidField.text.trim().length > 0)
+                            chat.requestRememberedPassword(jidField.text)
+                    }
+                }
+                ToolButton {
+                    text: qsTr("Forget")
+                    enabled: jidField.text.trim().length > 0
+                    onClicked: chat.forgetRememberedPassword(jidField.text)
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Remove this account's saved password from the system keyring")
+                }
             }
             Label {
                 Layout.fillWidth: true
@@ -1472,6 +1515,12 @@ ApplicationWindow {
             target: chat
             function onConnectedChanged() {
                 if (chat.connected) loginDialog.close()
+            }
+            function onRememberedPasswordRetrieved(jid, password, found, error) {
+                if (jidField.text.trim().split("/")[0] !== jid)
+                    return
+                if (found && passwordField.text.length === 0)
+                    passwordField.text = password
             }
         }
     }
