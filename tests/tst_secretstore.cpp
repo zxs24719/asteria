@@ -131,7 +131,7 @@ private Q_SLOTS:
         QFile file(path);
         QVERIFY(file.open(QIODevice::ReadOnly));
         const QByteArray bytes = file.readAll();
-        QVERIFY(bytes.contains("deliberately plaintext".toBase64()));
+        QVERIFY(bytes.contains(QByteArray("deliberately plaintext").toBase64()));
 
 #ifdef Q_OS_UNIX
         const QFileDevice::Permissions permissions = QFileInfo(path).permissions();
