@@ -14,7 +14,7 @@ endif()
 
 option(ASTERIA_REQUIRE_QXMPP "Fail configuration when QXmpp is not found" ON)
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Sql Qml Quick QuickControls2 LinguistTools)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Sql Qml Quick QuickControls2 Concurrent LinguistTools)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(SODIUM REQUIRED IMPORTED_TARGET libsodium)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -82,6 +82,7 @@ target_link_libraries(AsteriaXMPP PRIVATE
     Qt6::Qml
     Qt6::Quick
     Qt6::QuickControls2
+    Qt6::Concurrent
     PkgConfig::SODIUM
 )
 
