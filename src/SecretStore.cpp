@@ -338,6 +338,10 @@ bool FileSecretStore::readEntries(ProtectionMode *mode,
 
     const char storedMode = file.value.at(9);
     if (storedMode == PlaintextMode) {
+        if (!unlockCredential.isEmpty()) {
+            setError(error, QStringLiteral("This secret store is plaintext and does not accept a passphrase"));
+            return false;
+        }
         *mode = ProtectionMode::Plaintext;
         *payload = file.value.mid(FixedHeaderSize);
     } else if (storedMode == PassphraseMode) {

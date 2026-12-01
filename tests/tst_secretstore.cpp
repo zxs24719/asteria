@@ -37,6 +37,11 @@ private Q_SLOTS:
                                  QByteArray("private-material"),
                                  passphrase, &error), qPrintable(error));
 
+        QFile encryptedFile(path);
+        QVERIFY(encryptedFile.open(QIODevice::ReadOnly));
+        const QByteArray encryptedBytes = encryptedFile.readAll();
+        QVERIFY(!encryptedBytes.contains(token));
+
         QByteArray recovered;
         QVERIFY2(store.secret(QStringLiteral("account/example.org/password"),
                               passphrase, &recovered, &error), qPrintable(error));
@@ -144,6 +149,14 @@ private Q_SLOTS:
 #endif
 
         QByteArray recovered;
+        QVERIFY2(store.secret(QStringLiteral("account/plain"), {}, &recovered, &error),
+                 qPrintable(error));
+        QCOMPARE(recovered, QByteArray("deliberately plaintext"));
+        QVERIFY(!store.secret(QStringLiteral("account/plain"),
+                              QByteArray("not allowed"), &recovered, &error));
+        QVERIFY(recovered.isEmpty());
+        QVERIFY(!store.removeSecret(QStringLiteral("account/plain"),
+                                    QByteArray("not allowed"), &error));
         QVERIFY2(store.secret(QStringLiteral("account/plain"), {}, &recovered, &error),
                  qPrintable(error));
         QCOMPARE(recovered, QByteArray("deliberately plaintext"));
