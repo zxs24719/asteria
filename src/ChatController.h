@@ -27,6 +27,7 @@ class QXmppMucManagerV2;
 class QXmppCarbonManagerV2;
 class QXmppDiscoveryManager;
 class QXmppRosterManager;
+class QXmppVersionManager;
 
 class ChatController final : public QObject
 {
@@ -42,6 +43,7 @@ class ChatController final : public QObject
     Q_PROPERTY(QString archiveEndDate READ archiveEndDate NOTIFY archiveDateFiltersChanged)
     Q_PROPERTY(bool carbonEnabled READ carbonEnabled NOTIFY carbonEnabledChanged)
     Q_PROPERTY(bool sendDisplayedMarkersEnabled READ sendDisplayedMarkersEnabled NOTIFY sendDisplayedMarkersEnabledChanged)
+    Q_PROPERTY(bool shareOperatingSystemInfo READ shareOperatingSystemInfo NOTIFY shareOperatingSystemInfoChanged)
     Q_PROPERTY(bool selectedIsRoom READ selectedIsRoom NOTIFY selectedIsRoomChanged)
     Q_PROPERTY(QVariantList roomParticipants READ roomParticipants NOTIFY roomParticipantsChanged)
     Q_PROPERTY(QString roomSubject READ roomSubject NOTIFY roomDetailsChanged)
@@ -84,6 +86,7 @@ public:
     QString archiveEndDate() const;
     bool carbonEnabled() const;
     bool sendDisplayedMarkersEnabled() const { return m_sendDisplayedMarkersEnabled; }
+    bool shareOperatingSystemInfo() const { return m_shareOperatingSystemInfo; }
     bool selectedIsRoom() const { return m_selectedIsRoom; }
     QVariantList roomParticipants() const { return m_roomParticipants; }
     QString roomSubject() const { return m_roomSubject; }
@@ -147,6 +150,7 @@ public:
                                           const QString &messageId,
                                           const QString &markerId);
     Q_INVOKABLE void setSendDisplayedMarkersEnabled(bool enabled);
+    Q_INVOKABLE void setShareOperatingSystemInfo(bool enabled);
     Q_INVOKABLE bool sendMessage(const QString &body);
     Q_INVOKABLE bool retryMessage(const QString &messageId);
     Q_INVOKABLE void uploadFile(const QUrl &localFileUrl);
@@ -166,6 +170,7 @@ signals:
     void archiveDateFiltersChanged();
     void carbonEnabledChanged();
     void sendDisplayedMarkersEnabledChanged();
+    void shareOperatingSystemInfoChanged();
     void displayedMarkerSent();
     void selectedIsRoomChanged();
     void roomParticipantsChanged();
@@ -223,6 +228,7 @@ private:
 
     QXmppClient *m_client = nullptr;
     QXmppRosterManager *m_rosterManager = nullptr;
+    QXmppVersionManager *m_versionManager = nullptr;
     QXmppMamManager *m_mamManager = nullptr;
     QXmppCarbonManagerV2 *m_carbonManager = nullptr;
     QXmppMessageReceiptManager *m_receiptManager = nullptr;
@@ -279,6 +285,7 @@ private:
     bool m_historyContextActive = false;
     int m_historyRetentionDays = 0;
     bool m_sendDisplayedMarkersEnabled = false;
+    bool m_shareOperatingSystemInfo = false;
     bool m_selectedIsRoom = false;
     bool m_canChangeRoomSubject = false;
     bool m_canSetRoomRoles = false;
