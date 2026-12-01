@@ -3,11 +3,13 @@
 #include "ChatHistoryStore.h"
 #include "MessageModel.h"
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QObject>
 #include <QSet>
 #include <QStringList>
 #include <QTranslator>
+#include <QTimer>
 #include <memory>
 #include <QProperty>
 #include <QVariantList>
@@ -16,6 +18,7 @@ class QQmlEngine;
 class QUrl;
 class QNetworkAccessManager;
 class QNetworkReply;
+class QNetworkInformation;
 class QSaveFile;
 class QXmppHttpUpload;
 class QXmppHttpUploadManager;
@@ -223,6 +226,9 @@ private:
     void appendMessage(ChatMessage message);
     void restoreLocalHistory(const QString &peer);
     void flushQueuedMessages();
+    void scheduleAutomaticMessageRetry(const ChatMessage &message, int attempt);
+    void rescheduleAutomaticMessageRetries();
+    bool networkDefinitelyDisconnected() const;
     void sendQueuedMessage(const ChatMessage &message);
     void requeueSendingMessages(const QString &accountJid);
     void setConnected(bool connected);
@@ -265,6 +271,7 @@ private:
     QXmppDiscoveryManager *m_discoveryManager = nullptr;
     QXmppHttpUploadManager *m_httpUploadManager = nullptr;
     QNetworkAccessManager *m_networkAccessManager = nullptr;
+    QNetworkInformation *m_networkInformation = nullptr;
     QNetworkReply *m_activeDownload = nullptr;
     std::unique_ptr<QSaveFile> m_downloadFile;
     qint64 m_downloadedBytes = 0;
@@ -280,6 +287,11 @@ private:
     QString m_pendingCredentialJid;
     QString m_pendingCredentialPassword;
     QHash<QString, quint64> m_outgoingSendGenerations;
+    QElapsedTimer m_messageRetryClock;
+    QTimer m_messageRetryTimer;
+    QSet<QString> m_pendingAutomaticRetries;
+    QHash<QString, qint64> m_automaticRetryDueMs;
+    QHash<QString, int> m_automaticRetryAttempts;
     QString m_selectedPeer;
     QStringList m_contacts;
     QVariantMap m_contactPresence;

@@ -79,3 +79,12 @@ qt_add_executable(tst_messagesendfailure
 target_include_directories(tst_messagesendfailure PRIVATE ../src)
 target_link_libraries(tst_messagesendfailure PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME message-send-failure COMMAND tst_messagesendfailure)
+
+
+qt_add_executable(tst_messageretrypolicy
+    tst_messageretrypolicy.cpp
+    ../src/MessageRetryPolicy.h
+)
+target_include_directories(tst_messageretrypolicy PRIVATE ../src)
+target_link_libraries(tst_messageretrypolicy PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME message-retry-policy COMMAND tst_messageretrypolicy)
