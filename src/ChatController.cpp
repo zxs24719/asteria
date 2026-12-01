@@ -7,6 +7,7 @@
 #include "MessageRetryPolicy.h"
 #include "PresenceSnapshot.h"
 #include "SecretStore.h"
+#include "CredentialVaultFileLock.h"
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -109,6 +110,14 @@ void setCredentialError(QString *error, const QString &message)
         *error = message;
 }
 
+bool ensureCredentialVaultDirectory(const QString &path, QString *error)
+{
+    if (QDir().mkpath(QFileInfo(path).absolutePath()))
+        return true;
+    setCredentialError(error, QStringLiteral("The application credential directory could not be created"));
+    return false;
+}
+
 bool loadAccountPassword(const QString &provider, const QString &account,
                          QByteArrayView unlockCredential, QByteArray *password,
                          bool *found, QString *error)
@@ -149,6 +158,13 @@ bool loadAccountPassword(const QString &provider, const QString &account,
         const QString path = credentialVaultFilePath();
         if (path.isEmpty()) {
             setCredentialError(error, QStringLiteral("The application data directory is unavailable"));
+            return false;
+        }
+        if (!ensureCredentialVaultDirectory(path, error))
+            return false;
+        CredentialVaultFileLock fileLock(path);
+        if (!fileLock.isLocked()) {
+            setCredentialError(error, fileLock.errorString());
             return false;
         }
         if (!QFileInfo::exists(path))
@@ -202,8 +218,11 @@ bool saveAccountPassword(const QString &provider, const QString &account,
             setCredentialError(error, QStringLiteral("The application data directory is unavailable"));
             return false;
         }
-        if (!QDir().mkpath(QFileInfo(path).absolutePath())) {
-            setCredentialError(error, QStringLiteral("The application data directory could not be created"));
+        if (!ensureCredentialVaultDirectory(path, error))
+            return false;
+        CredentialVaultFileLock fileLock(path);
+        if (!fileLock.isLocked()) {
+            setCredentialError(error, fileLock.errorString());
             return false;
         }
 
@@ -258,6 +277,13 @@ bool removeAccountPassword(const QString &provider, const QString &account,
         const QString path = credentialVaultFilePath();
         if (path.isEmpty()) {
             setCredentialError(error, QStringLiteral("The application data directory is unavailable"));
+            return false;
+        }
+        if (!ensureCredentialVaultDirectory(path, error))
+            return false;
+        CredentialVaultFileLock fileLock(path);
+        if (!fileLock.isLocked()) {
+            setCredentialError(error, fileLock.errorString());
             return false;
         }
         if (!QFileInfo::exists(path))

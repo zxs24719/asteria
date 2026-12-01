@@ -97,3 +97,12 @@ qt_add_executable(tst_historybackuppolicy
 target_include_directories(tst_historybackuppolicy PRIVATE ../src)
 target_link_libraries(tst_historybackuppolicy PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME history-backup-policy COMMAND tst_historybackuppolicy)
+
+
+qt_add_executable(tst_credentialvaultfilelock
+    tst_credentialvaultfilelock.cpp
+    ../src/CredentialVaultFileLock.h
+)
+target_include_directories(tst_credentialvaultfilelock PRIVATE ../src)
+target_link_libraries(tst_credentialvaultfilelock PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME credential-vault-file-lock COMMAND tst_credentialvaultfilelock)
