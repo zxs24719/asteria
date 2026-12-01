@@ -973,6 +973,13 @@ ApplicationWindow {
                 Component.onCompleted: currentIndex = Math.max(0, indexOfValue(chat.credentialProvider))
                 onActivated: chat.setCredentialProvider(currentValue)
             }
+            Connections {
+                target: chat
+                function onCredentialProviderChanged() {
+                    credentialProviderPicker.currentIndex = Math.max(
+                        0, credentialProviderPicker.indexOfValue(chat.credentialProvider))
+                }
+            }
             Label {
                 Layout.fillWidth: true
                 text: chat.credentialProvider === "system-keyring"
