@@ -231,7 +231,6 @@ ChatController::ChatController(QObject *parent)
         setConnected(false);
         setHistoryLoading(false);
         clearPendingAccountPassword();
-        clearPendingAccountPassword();
         if (!m_subscriptionRequests.isEmpty()) {
             m_subscriptionRequests.clear();
             emit subscriptionRequestsChanged();
@@ -283,6 +282,7 @@ ChatController::ChatController(QObject *parent)
         setConnecting(false);
         setConnected(false);
         setHistoryLoading(false);
+        clearPendingAccountPassword();
         if (!m_subscriptionRequests.isEmpty()) {
             m_subscriptionRequests.clear();
             emit subscriptionRequestsChanged();
