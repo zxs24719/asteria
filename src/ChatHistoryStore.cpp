@@ -9,6 +9,9 @@
 #include <QSqlQuery>
 #include <QStringList>
 #include <QStandardPaths>
+#include <QSaveFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QUuid>
 
 #include <algorithm>
@@ -851,6 +854,150 @@ bool ChatHistoryStore::requeueSendingMessages(const QString &accountJid, QString
 
     setError(error, query.lastError().text());
     return false;
+}
+
+
+bool ChatHistoryStore::pruneMessagesBefore(const QDateTime &cutoffUtc,
+                                           qint64 *deletedCount, QString *error)
+{
+    if (error)
+        error->clear();
+    if (deletedCount)
+        *deletedCount = 0;
+    if (!isOpen()) {
+        setError(error, QStringLiteral("The local history database is not open"));
+        return false;
+    }
+    if (!cutoffUtc.isValid()) {
+        setError(error, QStringLiteral("A valid UTC retention cutoff is required"));
+        return false;
+    }
+
+    if (!m_database.transaction()) {
+        setError(error, m_database.lastError().text());
+        return false;
+    }
+
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral(
+        "DELETE FROM messages WHERE sent_at_utc < ? "
+        "AND (outgoing = 0 OR delivered = 1)"));
+    query.addBindValue(cutoffUtc.toUTC().toString(Qt::ISODateWithMs));
+    if (!query.exec()) {
+        setError(error, query.lastError().text());
+        m_database.rollback();
+        return false;
+    }
+
+    const qint64 removed = query.numRowsAffected();
+    query.finish();
+    if (!m_database.commit()) {
+        setError(error, m_database.lastError().text());
+        m_database.rollback();
+        return false;
+    }
+    if (deletedCount)
+        *deletedCount = removed;
+    return true;
+}
+
+bool ChatHistoryStore::exportMessages(const QString &accountJid,
+                                      const QString &filePath, QString *error)
+{
+    if (error)
+        error->clear();
+    if (!isOpen()) {
+        setError(error, QStringLiteral("The local history database is not open"));
+        return false;
+    }
+
+    const QString account = bareJid(accountJid);
+    if (account.isEmpty() || filePath.trimmed().isEmpty()) {
+        setError(error, QStringLiteral("An account JID and export path are required"));
+        return false;
+    }
+
+    QSaveFile output(filePath);
+    output.setDirectWriteFallback(false);
+    if (!output.open(QIODevice::WriteOnly)) {
+        setError(error, output.errorString());
+        return false;
+    }
+#if defined(Q_OS_UNIX)
+    if (!output.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)) {
+        setError(error, QStringLiteral("Could not restrict permissions on the history export"));
+        output.cancelWriting();
+        return false;
+    }
+#endif
+
+    const auto writeRecord = [&output, error](const QJsonObject &record) {
+        const QByteArray line = QJsonDocument(record).toJson(QJsonDocument::Compact)
+            + '\n';
+        if (output.write(line) != line.size()) {
+            setError(error, output.errorString());
+            return false;
+        }
+        return true;
+    };
+
+    QJsonObject header;
+    header.insert(QStringLiteral("record"), QStringLiteral("metadata"));
+    header.insert(QStringLiteral("format"), QStringLiteral("asteria-chat-history"));
+    header.insert(QStringLiteral("version"), 1);
+    header.insert(QStringLiteral("accountJid"), account);
+    header.insert(QStringLiteral("exportedAt"),
+                  QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
+    if (!writeRecord(header)) {
+        output.cancelWriting();
+        return false;
+    }
+
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral(
+        "SELECT conversation_jid, sender_jid, recipient_jid, body, message_id, "
+        "sent_at_utc, outgoing, delivered, archived, out_of_band_url, status, "
+        "displayed, markable, marker_sent, marker_id "
+        "FROM messages WHERE account_jid = ? "
+        "ORDER BY conversation_jid COLLATE NOCASE, sent_at_utc ASC, row_id ASC"));
+    query.addBindValue(account);
+    if (!query.exec()) {
+        setError(error, query.lastError().text());
+        output.cancelWriting();
+        return false;
+    }
+
+    while (query.next()) {
+        QJsonObject record;
+        record.insert(QStringLiteral("record"), QStringLiteral("message"));
+        record.insert(QStringLiteral("conversationJid"), query.value(0).toString());
+        record.insert(QStringLiteral("from"), query.value(1).toString());
+        record.insert(QStringLiteral("to"), query.value(2).toString());
+        record.insert(QStringLiteral("body"), query.value(3).toString());
+        record.insert(QStringLiteral("messageId"), query.value(4).toString());
+        record.insert(QStringLiteral("sentAt"), query.value(5).toString());
+        record.insert(QStringLiteral("outgoing"), query.value(6).toBool());
+        record.insert(QStringLiteral("delivered"), query.value(7).toBool());
+        record.insert(QStringLiteral("archived"), query.value(8).toBool());
+        record.insert(QStringLiteral("outOfBandUrl"), query.value(9).toString());
+        record.insert(QStringLiteral("status"), query.value(10).toInt());
+        record.insert(QStringLiteral("displayed"), query.value(11).toBool());
+        record.insert(QStringLiteral("markable"), query.value(12).toBool());
+        record.insert(QStringLiteral("markerSent"), query.value(13).toBool());
+        record.insert(QStringLiteral("markerId"), query.value(14).toString());
+        if (!writeRecord(record)) {
+            query.finish();
+            output.cancelWriting();
+            return false;
+        }
+    }
+    query.finish();
+
+    if (!output.commit()) {
+        setError(error, output.errorString());
+        return false;
+    }
+    return true;
 }
 
 int ChatHistoryStore::schemaVersion(QString *error) const

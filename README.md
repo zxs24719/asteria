@@ -35,7 +35,7 @@ Asteria is still an early preview:
 - The locale selector and locale catalogue are not equivalent to 200 completed translations. British English is the source language and Simplified Chinese is a partial sample translation; other strings fall back to English.
 - The code has not been built and tested on all five target platforms. CI currently targets GNU/Linux only. HarmonyOS support depends on the Qt kit and toolchain available for the target release.
 
-See the [Roadmap](docs/ROADMAP.md), [Feature status](docs/FEATURES.md), [XEP matrix](docs/XEP-MATRIX.md), [Notification standards note](docs/NOTIFICATION-STANDARDS.md) and [Building guide](docs/BUILDING.md).
+See the [Roadmap](docs/ROADMAP.md), [Feature status](docs/FEATURES.md), [local history export format](docs/HISTORY-EXPORT.md), [XEP matrix](docs/XEP-MATRIX.md), [Notification standards note](docs/NOTIFICATION-STANDARDS.md) and [Building guide](docs/BUILDING.md).
 
 ## Build
 

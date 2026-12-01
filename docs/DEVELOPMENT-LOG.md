@@ -4,6 +4,15 @@ This file records verified repository work so a later development session can re
 
 ## 2026-12-01
 
+### P1: Local-history retention and JSON Lines export
+
+- Added a persisted retention preference with keep-all, 30-day, 90-day and 365-day choices. The default remains keep-all; a configured policy is applied at startup and immediately when changed.
+- Pruning is transactional and removes only expired incoming messages and outgoing messages already acknowledged as delivered. Every undelivered outgoing message is retained, including queued, sending, failed and sent-but-unconfirmed messages.
+- Added a manual export of the active account's complete local message history as versioned JSON Lines. The export is streamed in conversation/time order and written through QSaveFile so an interrupted export does not replace an existing file with a partial one.
+- On Unix, the export file is assigned owner-only read/write permissions. The exported data remains plain text and contains message bodies and JIDs; users must protect the destination themselves.
+- Added tests for retention boundaries, preservation of undelivered outgoing messages, JSONL metadata/records and account scoping.
+- Import/restore, scheduled backups and database encryption remain open work.
+
 ### P1: Failed direct-message manual retry
 
 - Added an account- and conversation-scoped SQLite operation that atomically moves only failed, undelivered outgoing messages back to the durable queue.

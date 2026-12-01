@@ -785,6 +785,42 @@ ApplicationWindow {
                 onClicked: { settingsPopup.close(); subscriptionRequestsDialog.open() }
             }
             Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+            Label { text: qsTr("Local history retention"); color: window.muted; font.pixelSize: 12 }
+            ComboBox {
+                id: historyRetentionPicker
+                Layout.fillWidth: true
+                model: [
+                    {label: qsTr("Keep all messages"), days: 0},
+                    {label: qsTr("Keep 30 days"), days: 30},
+                    {label: qsTr("Keep 90 days"), days: 90},
+                    {label: qsTr("Keep one year"), days: 365}
+                ]
+                textRole: "label"
+                valueRole: "days"
+                Component.onCompleted: currentIndex = Math.max(0, indexOfValue(chat.historyRetentionDays))
+                onActivated: chat.setHistoryRetentionDays(currentValue)
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Undelivered outgoing messages are retained even after the selected period.")
+                color: window.muted
+                wrapMode: Text.WordWrap
+                font.pixelSize: 10
+            }
+            Button {
+                Layout.fillWidth: true
+                text: qsTr("Export local history…")
+                enabled: chat.ownJid.length > 0
+                onClicked: { settingsPopup.close(); historyExportDialog.open() }
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Exports include message text and contact JIDs in a plain-text JSON Lines file. Store the export securely.")
+                color: window.muted
+                wrapMode: Text.WordWrap
+                font.pixelSize: 10
+            }
+            Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
             Label { text: qsTr("Interface language"); color: window.muted; font.pixelSize: 12 }
             ComboBox {
                 id: languagePicker
@@ -817,6 +853,15 @@ ApplicationWindow {
             }
             Label { Layout.fillWidth: true; text: qsTr("Asteria is free software. No password is saved by this prototype."); color: window.muted; wrapMode: Text.WordWrap; font.pixelSize: 10 }
         }
+    }
+
+    FileDialog {
+        id: historyExportDialog
+        title: qsTr("Export local message history")
+        fileMode: FileDialog.SaveFile
+        nameFilters: [qsTr("Asteria JSON Lines (*.jsonl)")]
+        defaultSuffix: "jsonl"
+        onAccepted: chat.exportHistory(selectedFile)
     }
 
     Dialog {

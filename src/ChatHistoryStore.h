@@ -55,6 +55,10 @@ public:
                                             int limit = 250,
                                             QString *error = nullptr);
     bool requeueSendingMessages(const QString &accountJid, QString *error = nullptr);
+    bool pruneMessagesBefore(const QDateTime &cutoffUtc, qint64 *deletedCount = nullptr,
+                             QString *error = nullptr);
+    bool exportMessages(const QString &accountJid, const QString &filePath,
+                        QString *error = nullptr);
 
     int schemaVersion(QString *error = nullptr) const;
 

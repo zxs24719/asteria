@@ -37,6 +37,7 @@ class ChatController final : public QObject
     Q_PROPERTY(bool historyHasMore READ historyHasMore NOTIFY historyHasMoreChanged)
     Q_PROPERTY(bool historySearchActive READ historySearchActive NOTIFY historySearchChanged)
     Q_PROPERTY(bool historyContextActive READ historyContextActive NOTIFY historyContextChanged)
+    Q_PROPERTY(int historyRetentionDays READ historyRetentionDays NOTIFY historyRetentionChanged)
     Q_PROPERTY(QString archiveStartDate READ archiveStartDate NOTIFY archiveDateFiltersChanged)
     Q_PROPERTY(QString archiveEndDate READ archiveEndDate NOTIFY archiveDateFiltersChanged)
     Q_PROPERTY(bool carbonEnabled READ carbonEnabled NOTIFY carbonEnabledChanged)
@@ -78,6 +79,7 @@ public:
     bool historyHasMore() const { return m_historyHasMore; }
     bool historySearchActive() const { return m_historySearchActive; }
     bool historyContextActive() const { return m_historyContextActive; }
+    int historyRetentionDays() const { return m_historyRetentionDays; }
     QString archiveStartDate() const;
     QString archiveEndDate() const;
     bool carbonEnabled() const;
@@ -139,6 +141,8 @@ public:
     Q_INVOKABLE void clearLocalHistorySearch();
     Q_INVOKABLE int openLocalHistorySearchResult(qint64 historyRowId);
     Q_INVOKABLE void returnToRecentHistory();
+    Q_INVOKABLE void setHistoryRetentionDays(int days);
+    Q_INVOKABLE bool exportHistory(const QUrl &destination);
     Q_INVOKABLE void markMessageDisplayed(const QString &senderJid,
                                           const QString &messageId,
                                           const QString &markerId);
@@ -158,6 +162,7 @@ signals:
     void historyHasMoreChanged();
     void historySearchChanged();
     void historyContextChanged();
+    void historyRetentionChanged();
     void archiveDateFiltersChanged();
     void carbonEnabledChanged();
     void sendDisplayedMarkersEnabledChanged();
@@ -272,6 +277,7 @@ private:
     bool m_historyHasMore = false;
     bool m_historySearchActive = false;
     bool m_historyContextActive = false;
+    int m_historyRetentionDays = 0;
     bool m_sendDisplayedMarkersEnabled = false;
     bool m_selectedIsRoom = false;
     bool m_canChangeRoomSubject = false;

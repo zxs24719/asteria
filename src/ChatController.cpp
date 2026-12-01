@@ -117,9 +117,20 @@ ChatController::ChatController(QObject *parent)
     m_networkAccessManager = new QNetworkAccessManager(this);
     m_sendDisplayedMarkersEnabled = QSettings().value(
         QStringLiteral("privacy/sendDisplayedMarkers"), false).toBool();
+    const int storedRetention = QSettings().value(
+        QStringLiteral("history/retentionDays"), 0).toInt();
+    m_historyRetentionDays = storedRetention == 30 || storedRetention == 90
+        || storedRetention == 365 ? storedRetention : 0;
     QString historyError;
-    if (!m_historyStore.openDefault(&historyError))
+    if (!m_historyStore.openDefault(&historyError)) {
         setStatus(tr("Local history is unavailable: %1").arg(historyError));
+    } else if (m_historyRetentionDays > 0) {
+        qint64 removed = 0;
+        if (!m_historyStore.pruneMessagesBefore(
+                QDateTime::currentDateTimeUtc().addDays(-m_historyRetentionDays),
+                &removed, &historyError))
+            setStatus(tr("Could not apply local history retention: %1").arg(historyError));
+    }
     m_networkAccessManager->setCookieJar(new NoCookieJar);
 #if ASTERIA_WITH_QXMPP
     m_client = new QXmppClient(this);
@@ -370,6 +381,70 @@ void ChatController::setSendDisplayedMarkersEnabled(bool enabled)
     m_sendDisplayedMarkersEnabled = enabled;
     QSettings().setValue(QStringLiteral("privacy/sendDisplayedMarkers"), enabled);
     emit sendDisplayedMarkersEnabledChanged();
+}
+
+
+void ChatController::setHistoryRetentionDays(int days)
+{
+    if (days != 0 && days != 30 && days != 90 && days != 365) {
+        setStatus(tr("Choose a supported local history retention period"));
+        return;
+    }
+    if (m_historyRetentionDays == days)
+        return;
+
+    m_historyRetentionDays = days;
+    QSettings().setValue(QStringLiteral("history/retentionDays"), days);
+    emit historyRetentionChanged();
+
+    if (days == 0) {
+        setStatus(tr("Local history retention is disabled; existing messages were kept"));
+        return;
+    }
+    if (!m_historyStore.isOpen()) {
+        setStatus(tr("Local history is unavailable; the retention setting was saved"));
+        return;
+    }
+
+    QString error;
+    qint64 removed = 0;
+    if (!m_historyStore.pruneMessagesBefore(
+            QDateTime::currentDateTimeUtc().addDays(-days), &removed, &error)) {
+        setStatus(tr("Could not apply local history retention: %1").arg(error));
+        return;
+    }
+
+    clearLocalHistorySearch();
+    if (m_historyContextActive) {
+        m_historyContextActive = false;
+        emit historyContextChanged();
+    }
+    m_messages.clearAll();
+    if (!m_selectedPeer.isEmpty())
+        restoreLocalHistory(m_selectedPeer);
+
+    setStatus(tr("Removed %1 expired local messages; undelivered outgoing messages were kept")
+                  .arg(removed));
+}
+
+bool ChatController::exportHistory(const QUrl &destination)
+{
+    if (m_ownJid.isEmpty() || !m_historyStore.isOpen()) {
+        setStatus(tr("Connect an account before exporting its local history"));
+        return false;
+    }
+    if (!destination.isLocalFile() || destination.toLocalFile().isEmpty()) {
+        setStatus(tr("Choose a local file for the history export"));
+        return false;
+    }
+
+    QString error;
+    if (!m_historyStore.exportMessages(m_ownJid, destination.toLocalFile(), &error)) {
+        setStatus(tr("Could not export local history: %1").arg(error));
+        return false;
+    }
+    setStatus(tr("Local history exported successfully"));
+    return true;
 }
 
 void ChatController::setConnected(bool connected)

@@ -4,7 +4,11 @@
 
 #include <QSqlDatabase>
 #include <QSqlQuery>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QTemporaryDir>
+#include <QStringList>
 
 class ChatHistoryStoreTest final : public QObject
 {
@@ -523,6 +527,131 @@ private slots:
         QCOMPARE(reopened.loadQueuedMessages(QStringLiteral("me@example.org")).size(), 0);
     }
 
+
+
+    void prunesExpiredHistoryButPreservesUndeliveredOutgoingMessages()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+
+        ChatHistoryStore store;
+        QString error;
+        QVERIFY2(store.open(databasePath(directory), &error), qPrintable(error));
+
+        const QDateTime cutoff(QDate(2026, 12, 1), QTime(0, 0), Qt::UTC);
+        const QDateTime oldTime = cutoff.addSecs(-60);
+        const QDateTime freshTime = cutoff.addSecs(60);
+
+        ChatMessage incoming = sampleMessage(QStringLiteral("old-incoming"),
+                                             QStringLiteral("Expired incoming"), oldTime);
+        incoming.from = QStringLiteral("bob@example.org");
+        incoming.to = QStringLiteral("me@example.org");
+        incoming.outgoing = false;
+        incoming.conversationJid = QStringLiteral("bob@example.org");
+        incoming.status = ChatMessageStatus::Received;
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), incoming, &error),
+                 qPrintable(error));
+
+        ChatMessage delivered = sampleMessage(QStringLiteral("old-delivered"),
+                                              QStringLiteral("Expired delivered"), oldTime);
+        delivered.status = ChatMessageStatus::Sent;
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), delivered, &error),
+                 qPrintable(error));
+        QVERIFY2(store.markDelivered(QStringLiteral("me@example.org"),
+                                     QStringLiteral("bob@example.org"),
+                                     delivered.id, &error), qPrintable(error));
+
+        const auto savePending = [&](const QString &id, ChatMessageStatus status) {
+            ChatMessage message = sampleMessage(id, id, oldTime);
+            message.status = status;
+            return store.saveMessage(QStringLiteral("me@example.org"), message, &error);
+        };
+        QVERIFY2(savePending(QStringLiteral("old-failed"), ChatMessageStatus::Failed), qPrintable(error));
+        QVERIFY2(savePending(QStringLiteral("old-queued"), ChatMessageStatus::Queued), qPrintable(error));
+        QVERIFY2(savePending(QStringLiteral("old-sending"), ChatMessageStatus::Sending), qPrintable(error));
+        QVERIFY2(savePending(QStringLiteral("old-sent-unconfirmed"), ChatMessageStatus::Sent), qPrintable(error));
+
+        ChatMessage boundary = sampleMessage(QStringLiteral("at-cutoff"),
+                                             QStringLiteral("At the cutoff"), cutoff);
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), boundary, &error),
+                 qPrintable(error));
+        ChatMessage recent = sampleMessage(QStringLiteral("recent"),
+                                            QStringLiteral("Recent message"), freshTime);
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), recent, &error),
+                 qPrintable(error));
+
+        qint64 deleted = -1;
+        QVERIFY2(store.pruneMessagesBefore(cutoff, &deleted, &error), qPrintable(error));
+        QCOMPARE(deleted, qint64(2));
+
+        const auto remaining = store.loadMessages(QStringLiteral("me@example.org"),
+                                                  QStringLiteral("bob@example.org"), 50, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QStringList ids;
+        for (const auto &message : remaining)
+            ids.append(message.id);
+        QVERIFY(!ids.contains(QStringLiteral("old-incoming")));
+        QVERIFY(!ids.contains(QStringLiteral("old-delivered")));
+        QVERIFY(ids.contains(QStringLiteral("old-failed")));
+        QVERIFY(ids.contains(QStringLiteral("old-queued")));
+        QVERIFY(ids.contains(QStringLiteral("old-sending")));
+        QVERIFY(ids.contains(QStringLiteral("old-sent-unconfirmed")));
+        QVERIFY(ids.contains(QStringLiteral("at-cutoff")));
+        QVERIFY(ids.contains(QStringLiteral("recent")));
+    }
+
+    void exportsAccountHistoryAsVersionedJsonLines()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+
+        ChatHistoryStore store;
+        QString error;
+        QVERIFY2(store.open(databasePath(directory), &error), qPrintable(error));
+
+        const QDateTime firstTime(QDate(2026, 12, 1), QTime(8, 0), Qt::UTC);
+        const QDateTime secondTime(QDate(2026, 12, 1), QTime(9, 0), Qt::UTC);
+        ChatMessage first = sampleMessage(QStringLiteral("export-1"),
+                                          QStringLiteral("Hello, world 🐳"), firstTime);
+        ChatMessage second = sampleMessage(QStringLiteral("export-2"),
+                                           QStringLiteral("Second message"), secondTime);
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), first, &error),
+                 qPrintable(error));
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), second, &error),
+                 qPrintable(error));
+
+        ChatMessage otherAccount = sampleMessage(QStringLiteral("other-account"),
+                                                  QStringLiteral("Must not be exported"), secondTime);
+        QVERIFY2(store.saveMessage(QStringLiteral("other@example.org"), otherAccount, &error),
+                 qPrintable(error));
+
+        const QString exportPath = directory.filePath(QStringLiteral("history.jsonl"));
+        QVERIFY2(store.exportMessages(QStringLiteral("me@example.org"), exportPath, &error),
+                 qPrintable(error));
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+
+        QFile file(exportPath);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QList<QByteArray> lines = file.readAll().split('\n');
+        QCOMPARE(lines.size(), 4); // metadata + two records + final newline
+        const QJsonObject header = QJsonDocument::fromJson(lines.at(0)).object();
+        QCOMPARE(header.value(QStringLiteral("record")).toString(), QStringLiteral("metadata"));
+        QCOMPARE(header.value(QStringLiteral("format")).toString(),
+                 QStringLiteral("asteria-chat-history"));
+        QCOMPARE(header.value(QStringLiteral("version")).toInt(), 1);
+        QCOMPARE(header.value(QStringLiteral("accountJid")).toString(),
+                 QStringLiteral("me@example.org"));
+        QVERIFY(!header.contains(QStringLiteral("password")));
+
+        const QJsonObject firstRecord = QJsonDocument::fromJson(lines.at(1)).object();
+        const QJsonObject secondRecord = QJsonDocument::fromJson(lines.at(2)).object();
+        QCOMPARE(firstRecord.value(QStringLiteral("record")).toString(), QStringLiteral("message"));
+        QCOMPARE(firstRecord.value(QStringLiteral("messageId")).toString(), QStringLiteral("export-1"));
+        QCOMPARE(firstRecord.value(QStringLiteral("body")).toString(), QStringLiteral("Hello, world 🐳"));
+        QCOMPARE(secondRecord.value(QStringLiteral("messageId")).toString(), QStringLiteral("export-2"));
+        QVERIFY(!lines.at(1).contains("Must not be exported"));
+        QVERIFY(!lines.at(2).contains("Must not be exported"));
+    }
 
     void requeuesOnlyFailedUndeliveredMessagesForManualRetry()
     {
