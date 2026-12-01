@@ -159,6 +159,7 @@ public:
     Q_INVOKABLE void returnToRecentHistory();
     Q_INVOKABLE void setHistoryRetentionDays(int days);
     Q_INVOKABLE bool exportHistory(const QUrl &destination);
+    Q_INVOKABLE bool importHistory(const QUrl &source);
     Q_INVOKABLE void markMessageDisplayed(const QString &senderJid,
                                           const QString &messageId,
                                           const QString &markerId);

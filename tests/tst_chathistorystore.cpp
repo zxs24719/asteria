@@ -812,6 +812,120 @@ private slots:
         QVERIFY(error.contains(QStringLiteral("newer Asteria version")));
         QVERIFY(!store.isOpen());
     }
+
+    void importsAccountHistoryAndSkipsDuplicateRecords()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+
+        const QString sourcePath = directory.filePath(QStringLiteral("source.sqlite3"));
+        const QString destinationPath = directory.filePath(QStringLiteral("destination.sqlite3"));
+        const QString exportPath = directory.filePath(QStringLiteral("history.jsonl"));
+        QString error;
+
+        ChatHistoryStore source;
+        QVERIFY2(source.open(sourcePath, &error), qPrintable(error));
+        ChatMessage first = sampleMessage(QStringLiteral("restore-1"),
+                                          QStringLiteral("A restored message"),
+                                          QDateTime(QDate(2026, 12, 1), QTime(8, 0), Qt::UTC));
+        first.from = QStringLiteral("me@example.org/laptop");
+        first.displayed = true;
+        first.markable = true;
+        first.markerSent = true;
+        first.markerId = QStringLiteral("wire-marker-1");
+        QVERIFY2(source.saveMessage(QStringLiteral("me@example.org"), first, &error),
+                 qPrintable(error));
+
+        ChatMessage pending = sampleMessage(QStringLiteral("restore-pending"),
+                                             QStringLiteral("Do not resend automatically"),
+                                             QDateTime(QDate(2026, 12, 1), QTime(9, 0), Qt::UTC));
+        pending.status = ChatMessageStatus::Queued;
+        QVERIFY2(source.saveMessage(QStringLiteral("me@example.org"), pending, &error),
+                 qPrintable(error));
+        QVERIFY2(source.exportMessages(QStringLiteral("me@example.org"), exportPath, &error),
+                 qPrintable(error));
+
+        ChatHistoryStore destination;
+        QVERIFY2(destination.open(destinationPath, &error), qPrintable(error));
+        int imported = -1;
+        int duplicates = -1;
+        QVERIFY2(destination.importMessages(QStringLiteral("me@example.org"), exportPath,
+                                            &imported, &duplicates, &error), qPrintable(error));
+        QCOMPARE(imported, 2);
+        QCOMPARE(duplicates, 0);
+
+        const auto restored = destination.loadMessages(QStringLiteral("me@example.org"),
+                                                        QStringLiteral("bob@example.org"),
+                                                        50, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QCOMPARE(restored.size(), 2);
+        QCOMPARE(restored.at(0).id, QStringLiteral("restore-1"));
+        QVERIFY(restored.at(0).displayed);
+        QVERIFY(restored.at(0).markable);
+        QVERIFY(restored.at(0).markerSent);
+        QCOMPARE(restored.at(0).markerId, QStringLiteral("wire-marker-1"));
+        QCOMPARE(restored.at(1).id, QStringLiteral("restore-pending"));
+        QCOMPARE(restored.at(1).status, ChatMessageStatus::Failed);
+
+        QVERIFY2(destination.importMessages(QStringLiteral("me@example.org"), exportPath,
+                                            &imported, &duplicates, &error), qPrintable(error));
+        QCOMPARE(imported, 0);
+        QCOMPARE(duplicates, 2);
+        QCOMPARE(destination.loadMessages(QStringLiteral("me@example.org"),
+                                          QStringLiteral("bob@example.org"), 50, &error).size(), 2);
+    }
+
+    void rejectsWrongAccountAndRollsBackMalformedImport()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+
+        const QString sourcePath = directory.filePath(QStringLiteral("source.sqlite3"));
+        const QString destinationPath = directory.filePath(QStringLiteral("destination.sqlite3"));
+        const QString exportPath = directory.filePath(QStringLiteral("history.jsonl"));
+        QString error;
+
+        ChatHistoryStore source;
+        QVERIFY2(source.open(sourcePath, &error), qPrintable(error));
+        QVERIFY2(source.saveMessage(QStringLiteral("me@example.org"),
+                                    sampleMessage(QStringLiteral("valid-1"), QStringLiteral("First"),
+                                                  QDateTime(QDate(2026, 12, 1), QTime(8, 0), Qt::UTC)),
+                                    &error), qPrintable(error));
+        QVERIFY2(source.saveMessage(QStringLiteral("me@example.org"),
+                                    sampleMessage(QStringLiteral("valid-2"), QStringLiteral("Second"),
+                                                  QDateTime(QDate(2026, 12, 1), QTime(9, 0), Qt::UTC)),
+                                    &error), qPrintable(error));
+        QVERIFY2(source.exportMessages(QStringLiteral("me@example.org"), exportPath, &error),
+                 qPrintable(error));
+
+        ChatHistoryStore destination;
+        QVERIFY2(destination.open(destinationPath, &error), qPrintable(error));
+        int imported = 0;
+        int duplicates = 0;
+        QVERIFY(!destination.importMessages(QStringLiteral("other@example.org"), exportPath,
+                                             &imported, &duplicates, &error));
+        QVERIFY(error.contains(QStringLiteral("not the selected account")));
+
+        QFile file(exportPath);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QList<QByteArray> lines = file.readAll().split('\n');
+        file.close();
+        QVERIFY(lines.size() >= 3);
+        lines[2] = QByteArray("{malformed JSON");
+        const QByteArray malformed = lines.join('\n') + '\n';
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QCOMPARE(file.write(malformed), qint64(malformed.size()));
+        file.close();
+
+        QVERIFY(!destination.importMessages(QStringLiteral("me@example.org"), exportPath,
+                                             &imported, &duplicates, &error));
+        QVERIFY(error.contains(QStringLiteral("line 3")));
+        QCOMPARE(imported, 0);
+        QCOMPARE(duplicates, 0);
+        QCOMPARE(destination.loadMessages(QStringLiteral("me@example.org"),
+                                          QStringLiteral("bob@example.org"), 50, &error).size(), 0);
+    }
+
 };
 
 QTEST_GUILESS_MAIN(ChatHistoryStoreTest)

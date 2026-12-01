@@ -836,9 +836,15 @@ ApplicationWindow {
                 enabled: chat.ownJid.length > 0
                 onClicked: { settingsPopup.close(); historyExportDialog.open() }
             }
+            Button {
+                Layout.fillWidth: true
+                text: qsTr("Import local history…")
+                enabled: chat.ownJid.length > 0
+                onClicked: { settingsPopup.close(); historyImportDialog.open() }
+            }
             Label {
                 Layout.fillWidth: true
-                text: qsTr("Exports include message text and contact JIDs in a plain-text JSON Lines file. Store the export securely.")
+                text: qsTr("JSON Lines exports contain message text and contact JIDs. Imports merge into the currently signed-in account; protect backup files and review imported pending messages before retrying them.")
                 color: window.muted
                 wrapMode: Text.WordWrap
                 font.pixelSize: 10
@@ -891,6 +897,35 @@ ApplicationWindow {
         nameFilters: [qsTr("Asteria JSON Lines (*.jsonl)")]
         defaultSuffix: "jsonl"
         onAccepted: chat.exportHistory(selectedFile)
+    }
+
+    FileDialog {
+        id: historyImportDialog
+        title: qsTr("Import local message history")
+        fileMode: FileDialog.OpenFile
+        nameFilters: [qsTr("Asteria JSON Lines (*.jsonl)")]
+        onAccepted: historyImportConfirmation.open()
+    }
+
+    Dialog {
+        id: historyImportConfirmation
+        title: qsTr("Merge local history?")
+        modal: true
+        focus: true
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(window.width - 36, 440)
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onAccepted: chat.importHistory(historyImportDialog.selectedFile)
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 18
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("The selected export will be merged into the currently signed-in account. Existing messages are kept and duplicates are skipped. Invalid exports are rejected without partial changes. Pending outgoing messages are restored as failed and will not be sent automatically.")
+                color: window.ink
+                wrapMode: Text.WordWrap
+            }
+        }
     }
 
     Dialog {

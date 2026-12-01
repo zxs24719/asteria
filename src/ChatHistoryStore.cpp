@@ -1000,6 +1000,287 @@ bool ChatHistoryStore::exportMessages(const QString &accountJid,
     return true;
 }
 
+
+bool ChatHistoryStore::importMessages(const QString &expectedAccountJid,
+                                      const QString &filePath,
+                                      int *importedCount,
+                                      int *duplicateCount,
+                                      QString *error)
+{
+    if (error) error->clear();
+    if (importedCount) *importedCount = 0;
+    if (duplicateCount) *duplicateCount = 0;
+    if (!isOpen()) {
+        setError(error, QStringLiteral("The local history database is not open"));
+        return false;
+    }
+
+    constexpr qint64 MaxImportBytes = 256LL * 1024 * 1024;
+    constexpr qsizetype MaxLineBytes = 4 * 1024 * 1024;
+    constexpr int MaxMessageRecords = 1000000;
+    const QString account = bareJid(expectedAccountJid);
+    if (account.isEmpty() || account != expectedAccountJid.trimmed()
+        || account.contains(u'/') || filePath.trimmed().isEmpty()) {
+        setError(error, QStringLiteral("A bare account JID and import path are required"));
+        return false;
+    }
+
+    QFile input(filePath);
+    if (!input.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        setError(error, input.errorString());
+        return false;
+    }
+    if (QFileInfo(filePath).size() > MaxImportBytes) {
+        setError(error, QStringLiteral("The history export exceeds the 256 MiB import limit"));
+        return false;
+    }
+
+    const auto validJidText = [](const QString &jid, bool allowResource) {
+        if (jid.isEmpty() || jid != jid.trimmed() || (!allowResource && jid.contains(u'/')))
+            return false;
+        for (const QChar character : jid) {
+            if (character.isSpace() || character.isNull())
+                return false;
+        }
+        return true;
+    };
+    const auto parseUtcTimestamp = [](const QString &value, QDateTime *timestamp) {
+        if (!(value.endsWith(u'Z', Qt::CaseInsensitive)
+              || value.endsWith(QStringLiteral("+00:00"))))
+            return false;
+        QDateTime parsed = QDateTime::fromString(value, Qt::ISODateWithMs);
+        if (!parsed.isValid())
+            parsed = QDateTime::fromString(value, Qt::ISODate);
+        if (!parsed.isValid())
+            return false;
+        *timestamp = parsed.toUTC();
+        return true;
+    };
+    const auto parseObject = [](const QByteArray &line, QJsonObject *object,
+                                QString *reason) {
+        QJsonParseError parseError;
+        const QJsonDocument document = QJsonDocument::fromJson(line, &parseError);
+        if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
+            *reason = parseError.error == QJsonParseError::NoError
+                ? QStringLiteral("each JSON Lines record must be an object")
+                : parseError.errorString();
+            return false;
+        }
+        *object = document.object();
+        return true;
+    };
+
+    QByteArray firstLine;
+    int lineNumber = 0;
+    while (!input.atEnd()) {
+        firstLine = input.readLine(MaxLineBytes + 1);
+        ++lineNumber;
+        if (firstLine.size() > MaxLineBytes) {
+            setError(error, QStringLiteral("History export line %1 exceeds the 4 MiB record limit")
+                                 .arg(lineNumber));
+            return false;
+        }
+        if (!firstLine.trimmed().isEmpty())
+            break;
+    }
+    if (firstLine.trimmed().isEmpty()) {
+        setError(error, QStringLiteral("The history export is empty"));
+        return false;
+    }
+
+    QJsonObject metadata;
+    QString parseReason;
+    if (!parseObject(firstLine.trimmed(), &metadata, &parseReason)) {
+        setError(error, QStringLiteral("Invalid history metadata at line %1: %2")
+                             .arg(lineNumber).arg(parseReason));
+        return false;
+    }
+    QDateTime exportedAt;
+    const QString metadataAccount = metadata.value(QStringLiteral("accountJid")).toString();
+    if (metadata.value(QStringLiteral("record")).toString() != QStringLiteral("metadata")
+        || metadata.value(QStringLiteral("format")).toString()
+            != QStringLiteral("asteria-chat-history")
+        || metadata.value(QStringLiteral("version")).toInt(-1) != 1
+        || !validJidText(metadataAccount, false)
+        || !parseUtcTimestamp(metadata.value(QStringLiteral("exportedAt")).toString(),
+                              &exportedAt)) {
+        setError(error, QStringLiteral("Unsupported or invalid Asteria history metadata"));
+        return false;
+    }
+    if (metadataAccount != account) {
+        setError(error, QStringLiteral("The export belongs to %1, not the selected account %2")
+                             .arg(metadataAccount, account));
+        return false;
+    }
+
+    if (!m_database.transaction()) {
+        setError(error, m_database.lastError().text());
+        return false;
+    }
+    auto rollbackFailure = [&](const QString &reason) {
+        setError(error, QStringLiteral("Invalid history export at line %1: %2")
+                             .arg(lineNumber).arg(reason));
+        m_database.rollback();
+        if (importedCount) *importedCount = 0;
+        if (duplicateCount) *duplicateCount = 0;
+        return false;
+    };
+
+    QSqlQuery insert(m_database);
+    insert.prepare(QStringLiteral(
+        "INSERT OR IGNORE INTO messages "
+        "(account_jid, conversation_jid, sender_jid, recipient_jid, body, message_id, "
+        "sent_at_utc, outgoing, delivered, archived, out_of_band_url, status, "
+        "displayed, markable, marker_sent, marker_id) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
+    QSqlQuery duplicateWithoutId(m_database);
+    duplicateWithoutId.prepare(QStringLiteral(
+        "SELECT 1 FROM messages WHERE account_jid = ? AND conversation_jid = ? "
+        "AND sender_jid = ? AND recipient_jid = ? AND body = ? AND message_id = '' "
+        "AND sent_at_utc = ? AND outgoing = ? AND delivered = ? AND archived = ? "
+        "AND out_of_band_url = ? AND status = ? AND displayed = ? AND markable = ? "
+        "AND marker_sent = ? AND marker_id = ? LIMIT 1"));
+
+    const auto bindMessage = [&account](QSqlQuery &query, const ChatMessage &message) {
+        query.bindValue(0, account);
+        query.bindValue(1, message.conversationJid);
+        query.bindValue(2, nonNullText(message.from));
+        query.bindValue(3, nonNullText(message.to));
+        query.bindValue(4, nonNullText(message.body));
+        query.bindValue(5, nonNullText(message.id));
+        query.bindValue(6, message.timestamp.toUTC().toString(Qt::ISODateWithMs));
+        query.bindValue(7, message.outgoing);
+        query.bindValue(8, message.delivered);
+        query.bindValue(9, message.archived);
+        query.bindValue(10, nonNullText(message.outOfBandUrl));
+        query.bindValue(11, static_cast<int>(message.status));
+        query.bindValue(12, message.displayed);
+        query.bindValue(13, message.markable);
+        query.bindValue(14, message.markerSent);
+        query.bindValue(15, nonNullText(message.markerId));
+    };
+
+    int insertedRecords = 0;
+    int skippedDuplicates = 0;
+    int messageRecords = 0;
+    while (!input.atEnd()) {
+        const QByteArray line = input.readLine(MaxLineBytes + 1);
+        ++lineNumber;
+        if (line.size() > MaxLineBytes)
+            return rollbackFailure(QStringLiteral("the record exceeds the 4 MiB line limit"));
+        const QByteArray trimmedLine = line.trimmed();
+        if (trimmedLine.isEmpty())
+            continue;
+
+        QJsonObject record;
+        if (!parseObject(trimmedLine, &record, &parseReason))
+            return rollbackFailure(parseReason);
+        if (record.value(QStringLiteral("record")).toString() != QStringLiteral("message"))
+            return rollbackFailure(QStringLiteral("only message records may follow the metadata record"));
+        if (++messageRecords > MaxMessageRecords)
+            return rollbackFailure(QStringLiteral("the export exceeds the one-million-message limit"));
+
+        const auto readString = [&record](const QString &key, QString *value) {
+            const QJsonValue field = record.value(key);
+            if (!field.isString()) return false;
+            *value = field.toString();
+            return true;
+        };
+        ChatMessage message;
+        QString sentAt;
+        if (!readString(QStringLiteral("conversationJid"), &message.conversationJid)
+            || !readString(QStringLiteral("from"), &message.from)
+            || !readString(QStringLiteral("to"), &message.to)
+            || !readString(QStringLiteral("body"), &message.body)
+            || !readString(QStringLiteral("messageId"), &message.id)
+            || !readString(QStringLiteral("sentAt"), &sentAt)
+            || !readString(QStringLiteral("outOfBandUrl"), &message.outOfBandUrl)
+            || !readString(QStringLiteral("markerId"), &message.markerId)) {
+            return rollbackFailure(QStringLiteral("a required string field is missing or has the wrong type"));
+        }
+        if (!validJidText(message.conversationJid, false)
+            || bareJid(message.conversationJid) != message.conversationJid
+            || !validJidText(message.from, true)
+            || !validJidText(message.to, true)) {
+            return rollbackFailure(QStringLiteral("the message contains an invalid or non-bare conversation JID"));
+        }
+        if (!parseUtcTimestamp(sentAt, &message.timestamp))
+            return rollbackFailure(QStringLiteral("sentAt must be a valid UTC ISO 8601 timestamp"));
+
+        const auto readBoolean = [&record](const QString &key, bool *value) {
+            const QJsonValue field = record.value(key);
+            if (!field.isBool()) return false;
+            *value = field.toBool();
+            return true;
+        };
+        if (!readBoolean(QStringLiteral("outgoing"), &message.outgoing)
+            || !readBoolean(QStringLiteral("delivered"), &message.delivered)
+            || !readBoolean(QStringLiteral("archived"), &message.archived)
+            || !readBoolean(QStringLiteral("displayed"), &message.displayed)
+            || !readBoolean(QStringLiteral("markable"), &message.markable)
+            || !readBoolean(QStringLiteral("markerSent"), &message.markerSent)) {
+            return rollbackFailure(QStringLiteral("a required boolean field is missing or has the wrong type"));
+        }
+
+        const QJsonValue statusValue = record.value(QStringLiteral("status"));
+        const int status = statusValue.toInt(-1);
+        if (!statusValue.isDouble() || status < 0 || status > 5)
+            return rollbackFailure(QStringLiteral("status must be an integer between 0 and 5"));
+        message.status = static_cast<ChatMessageStatus>(status);
+        // Do not silently resend messages whose original send outcome is uncertain.
+        if (message.outgoing
+            && (message.status == ChatMessageStatus::Queued
+                || message.status == ChatMessageStatus::Sending)) {
+            message.status = ChatMessageStatus::Failed;
+            message.delivered = false;
+        }
+
+        if (message.id.isEmpty()) {
+            duplicateWithoutId.bindValue(0, account);
+            duplicateWithoutId.bindValue(1, message.conversationJid);
+            duplicateWithoutId.bindValue(2, nonNullText(message.from));
+            duplicateWithoutId.bindValue(3, nonNullText(message.to));
+            duplicateWithoutId.bindValue(4, nonNullText(message.body));
+            duplicateWithoutId.bindValue(5, message.timestamp.toUTC().toString(Qt::ISODateWithMs));
+            duplicateWithoutId.bindValue(6, message.outgoing);
+            duplicateWithoutId.bindValue(7, message.delivered);
+            duplicateWithoutId.bindValue(8, message.archived);
+            duplicateWithoutId.bindValue(9, nonNullText(message.outOfBandUrl));
+            duplicateWithoutId.bindValue(10, static_cast<int>(message.status));
+            duplicateWithoutId.bindValue(11, message.displayed);
+            duplicateWithoutId.bindValue(12, message.markable);
+            duplicateWithoutId.bindValue(13, message.markerSent);
+            duplicateWithoutId.bindValue(14, nonNullText(message.markerId));
+            if (!duplicateWithoutId.exec())
+                return rollbackFailure(duplicateWithoutId.lastError().text());
+            const bool alreadyExists = duplicateWithoutId.next();
+            duplicateWithoutId.finish();
+            if (alreadyExists) {
+                ++skippedDuplicates;
+                continue;
+            }
+        }
+
+        bindMessage(insert, message);
+        if (!insert.exec())
+            return rollbackFailure(insert.lastError().text());
+        if (insert.numRowsAffected() == 1) ++insertedRecords;
+        else ++skippedDuplicates;
+        insert.finish();
+    }
+
+    if (input.error() != QFileDevice::NoError)
+        return rollbackFailure(input.errorString());
+    if (!m_database.commit()) {
+        setError(error, m_database.lastError().text());
+        m_database.rollback();
+        return false;
+    }
+    if (importedCount) *importedCount = insertedRecords;
+    if (duplicateCount) *duplicateCount = skippedDuplicates;
+    return true;
+}
+
 int ChatHistoryStore::schemaVersion(QString *error) const
 {
     if (error)

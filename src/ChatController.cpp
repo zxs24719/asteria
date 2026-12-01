@@ -529,6 +529,40 @@ bool ChatController::exportHistory(const QUrl &destination)
     return true;
 }
 
+bool ChatController::importHistory(const QUrl &source)
+{
+    if (m_ownJid.isEmpty() || !m_historyStore.isOpen()) {
+        setStatus(tr("Connect the target account before importing its local history"));
+        return false;
+    }
+    if (!source.isLocalFile() || source.toLocalFile().isEmpty()) {
+        setStatus(tr("Choose a local JSON Lines history export"));
+        return false;
+    }
+
+    QString error;
+    int imported = 0;
+    int duplicates = 0;
+    if (!m_historyStore.importMessages(m_ownJid, source.toLocalFile(),
+                                       &imported, &duplicates, &error)) {
+        setStatus(tr("Could not import local history: %1").arg(error));
+        return false;
+    }
+
+    clearLocalHistorySearch();
+    if (m_historyContextActive) {
+        m_historyContextActive = false;
+        emit historyContextChanged();
+    }
+    m_messages.clearAll();
+    if (!m_selectedPeer.isEmpty())
+        restoreLocalHistory(m_selectedPeer);
+
+    setStatus(tr("Imported %1 messages; skipped %2 duplicates")
+                  .arg(imported).arg(duplicates));
+    return true;
+}
+
 void ChatController::setConnected(bool connected)
 {
     if (m_connected == connected)

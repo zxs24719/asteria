@@ -113,3 +113,12 @@ This file records verified repository work so a later development session can re
 - Added a date filter panel for archive queries. The selected start/end values are stored per conversation and reused for every XEP-0059 page; applying a new range resets the RSM cursor. The unfiltered recent-history action clears that conversation's date bounds.
 - Added unit tests for inclusive UTC boundaries, open-ended and empty ranges, invalid dates and reversed ranges.
 - Final Debian Unstable + QXmpp 1.17.2 CI run `46475614803` passed: QXmpp build, CMake configure, application build and all four Qt Test targets (4/4).
+
+
+### P1: Local history JSON Lines import/merge
+
+- Added version 1 JSON Lines import for the currently signed-in account. The metadata bare JID must match the active account; imports merge and never replace existing history.
+- The importer streams records, validates the complete file, bounds input size/record length/count and writes in one SQLite transaction. Malformed or unsupported input rolls back all rows from that import.
+- Existing message IDs are de-duplicated using the local message identity. Messages without IDs use exact stored-field matching to make repeated imports idempotent where the export contains sufficient identity.
+- Imported outgoing messages that were queued or sending are restored as failed, requiring deliberate manual retry rather than risking an automatic duplicate send after reconnect.
+- Added Qt Test coverage for message/marker round-tripping, repeat-import deduplication, pending-send normalisation, account mismatch rejection and all-or-nothing rollback.

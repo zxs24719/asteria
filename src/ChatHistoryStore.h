@@ -59,6 +59,9 @@ public:
                              QString *error = nullptr);
     bool exportMessages(const QString &accountJid, const QString &filePath,
                         QString *error = nullptr);
+    bool importMessages(const QString &expectedAccountJid, const QString &filePath,
+                        int *importedCount = nullptr, int *duplicateCount = nullptr,
+                        QString *error = nullptr);
 
     int schemaVersion(QString *error = nullptr) const;
 
