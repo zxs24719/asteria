@@ -1,10 +1,8 @@
 #include "SecretStore.h"
 
+#include <QDataStream>
 #include <QFile>
 #include <QFileInfo>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QJsonValue>
 #include <QSaveFile>
 
 #include <sodium.h>
@@ -13,6 +11,8 @@
 #include <sys/stat.h>
 #endif
 
+#include <utility>
+
 namespace {
 constexpr auto VaultMagic = "ASTRSECR";
 constexpr qsizetype FixedHeaderSize = 10; // 8-byte magic, 1-byte version, 1-byte mode
@@ -20,6 +20,7 @@ constexpr qsizetype EncryptedHeaderSize =
     FixedHeaderSize + crypto_pwhash_SALTBYTES + crypto_aead_xchacha20poly1305_ietf_NPUBBYTES;
 constexpr qsizetype MaximumFileSize = 16 * 1024 * 1024;
 constexpr qsizetype MaximumIdentifierBytes = 512;
+constexpr quint32 MaximumEntries = 4096;
 constexpr quint8 CurrentFormatVersion = 1;
 constexpr char PlaintextMode = 'P';
 constexpr char PassphraseMode = 'E';
@@ -56,37 +57,133 @@ void wipe(QByteArray *bytes)
         bytes->clear();
 }
 
-QByteArray serialiseEntries(const QJsonObject &entries)
+void wipeEntries(QMap<QString, QByteArray> *entries)
 {
-    const QJsonObject root {
-        {QStringLiteral("formatVersion"), static_cast<int>(CurrentFormatVersion)},
-        {QStringLiteral("entries"), entries}
-    };
-    return QJsonDocument(root).toJson(QJsonDocument::Compact);
+    if (!entries)
+        return;
+    for (auto it = entries->begin(); it != entries->end(); ++it)
+        wipe(&it.value());
+    entries->clear();
 }
 
-bool parseEntries(const QByteArray &payload, QJsonObject *entries, QString *error)
+class WipingByteArray final
 {
-    QJsonParseError parseError;
-    const QJsonDocument document = QJsonDocument::fromJson(payload, &parseError);
-    if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
-        setError(error, QStringLiteral("The secret store payload is malformed"));
+public:
+    ~WipingByteArray() { wipe(&value); }
+    QByteArray value;
+};
+
+bool serialiseEntries(const QMap<QString, QByteArray> &entries,
+                      QByteArray *payload,
+                      QString *error)
+{
+    if (!payload || entries.size() > MaximumEntries) {
+        setError(error, QStringLiteral("The secret store contains too many entries"));
         return false;
     }
 
-    const QJsonObject root = document.object();
-    if (root.value(QStringLiteral("formatVersion")).toInt(-1) != CurrentFormatVersion
-        || !root.value(QStringLiteral("entries")).isObject()) {
-        setError(error, QStringLiteral("The secret store payload version is unsupported"));
-        return false;
-    }
+    QDataStream stream(payload, QIODevice::WriteOnly);
+    stream.setVersion(QDataStream::Qt_6_0);
+    stream.setByteOrder(QDataStream::BigEndian);
+    stream << static_cast<quint32>(entries.size());
 
-    *entries = root.value(QStringLiteral("entries")).toObject();
-    for (auto it = entries->cbegin(); it != entries->cend(); ++it) {
-        if (!it.value().isString()) {
+    for (auto it = entries.cbegin(); it != entries.cend(); ++it) {
+        const QByteArray identifier = it.key().toUtf8();
+        if (!validIdentifier(it.key())
+            || identifier.size() > MaximumIdentifierBytes
+            || it.value().size() > MaximumFileSize / 2) {
             setError(error, QStringLiteral("The secret store contains an invalid entry"));
             return false;
         }
+
+        stream << static_cast<quint32>(identifier.size())
+               << static_cast<quint32>(it.value().size());
+        if (stream.writeRawData(identifier.constData(), identifier.size()) != identifier.size()
+            || stream.writeRawData(it.value().constData(), it.value().size()) != it.value().size()
+            || stream.status() != QDataStream::Ok) {
+            setError(error, QStringLiteral("The secret store could not serialise its entries"));
+            return false;
+        }
+    }
+
+    if (stream.status() != QDataStream::Ok || payload->size() > MaximumFileSize) {
+        setError(error, QStringLiteral("The serialised secret store exceeds its size limit"));
+        return false;
+    }
+    return true;
+}
+
+bool parseEntries(const QByteArray &payload,
+                  QMap<QString, QByteArray> *entries,
+                  QString *error)
+{
+    if (!entries || payload.size() < static_cast<qsizetype>(sizeof(quint32))
+        || payload.size() > MaximumFileSize) {
+        setError(error, QStringLiteral("The secret-store payload has an invalid size"));
+        return false;
+    }
+
+    QDataStream stream(payload);
+    stream.setVersion(QDataStream::Qt_6_0);
+    stream.setByteOrder(QDataStream::BigEndian);
+
+    quint32 count = 0;
+    stream >> count;
+    if (stream.status() != QDataStream::Ok || count > MaximumEntries) {
+        setError(error, QStringLiteral("The secret-store entry count is invalid"));
+        return false;
+    }
+
+    for (quint32 index = 0; index < count; ++index) {
+        quint32 identifierSize = 0;
+        quint32 valueSize = 0;
+        stream >> identifierSize >> valueSize;
+        if (stream.status() != QDataStream::Ok
+            || identifierSize == 0
+            || identifierSize > MaximumIdentifierBytes
+            || valueSize > static_cast<quint32>(MaximumFileSize / 2)) {
+            wipeEntries(entries);
+            setError(error, QStringLiteral("The secret-store entry header is invalid"));
+            return false;
+        }
+
+        const qint64 position = stream.device() ? stream.device()->pos() : -1;
+        const qint64 remaining = position >= 0 ? payload.size() - position : -1;
+        const quint64 required = static_cast<quint64>(identifierSize) + valueSize;
+        if (remaining < 0 || required > static_cast<quint64>(remaining)) {
+            wipeEntries(entries);
+            setError(error, QStringLiteral("The secret-store entry is truncated"));
+            return false;
+        }
+
+        QByteArray identifierBytes(static_cast<qsizetype>(identifierSize), Qt::Uninitialized);
+        QByteArray secretValue(static_cast<qsizetype>(valueSize), Qt::Uninitialized);
+        if (stream.readRawData(identifierBytes.data(), static_cast<int>(identifierSize))
+                != static_cast<int>(identifierSize)
+            || stream.readRawData(secretValue.data(), static_cast<int>(valueSize))
+                != static_cast<int>(valueSize)) {
+            wipe(&secretValue);
+            wipeEntries(entries);
+            setError(error, QStringLiteral("The secret-store entry is truncated"));
+            return false;
+        }
+
+        const QString identifier = QString::fromUtf8(identifierBytes);
+        if (identifier.toUtf8() != identifierBytes || !validIdentifier(identifier)
+            || entries->contains(identifier)) {
+            wipe(&secretValue);
+            wipeEntries(entries);
+            setError(error, QStringLiteral("The secret-store identifier is invalid or duplicated"));
+            return false;
+        }
+
+        entries->insert(identifier, std::move(secretValue));
+    }
+
+    if (stream.status() != QDataStream::Ok || !stream.atEnd()) {
+        wipeEntries(entries);
+        setError(error, QStringLiteral("The secret-store payload contains trailing or invalid data"));
+        return false;
     }
     return true;
 }
@@ -149,6 +246,10 @@ bool FileSecretStore::create(ProtectionMode mode,
         setError(error, QStringLiteral("The secret-store file already exists"));
         return false;
     }
+    if (mode != ProtectionMode::Plaintext && mode != ProtectionMode::Passphrase) {
+        setError(error, QStringLiteral("The secret-store protection mode is invalid"));
+        return false;
+    }
     if (mode == ProtectionMode::Passphrase && passphrase.size() < 12) {
         setError(error, QStringLiteral("Use a passphrase containing at least 12 bytes"));
         return false;
@@ -157,7 +258,8 @@ bool FileSecretStore::create(ProtectionMode mode,
         setError(error, QStringLiteral("A passphrase must not be supplied for plaintext storage"));
         return false;
     }
-    return writeEntries(mode, {}, passphrase, error);
+    const QMap<QString, QByteArray> emptyEntries;
+    return writeEntries(mode, emptyEntries, passphrase, error);
 }
 
 bool FileSecretStore::protectionMode(ProtectionMode *mode, QString *error) const
@@ -212,6 +314,7 @@ bool FileSecretStore::readEntries(ProtectionMode *mode,
         setError(error, QStringLiteral("Secret-store output parameters are required"));
         return false;
     }
+    payload->clear();
 
     QFile input(m_filePath);
     if (!input.open(QIODevice::ReadOnly)) {
@@ -224,40 +327,41 @@ bool FileSecretStore::readEntries(ProtectionMode *mode,
         return false;
     }
 
-    const QByteArray file = input.readAll();
-    if (file.size() != input.size()
-        || file.left(8) != QByteArray(VaultMagic, 8)
-        || static_cast<quint8>(file.at(8)) != CurrentFormatVersion) {
+    WipingByteArray file;
+    file.value = input.readAll();
+    if (file.value.size() != input.size()
+        || file.value.left(8) != QByteArray(VaultMagic, 8)
+        || static_cast<quint8>(file.value.at(8)) != CurrentFormatVersion) {
         setError(error, QStringLiteral("The secret-store file is corrupt or unsupported"));
         return false;
     }
 
-    const char storedMode = file.at(9);
+    const char storedMode = file.value.at(9);
     if (storedMode == PlaintextMode) {
         *mode = ProtectionMode::Plaintext;
-        *payload = file.mid(FixedHeaderSize);
+        *payload = file.value.mid(FixedHeaderSize);
     } else if (storedMode == PassphraseMode) {
         *mode = ProtectionMode::Passphrase;
         if (unlockCredential.isEmpty()) {
             setError(error, QStringLiteral("The secret store requires its passphrase"));
             return false;
         }
-        if (file.size() < EncryptedHeaderSize + crypto_aead_xchacha20poly1305_ietf_ABYTES) {
+        if (file.value.size() < EncryptedHeaderSize + crypto_aead_xchacha20poly1305_ietf_ABYTES) {
             setError(error, QStringLiteral("The encrypted secret-store file is truncated"));
             return false;
         }
         if (!ensureSodium(error))
             return false;
 
-        const QByteArray salt = file.mid(FixedHeaderSize, crypto_pwhash_SALTBYTES);
-        const QByteArray nonce = file.mid(FixedHeaderSize + crypto_pwhash_SALTBYTES,
-                                          crypto_aead_xchacha20poly1305_ietf_NPUBBYTES);
-        const QByteArray associatedData = file.left(EncryptedHeaderSize);
-        const QByteArray ciphertext = file.mid(EncryptedHeaderSize);
+        const QByteArray salt = file.value.mid(FixedHeaderSize, crypto_pwhash_SALTBYTES);
+        const QByteArray nonce = file.value.mid(FixedHeaderSize + crypto_pwhash_SALTBYTES,
+                                                crypto_aead_xchacha20poly1305_ietf_NPUBBYTES);
+        const QByteArray associatedData = file.value.left(EncryptedHeaderSize);
+        const QByteArray ciphertext = file.value.mid(EncryptedHeaderSize);
 
         QByteArray key(crypto_aead_xchacha20poly1305_ietf_KEYBYTES, Qt::Uninitialized);
         const int deriveResult = crypto_pwhash(
-            reinterpret_cast<unsigned char *>(key.data()), key.size(),
+            reinterpret_cast<unsigned char *>(key.data()), static_cast<size_t>(key.size()),
             unlockCredential.data(), static_cast<unsigned long long>(unlockCredential.size()),
             reinterpret_cast<const unsigned char *>(salt.constData()),
             crypto_pwhash_OPSLIMIT_INTERACTIVE,
@@ -292,7 +396,8 @@ bool FileSecretStore::readEntries(ProtectionMode *mode,
         return false;
     }
 
-    if (payload->isEmpty() || payload->size() > MaximumFileSize) {
+    if (payload->size() < static_cast<qsizetype>(sizeof(quint32))
+        || payload->size() > MaximumFileSize) {
         wipe(payload);
         setError(error, QStringLiteral("The secret-store payload has an invalid size"));
         return false;
@@ -301,50 +406,44 @@ bool FileSecretStore::readEntries(ProtectionMode *mode,
 }
 
 bool FileSecretStore::writeEntries(ProtectionMode mode,
-                                   const QJsonObject &entries,
+                                   const QMap<QString, QByteArray> &entries,
                                    QByteArrayView unlockCredential,
                                    QString *error) const
 {
-    QByteArray payload = serialiseEntries(entries);
-    if (payload.size() > MaximumFileSize) {
-        wipe(&payload);
-        setError(error, QStringLiteral("The secret store has reached its size limit"));
+    WipingByteArray payload;
+    if (!serialiseEntries(entries, &payload.value, error)) {
+        wipe(&payload.value);
         return false;
     }
 
-    QByteArray file;
+    WipingByteArray file;
     if (mode == ProtectionMode::Plaintext) {
         if (!unlockCredential.isEmpty()) {
-            wipe(&payload);
             setError(error, QStringLiteral("A passphrase must not be supplied for plaintext storage"));
             return false;
         }
-        file = makeHeader(PlaintextMode);
-        file.append(payload);
-        wipe(&payload);
-    } else {
+        file.value = makeHeader(PlaintextMode);
+        file.value.append(payload.value);
+    } else if (mode == ProtectionMode::Passphrase) {
         if (unlockCredential.size() < 12) {
-            wipe(&payload);
             setError(error, QStringLiteral("The secret store requires its passphrase"));
             return false;
         }
-        if (!ensureSodium(error)) {
-            wipe(&payload);
+        if (!ensureSodium(error))
             return false;
-        }
 
         QByteArray salt(crypto_pwhash_SALTBYTES, Qt::Uninitialized);
         QByteArray nonce(crypto_aead_xchacha20poly1305_ietf_NPUBBYTES, Qt::Uninitialized);
         randombytes_buf(salt.data(), static_cast<size_t>(salt.size()));
         randombytes_buf(nonce.data(), static_cast<size_t>(nonce.size()));
 
-        file = makeHeader(PassphraseMode);
-        file.append(salt);
-        file.append(nonce);
+        file.value = makeHeader(PassphraseMode);
+        file.value.append(salt);
+        file.value.append(nonce);
 
         QByteArray key(crypto_aead_xchacha20poly1305_ietf_KEYBYTES, Qt::Uninitialized);
         const int deriveResult = crypto_pwhash(
-            reinterpret_cast<unsigned char *>(key.data()), key.size(),
+            reinterpret_cast<unsigned char *>(key.data()), static_cast<size_t>(key.size()),
             unlockCredential.data(), static_cast<unsigned long long>(unlockCredential.size()),
             reinterpret_cast<const unsigned char *>(salt.constData()),
             crypto_pwhash_OPSLIMIT_INTERACTIVE,
@@ -352,37 +451,37 @@ bool FileSecretStore::writeEntries(ProtectionMode mode,
             crypto_pwhash_ALG_ARGON2ID13);
         if (deriveResult != 0) {
             wipe(&key);
-            wipe(&payload);
             setError(error, QStringLiteral("The secret store could not derive an encryption key"));
             return false;
         }
 
-        QByteArray ciphertext(payload.size() + crypto_aead_xchacha20poly1305_ietf_ABYTES,
+        QByteArray ciphertext(payload.value.size() + crypto_aead_xchacha20poly1305_ietf_ABYTES,
                               Qt::Uninitialized);
         unsigned long long ciphertextSize = 0;
         const int encryptResult = crypto_aead_xchacha20poly1305_ietf_encrypt(
             reinterpret_cast<unsigned char *>(ciphertext.data()), &ciphertextSize,
-            reinterpret_cast<const unsigned char *>(payload.constData()),
-            static_cast<unsigned long long>(payload.size()),
-            reinterpret_cast<const unsigned char *>(file.constData()),
-            static_cast<unsigned long long>(file.size()),
+            reinterpret_cast<const unsigned char *>(payload.value.constData()),
+            static_cast<unsigned long long>(payload.value.size()),
+            reinterpret_cast<const unsigned char *>(file.value.constData()),
+            static_cast<unsigned long long>(file.value.size()),
             nullptr,
             reinterpret_cast<const unsigned char *>(nonce.constData()),
             reinterpret_cast<const unsigned char *>(key.constData()));
         wipe(&key);
-        wipe(&payload);
         if (encryptResult != 0) {
+            wipe(&ciphertext);
             setError(error, QStringLiteral("The secret store could not encrypt its contents"));
             return false;
         }
         ciphertext.resize(static_cast<qsizetype>(ciphertextSize));
-        file.append(ciphertext);
+        file.value.append(ciphertext);
         wipe(&ciphertext);
+    } else {
+        setError(error, QStringLiteral("The secret-store protection mode is invalid"));
+        return false;
     }
 
-    const bool written = writeAtomically(m_filePath, file, error);
-    wipe(&file);
-    return written;
+    return writeAtomically(m_filePath, file.value, error);
 }
 
 bool FileSecretStore::setSecret(const QString &identifier,
@@ -390,6 +489,8 @@ bool FileSecretStore::setSecret(const QString &identifier,
                                 QByteArrayView unlockCredential,
                                 QString *error)
 {
+    if (error)
+        error->clear();
     if (!validIdentifier(identifier)) {
         setError(error, QStringLiteral("The secret identifier is invalid"));
         return false;
@@ -400,19 +501,25 @@ bool FileSecretStore::setSecret(const QString &identifier,
     }
 
     ProtectionMode mode;
-    QByteArray payload;
-    if (!readEntries(&mode, unlockCredential, &payload, error))
+    WipingByteArray payload;
+    if (!readEntries(&mode, unlockCredential, &payload.value, error))
         return false;
 
-    QJsonObject entries;
-    const bool parsed = parseEntries(payload, &entries, error);
-    wipe(&payload);
-    if (!parsed)
+    QMap<QString, QByteArray> entries;
+    if (!parseEntries(payload.value, &entries, error)) {
+        wipeEntries(&entries);
         return false;
+    }
+    wipe(&payload.value);
 
-    const QByteArray encoded = QByteArray(secretValue.data(), secretValue.size()).toBase64();
-    entries.insert(identifier, QString::fromLatin1(encoded));
-    return writeEntries(mode, entries, unlockCredential, error);
+    auto existing = entries.find(identifier);
+    if (existing != entries.end())
+        wipe(&existing.value());
+    entries.insert(identifier, QByteArray(secretValue.data(), secretValue.size()));
+
+    const bool written = writeEntries(mode, entries, unlockCredential, error);
+    wipeEntries(&entries);
+    return written;
 }
 
 bool FileSecretStore::secret(const QString &identifier,
@@ -420,6 +527,8 @@ bool FileSecretStore::secret(const QString &identifier,
                              QByteArray *value,
                              QString *error) const
 {
+    if (error)
+        error->clear();
     if (!validIdentifier(identifier) || !value) {
         setError(error, QStringLiteral("A valid secret identifier and output are required"));
         return false;
@@ -427,30 +536,27 @@ bool FileSecretStore::secret(const QString &identifier,
     value->clear();
 
     ProtectionMode mode;
-    QByteArray payload;
-    if (!readEntries(&mode, unlockCredential, &payload, error))
+    WipingByteArray payload;
+    if (!readEntries(&mode, unlockCredential, &payload.value, error))
         return false;
 
-    QJsonObject entries;
-    const bool parsed = parseEntries(payload, &entries, error);
-    wipe(&payload);
-    if (!parsed)
+    QMap<QString, QByteArray> entries;
+    if (!parseEntries(payload.value, &entries, error)) {
+        wipeEntries(&entries);
         return false;
+    }
+    wipe(&payload.value);
 
-    const QJsonValue entry = entries.value(identifier);
-    if (!entry.isString()) {
+    auto found = entries.find(identifier);
+    if (found == entries.end()) {
+        wipeEntries(&entries);
         setError(error, QStringLiteral("The requested secret does not exist"));
         return false;
     }
 
-    const QByteArray encoded = entry.toString().toLatin1();
-    const QByteArray decoded = QByteArray::fromBase64(
-        encoded, QByteArray::AbortOnBase64DecodingErrors);
-    if (decoded.toBase64() != encoded) {
-        setError(error, QStringLiteral("The requested secret is malformed"));
-        return false;
-    }
-    *value = decoded;
+    *value = std::move(found.value());
+    entries.erase(found);
+    wipeEntries(&entries);
     return true;
 }
 
@@ -458,26 +564,35 @@ bool FileSecretStore::removeSecret(const QString &identifier,
                                    QByteArrayView unlockCredential,
                                    QString *error)
 {
+    if (error)
+        error->clear();
     if (!validIdentifier(identifier)) {
         setError(error, QStringLiteral("The secret identifier is invalid"));
         return false;
     }
 
     ProtectionMode mode;
-    QByteArray payload;
-    if (!readEntries(&mode, unlockCredential, &payload, error))
+    WipingByteArray payload;
+    if (!readEntries(&mode, unlockCredential, &payload.value, error))
         return false;
 
-    QJsonObject entries;
-    const bool parsed = parseEntries(payload, &entries, error);
-    wipe(&payload);
-    if (!parsed)
+    QMap<QString, QByteArray> entries;
+    if (!parseEntries(payload.value, &entries, error)) {
+        wipeEntries(&entries);
         return false;
+    }
+    wipe(&payload.value);
 
-    if (!entries.contains(identifier)) {
+    auto found = entries.find(identifier);
+    if (found == entries.end()) {
+        wipeEntries(&entries);
         setError(error, QStringLiteral("The requested secret does not exist"));
         return false;
     }
-    entries.remove(identifier);
-    return writeEntries(mode, entries, unlockCredential, error);
+    wipe(&found.value());
+    entries.erase(found);
+
+    const bool written = writeEntries(mode, entries, unlockCredential, error);
+    wipeEntries(&entries);
+    return written;
 }
