@@ -1,0 +1,185 @@
+#include "SecretStore.h"
+
+#include <QFile>
+#include <QFileInfo>
+#include <QTemporaryDir>
+#include <QTest>
+
+#ifdef Q_OS_UNIX
+#include <sys/stat.h>
+#endif
+
+class tst_SecretStore final : public QObject
+{
+    Q_OBJECT
+
+private Q_SLOTS:
+    void encryptedStoreRoundTripsAndReplacesSecrets()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("vault.bin"));
+        FileSecretStore store(path);
+        const QByteArray passphrase("a long test-only passphrase");
+
+        QString error;
+        QVERIFY2(store.create(FileSecretStore::ProtectionMode::Passphrase,
+                              passphrase, &error), qPrintable(error));
+
+        FileSecretStore::ProtectionMode mode = FileSecretStore::ProtectionMode::Plaintext;
+        QVERIFY2(store.protectionMode(&mode, &error), qPrintable(error));
+        QCOMPARE(mode, FileSecretStore::ProtectionMode::Passphrase);
+
+        const QByteArray token("binary\0credential\xFF", 19);
+        QVERIFY2(store.setSecret(QStringLiteral("account/example.org/password"),
+                                 token, passphrase, &error), qPrintable(error));
+        QVERIFY2(store.setSecret(QStringLiteral("account/example.org/omemo-device"),
+                                 QByteArray("private-material"),
+                                 passphrase, &error), qPrintable(error));
+
+        QByteArray recovered;
+        QVERIFY2(store.secret(QStringLiteral("account/example.org/password"),
+                              passphrase, &recovered, &error), qPrintable(error));
+        QCOMPARE(recovered, token);
+
+        QVERIFY2(store.setSecret(QStringLiteral("account/example.org/password"),
+                                 QByteArray("rotated-password"),
+                                 passphrase, &error), qPrintable(error));
+        QVERIFY2(store.secret(QStringLiteral("account/example.org/password"),
+                              passphrase, &recovered, &error), qPrintable(error));
+        QCOMPARE(recovered, QByteArray("rotated-password"));
+
+        QVERIFY2(store.removeSecret(QStringLiteral("account/example.org/omemo-device"),
+                                    passphrase, &error), qPrintable(error));
+        QVERIFY(!store.secret(QStringLiteral("account/example.org/omemo-device"),
+                              passphrase, &recovered, &error));
+        QVERIFY(recovered.isEmpty());
+    }
+
+    void wrongPassphraseDoesNotExposeData()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        FileSecretStore store(directory.filePath(QStringLiteral("vault.bin")));
+        const QByteArray passphrase("correct horse battery staple");
+
+        QString error;
+        QVERIFY2(store.create(FileSecretStore::ProtectionMode::Passphrase,
+                              passphrase, &error), qPrintable(error));
+        QVERIFY2(store.setSecret(QStringLiteral("account/secret"),
+                                 QByteArray("top secret"),
+                                 passphrase, &error), qPrintable(error));
+
+        QByteArray recovered("must be cleared");
+        QVERIFY(!store.secret(QStringLiteral("account/secret"),
+                              QByteArray("incorrect passphrase"),
+                              &recovered, &error));
+        QVERIFY(recovered.isEmpty());
+        QVERIFY(!error.isEmpty());
+    }
+
+    void ciphertextTamperingIsDetected()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("vault.bin"));
+        FileSecretStore store(path);
+        const QByteArray passphrase("another long test passphrase");
+
+        QString error;
+        QVERIFY2(store.create(FileSecretStore::ProtectionMode::Passphrase,
+                              passphrase, &error), qPrintable(error));
+        QVERIFY2(store.setSecret(QStringLiteral("account/secret"),
+                                 QByteArray("authenticated content"),
+                                 passphrase, &error), qPrintable(error));
+
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadWrite));
+        QByteArray bytes = file.readAll();
+        QVERIFY(bytes.size() > 64);
+        bytes[bytes.size() - 1] = static_cast<char>(bytes.at(bytes.size() - 1) ^ 0x01);
+        QVERIFY(file.seek(0));
+        QCOMPARE(file.write(bytes), bytes.size());
+        QVERIFY(file.resize(bytes.size()));
+        file.close();
+
+        QByteArray recovered;
+        QVERIFY(!store.secret(QStringLiteral("account/secret"),
+                              passphrase, &recovered, &error));
+        QVERIFY(recovered.isEmpty());
+        QVERIFY(!error.isEmpty());
+    }
+
+    void plaintextStoreIsExplicitAndOwnerOnlyOnUnix()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("plaintext.bin"));
+        FileSecretStore store(path);
+
+        QString error;
+        QVERIFY(!store.create(FileSecretStore::ProtectionMode::Passphrase,
+                              QByteArray("short"), &error));
+        QVERIFY(!QFileInfo::exists(path));
+
+        QVERIFY2(store.create(FileSecretStore::ProtectionMode::Plaintext, {}, &error),
+                 qPrintable(error));
+        QVERIFY2(store.setSecret(QStringLiteral("account/plain"),
+                                 QByteArray("deliberately plaintext"), {}, &error),
+                 qPrintable(error));
+
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray bytes = file.readAll();
+        QVERIFY(bytes.contains("deliberately plaintext".toBase64()));
+
+#ifdef Q_OS_UNIX
+        const QFileDevice::Permissions permissions = QFileInfo(path).permissions();
+        QVERIFY(permissions.testFlag(QFileDevice::ReadOwner));
+        QVERIFY(permissions.testFlag(QFileDevice::WriteOwner));
+        QVERIFY(!permissions.testFlag(QFileDevice::ReadGroup));
+        QVERIFY(!permissions.testFlag(QFileDevice::WriteGroup));
+        QVERIFY(!permissions.testFlag(QFileDevice::ReadOther));
+        QVERIFY(!permissions.testFlag(QFileDevice::WriteOther));
+#endif
+
+        QByteArray recovered;
+        QVERIFY2(store.secret(QStringLiteral("account/plain"), {}, &recovered, &error),
+                 qPrintable(error));
+        QCOMPARE(recovered, QByteArray("deliberately plaintext"));
+        QVERIFY(!store.setSecret(QStringLiteral("account/plain"),
+                                 QByteArray("must not write with passphrase argument"),
+                                 QByteArray("not allowed"), &error));
+    }
+
+    void identifiersAndFormatsAreValidated()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("vault.bin"));
+        FileSecretStore store(path);
+        QString error;
+
+        QVERIFY2(store.create(FileSecretStore::ProtectionMode::Plaintext, {}, &error),
+                 qPrintable(error));
+        QVERIFY(!store.setSecret(QString(), QByteArray("value"), {}, &error));
+        QVERIFY(!store.setSecret(QString(513, u'x'), QByteArray("value"), {}, &error));
+
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadWrite));
+        QByteArray bytes = file.readAll();
+        QVERIFY(bytes.size() > 10);
+        bytes[8] = static_cast<char>(99);
+        QVERIFY(file.seek(0));
+        QCOMPARE(file.write(bytes), bytes.size());
+        QVERIFY(file.resize(bytes.size()));
+        file.close();
+
+        QByteArray recovered;
+        QVERIFY(!store.secret(QStringLiteral("account/secret"), {}, &recovered, &error));
+        QVERIFY(recovered.isEmpty());
+    }
+};
+
+QTEST_GUILESS_MAIN(tst_SecretStore)
+#include "tst_secretstore.moc"
