@@ -211,3 +211,11 @@ This file records verified repository work so a later development session can re
 - Added parser regression cases for truncated identifier/value data, identifier lengths above the format bound, entry counts above the maximum, duplicate identifiers and trailing bytes after the declared records.
 - Each malformed plaintext-format fixture is read through the public `FileSecretStore` API and must fail closed, return no secret bytes and leave the malformed file unchanged.
 - Updated the Roadmap, secret-storage design and feature ledger. Provider migration, idle locking, interrupted atomic-write tests and platform-provider loss handling remain outstanding.
+
+### P1: Verified active-account credential-provider migration
+
+- Added a provider-neutral migration primitive that reads the source, refuses to overwrite a different destination value, writes and reads back a missing destination, compares the bytes in constant time, and removes the source only after verification.
+- An already-present identical destination copy makes retries safe. If source removal fails, the operation reports a partial state, retains both copies and leaves the selected provider unchanged so retry can complete cleanup.
+- Added Preferences workflow for the connected account's saved XMPP password between the GNU/Linux Secret Service keyring and the passphrase vault. The source and destination vault passphrases are used only for the asynchronous operation and are not persisted.
+- Added unit tests for successful migration, missing source, destination conflict, retry of an identical destination, destination write/read failures, and source cleanup failure.
+- Updated the Roadmap, feature ledger, secret-storage design, README and Simplified Chinese catalogue. Migration for additional accounts/secret purposes and validation on other platforms remain outstanding.

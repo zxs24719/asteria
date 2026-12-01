@@ -353,4 +353,30 @@
 <message><source>Vault passphrase changed successfully.</source><translation>保险库口令已成功更换。</translation></message>
 <message><source>Could not change the vault passphrase: %1</source><translation>无法更换保险库口令：%1</translation></message>
 </context>
+<context><name>ChatController</name>
+<message><source>Connect an account before migrating a saved password</source><translation>迁移已保存的密码前，请先连接账户</translation></message>
+<message><source>Enable password saving before migrating a saved credential</source><translation>迁移已保存的凭据前，请先启用密码保存</translation></message>
+<message><source>Credential migration between these providers is unavailable in this build</source><translation>当前构建不支持在这两个凭据提供程序之间迁移</translation></message>
+<message><source>Enter the current vault passphrase to migrate the saved password</source><translation>请输入当前保险库口令以迁移已保存的密码</translation></message>
+<message><source>Use a destination vault passphrase containing at least 12 bytes</source><translation>目标保险库口令至少需要包含 12 个字节</translation></message>
+<message><source>The destination vault passphrases do not match</source><translation>两次输入的目标保险库口令不一致</translation></message>
+<message><source>The saved account password was migrated successfully</source><translation>账户已保存的密码迁移成功</translation></message>
+<message><source>Could not migrate the saved account password: %1</source><translation>无法迁移已保存的账户密码：%1</translation></message>
+</context>
+<context><name>Main</name>
+<message><source>Changing providers manually does not move existing credentials. Use the migration workflow while connected to move the active account's saved password.</source><translation>手动更改提供程序不会迁移已有凭据。连接账户后，请使用迁移流程移动当前账户已保存的密码。</translation></message>
+<message><source>Migrate saved password…</source><translation>迁移已保存的密码……</translation></message>
+<message><source>Migrate saved account password</source><translation>迁移已保存的账户密码</translation></message>
+<message><source>passphrase-encrypted vault</source><translation>口令加密保险库</translation></message>
+<message><source>desktop system keyring</source><translation>桌面系统密钥环</translation></message>
+<message><source>Move the saved password for %1 from %2 to %3. A different password already stored at the destination will never be overwritten.</source><translation>将 %1 已保存的密码从 %2 迁移到 %3。目标位置已有的不同密码绝不会被覆盖。</translation></message>
+<message><source>Current source vault passphrase</source><translation>源保险库当前口令</translation></message>
+<message><source>New destination vault passphrase (at least 12 bytes)</source><translation>新目标保险库口令（至少 12 字节）</translation></message>
+<message><source>Destination vault passphrase</source><translation>目标保险库口令</translation></message>
+<message><source>Confirm destination vault passphrase</source><translation>确认目标保险库口令</translation></message>
+<message><source>Saved account password migrated successfully.</source><translation>已保存的账户密码迁移成功。</translation></message>
+<message><source>Migrate password</source><translation>迁移密码</translation></message>
+<message><source>Migrating saved account password…</source><translation>正在迁移已保存的账户密码……</translation></message>
+<message><source>Could not migrate the saved password: %1</source><translation>无法迁移已保存的密码：%1</translation></message>
+</context>
 </TS>

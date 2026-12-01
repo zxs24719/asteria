@@ -1,6 +1,6 @@
 # Sensitive-data storage design
 
-**Status: file-backed encrypted/plaintext storage core implemented; GNU/Linux account-password integration supports both the system keyring and opt-in passphrase vault; other platform adapters and OMEMO integration remain incomplete.**
+**Status: file-backed encrypted/plaintext storage core implemented; GNU/Linux account-password integration supports the system keyring, opt-in passphrase vault, passphrase rotation and verified active-account migration between the two providers; other platform adapters and OMEMO integration remain incomplete.**
 
 ## Current implementation status
 
@@ -13,7 +13,8 @@
 - A GNU/Linux adapter using libsecret and the Freedesktop Secret Service API is present and is now used by the account sign-in flow when the user opts in to remembering their password. Reads, writes and deletion run through Qt Concurrent workers, keeping libsecret's synchronous calls off the Qt Quick UI thread. The system keyring is never silently replaced by a file backend.
 - The login dialog remembers the last-used JID (not its password) in QSettings. Saved credentials are looked up only when the user has enabled the opt-in preference, and may be explicitly forgotten from the dialog.
 - Account-password persistence is now available on GNU/Linux through the system keyring or an explicitly selected passphrase-encrypted file vault. The passphrase is requested for each operation and never stored in QSettings. The vault is not yet validated on Windows, macOS, Android or HarmonyOS NEXT, and does not store OMEMO keys.
-- **Not yet implemented:** KeePassXC as a separately selectable provider (including explicit database/group selection), Android Keystore, a complete cross-platform provider-selection wizard, provider migration, Windows/macOS/Android/HarmonyOS builds, and OMEMO key/session integration.
+- **Implemented (limited provider migration):** while connected to an account with password saving opted in, the user may move that account's XMPP password between the GNU/Linux Secret Service keyring and the passphrase vault. Migration authenticates the source, refuses to overwrite a different destination value, verifies the destination by reading it back, and only then removes the source. An identical destination value is treated as a resumable prior copy; if source cleanup fails, both copies remain and the old provider stays selected until the user retries. The workflow does not migrate other accounts or OMEMO/FAST secrets.
+- **Not yet implemented:** KeePassXC as a separately selectable provider (including explicit database/group selection), Android Keystore, a complete cross-platform provider-selection wizard, migration for additional accounts/secret purposes, Windows/macOS/Android/HarmonyOS builds, and OMEMO key/session integration.
 - The system-keyring adapter is GNU/Linux-only. The passphrase-vault account workflow is offered on other builds as an explicit alternative, but its integrated platform behaviour has so far been validated only by GNU/Linux CI. Windows, macOS, Android and HarmonyOS NEXT still need dedicated build/runtime tests before they can be described as supported. No OMEMO secrets exist in this preview, and this store must not be mistaken for shipped end-to-end encryption.
 
 ## Data in scope
@@ -72,7 +73,7 @@ Plaintext is an intentional compatibility choice, not an automatic fallback and 
 2. No secret is logged, included in telemetry, saved in normal application settings, chat history, diagnostic bundles or history exports.
 3. Providers are account-scoped and purpose-scoped; one account cannot read another account's entries by identifier collision.
 4. All writes are atomic where the backend permits it. Failed writes must not destroy the last known-good value.
-5. Provider changes require an authenticated read from the old provider and a verified write to the new provider before deleting the old item.
+5. **Implemented for GNU/Linux active-account password migration:** read the source, refuse a conflicting destination, write and verify the destination, then remove the source. If cleanup fails, retain both copies and keep the previous provider selected.
 6. Unlock, lock, cancellation and authentication errors are visible. An unavailable secure provider fails closed.
 7. E2EE must never be reported as enabled until OMEMO has its own interoperability, persistence, trust and downgrade-resistance exit criteria satisfied.
 
@@ -83,7 +84,7 @@ Plaintext is an intentional compatibility choice, not an automatic fallback and 
 3. **Partially implemented:** libsodium Argon2id/XChaCha20-Poly1305 encrypted file vault and explicit plaintext file mode. The encrypted mode is selectable for GNU/Linux account-password persistence; the plaintext mode remains core-only and is not exposed in the application. The current CI coverage is GNU/Linux only; Windows, macOS, Android and HarmonyOS builds still need validation.
 4. Implement Windows KeePassXC CLI integration without secret-bearing command-line arguments.
 5. Implement Android Keystore wrapping and validate lock/invalidation behaviour on real devices.
-6. **Partially implemented:** add provider choice in Preferences and use the passphrase vault for account-password save/load/forget, including an explicit passphrase-change workflow. The passphrase is never persisted; first-run policy, provider migration, lock policy and platform-specific tests remain outstanding.
+6. **Partially implemented:** add provider choice in Preferences and use the passphrase vault for account-password save/load/forget, including an explicit passphrase-change workflow. The passphrase is never persisted; first-run policy, broader idle-lock policy, migration for other accounts/secret purposes and platform-specific tests remain outstanding.
 7. Only then persist account credentials and begin durable OMEMO key/session integration.
 
 Asteria currently persists account passwords on GNU/Linux only, after explicit user opt-in, through the system keyring or passphrase-encrypted vault. The vault is not yet verified on other platforms. OMEMO material remains non-persistent. Do not use its current SQLite history database as a substitute.

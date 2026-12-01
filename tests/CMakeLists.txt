@@ -62,6 +62,17 @@ target_link_libraries(tst_secretstore PRIVATE Qt6::Core Qt6::Test PkgConfig::SOD
 add_test(NAME secret-store COMMAND tst_secretstore)
 
 
+qt_add_executable(tst_secretstoremigration
+    tst_secretstoremigration.cpp
+    ../src/SecretStoreMigration.cpp
+    ../src/SecretStoreMigration.h
+    ../src/SecretStore.h
+)
+target_include_directories(tst_secretstoremigration PRIVATE ../src)
+target_link_libraries(tst_secretstoremigration PRIVATE Qt6::Core Qt6::Test PkgConfig::SODIUM)
+add_test(NAME secret-store-migration COMMAND tst_secretstoremigration)
+
+
 qt_add_executable(tst_connectionpreferences
     tst_connectionpreferences.cpp
     ../src/ConnectionPreferences.h

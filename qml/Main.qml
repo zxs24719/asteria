@@ -973,6 +973,13 @@ ApplicationWindow {
                 Component.onCompleted: currentIndex = Math.max(0, indexOfValue(chat.credentialProvider))
                 onActivated: chat.setCredentialProvider(currentValue)
             }
+            Connections {
+                target: chat
+                function onCredentialProviderChanged() {
+                    credentialProviderPicker.currentIndex = Math.max(
+                        0, credentialProviderPicker.indexOfValue(chat.credentialProvider))
+                }
+            }
             Label {
                 Layout.fillWidth: true
                 text: chat.credentialProvider === "system-keyring"
@@ -984,8 +991,19 @@ ApplicationWindow {
             }
             Label {
                 Layout.fillWidth: true
-                text: qsTr("Changing providers does not migrate or remove saved credentials. Select the original provider and use Forget to remove an existing entry.")
+                text: qsTr("Changing providers manually does not move existing credentials. Use the migration workflow while connected to move the active account's saved password.")
                 color: window.muted; wrapMode: Text.WordWrap; font.pixelSize: 10
+            }
+            Button {
+                Layout.fillWidth: true
+                visible: chat.connected && chat.rememberAccountPassword
+                    && chat.systemKeyringSupported
+                    && chat.credentialProvider !== "disabled"
+                text: qsTr("Migrate saved password…")
+                onClicked: {
+                    settingsPopup.close()
+                    migrateCredentialDialog.open()
+                }
             }
             Button {
                 Layout.fillWidth: true
@@ -995,6 +1013,122 @@ ApplicationWindow {
                     settingsPopup.close()
                     changeVaultPassphraseDialog.open()
                 }
+            }
+        }
+    }
+
+    Dialog {
+        id: migrateCredentialDialog
+        title: qsTr("Migrate saved account password")
+        modal: true
+        focus: true
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(window.width - 36, 430)
+        standardButtons: Dialog.NoButton
+        property string operationStatus: ""
+        property bool migrationInProgress: false
+        property bool sourceIsVault: chat.credentialProvider === "passphrase-vault"
+        property bool targetIsVault: chat.credentialProvider === "system-keyring"
+        property bool targetVaultIsNew: targetIsVault && !chat.credentialVaultExists
+        property string sourceProviderLabel: sourceIsVault
+            ? qsTr("passphrase-encrypted vault") : qsTr("desktop system keyring")
+        property string targetProviderLabel: targetIsVault
+            ? qsTr("passphrase-encrypted vault") : qsTr("desktop system keyring")
+        background: Rectangle { color: "white"; radius: 18; border.color: "#e7eaf1" }
+        onOpened: {
+            sourceVaultPassphraseField.clear()
+            targetVaultPassphraseField.clear()
+            targetVaultConfirmationField.clear()
+            operationStatus = ""
+            migrationInProgress = false
+        }
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 18
+            spacing: 12
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Move the saved password for %1 from %2 to %3. A different password already stored at the destination will never be overwritten.")
+                    .arg(chat.ownJid).arg(migrateCredentialDialog.sourceProviderLabel)
+                    .arg(migrateCredentialDialog.targetProviderLabel)
+                color: window.muted
+                wrapMode: Text.WordWrap
+            }
+            TextField {
+                id: sourceVaultPassphraseField
+                Layout.fillWidth: true
+                visible: migrateCredentialDialog.sourceIsVault
+                placeholderText: qsTr("Current source vault passphrase")
+                echoMode: TextInput.Password
+                selectByMouse: true
+            }
+            TextField {
+                id: targetVaultPassphraseField
+                Layout.fillWidth: true
+                visible: migrateCredentialDialog.targetIsVault
+                placeholderText: migrateCredentialDialog.targetVaultIsNew
+                    ? qsTr("New destination vault passphrase (at least 12 bytes)")
+                    : qsTr("Destination vault passphrase")
+                echoMode: TextInput.Password
+                selectByMouse: true
+            }
+            TextField {
+                id: targetVaultConfirmationField
+                Layout.fillWidth: true
+                visible: migrateCredentialDialog.targetVaultIsNew
+                placeholderText: qsTr("Confirm destination vault passphrase")
+                echoMode: TextInput.Password
+                selectByMouse: true
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: operationStatus.length > 0
+                text: operationStatus
+                color: operationStatus.startsWith(qsTr("Saved account password migrated successfully."))
+                    ? "#2f7d55" : window.muted
+                wrapMode: Text.WordWrap
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Button {
+                    text: qsTr("Cancel")
+                    enabled: !migrateCredentialDialog.migrationInProgress
+                    onClicked: migrateCredentialDialog.close()
+                }
+                Button {
+                    text: qsTr("Migrate password")
+                    enabled: !migrateCredentialDialog.migrationInProgress
+                        && (!migrateCredentialDialog.sourceIsVault
+                            || sourceVaultPassphraseField.text.length >= 12)
+                        && (!migrateCredentialDialog.targetIsVault
+                            || (targetVaultPassphraseField.text.length >= 12
+                                && (!migrateCredentialDialog.targetVaultIsNew
+                                    || targetVaultPassphraseField.text
+                                        === targetVaultConfirmationField.text)))
+                    onClicked: {
+                        migrateCredentialDialog.migrationInProgress = true
+                        operationStatus = qsTr("Migrating saved account password…")
+                        chat.migrateRememberedAccountPassword(
+                            sourceVaultPassphraseField.text,
+                            targetVaultPassphraseField.text,
+                            targetVaultConfirmationField.text)
+                        sourceVaultPassphraseField.clear()
+                        targetVaultPassphraseField.clear()
+                        targetVaultConfirmationField.clear()
+                    }
+                }
+            }
+        }
+        Connections {
+            target: chat
+            function onSecretStorageOperationFinished(operation, jid, success, error) {
+                if (operation !== "migrate")
+                    return
+                migrateCredentialDialog.migrationInProgress = false
+                migrateCredentialDialog.operationStatus = success
+                    ? qsTr("Saved account password migrated successfully.")
+                    : qsTr("Could not migrate the saved password: %1").arg(error)
             }
         }
     }
