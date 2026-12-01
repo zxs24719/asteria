@@ -2,12 +2,16 @@
 #include "ConnectionPreferences.h"
 #include "ArchiveDateRange.h"
 #include "LanguageCatalog.h"
+#include "HistoryBackupPolicy.h"
 #include "MessageSendFailure.h"
 #include "MessageRetryPolicy.h"
 #include "PresenceSnapshot.h"
 #include "SecretStore.h"
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFile>
 #include <QFutureWatcher>
 #include <QDateTime>
 #include <QFileInfo>
@@ -54,6 +58,14 @@
 
 namespace {
 constexpr qint64 MaxDownloadBytes = 256LL * 1024 * 1024;
+
+struct HistoryBackupResult {
+    bool success = false;
+    QString filePath;
+    QString error;
+    QString cleanupWarning;
+    QDateTime completedAtUtc;
+};
 
 struct SecretTaskResult {
     QString accountJid;
@@ -161,6 +173,10 @@ ChatController::ChatController(QObject *parent)
     m_messageRetryTimer.setSingleShot(true);
     connect(&m_messageRetryTimer, &QTimer::timeout,
             this, &ChatController::flushQueuedMessages);
+    m_historyBackupTimer.setInterval(6 * 60 * 60 * 1000);
+    connect(&m_historyBackupTimer, &QTimer::timeout,
+            this, &ChatController::runScheduledHistoryBackup);
+    m_historyBackupTimer.start();
 
     QNetworkInformation::loadDefaultBackend();
     m_networkInformation = QNetworkInformation::instance();
@@ -183,6 +199,10 @@ ChatController::ChatController(QObject *parent)
     m_rememberAccountPassword = QSettings().value(
         QStringLiteral("security/rememberAccountPassword"), false).toBool();
     m_lastAccountJid = QSettings().value(QStringLiteral("accounts/lastJid")).toString();
+    m_scheduledHistoryBackupEnabled = QSettings().value(
+        QStringLiteral("history/scheduledBackupEnabled"), false).toBool();
+    m_scheduledHistoryBackupDirectory = QSettings().value(
+        QStringLiteral("history/scheduledBackupDirectory")).toString();
     const int storedRetention = QSettings().value(
         QStringLiteral("history/retentionDays"), 0).toInt();
     m_historyRetentionDays = storedRetention == 30 || storedRetention == 90
@@ -242,6 +262,7 @@ ChatController::ChatController(QObject *parent)
         setStatus(tr("Connected securely; waiting for roster"));
         persistPendingAccountPassword();
         flushQueuedMessages();
+        runScheduledHistoryBackup();
     });
     connect(m_client, &QXmppClient::disconnected, this, [this] {
         ++m_sessionGeneration;
@@ -532,6 +553,143 @@ void ChatController::setHistoryRetentionDays(int days)
 
     setStatus(tr("Removed %1 expired local messages; undelivered outgoing messages were kept")
                   .arg(removed));
+}
+
+void ChatController::setScheduledHistoryBackupEnabled(bool enabled)
+{
+    if (enabled && m_scheduledHistoryBackupDirectory.isEmpty()) {
+        setStatus(tr("Choose a backup folder before enabling scheduled backups"));
+        return;
+    }
+    if (m_scheduledHistoryBackupEnabled == enabled)
+        return;
+
+    m_scheduledHistoryBackupEnabled = enabled;
+    QSettings().setValue(QStringLiteral("history/scheduledBackupEnabled"), enabled);
+    emit scheduledHistoryBackupChanged();
+    if (enabled)
+        runScheduledHistoryBackup();
+}
+
+void ChatController::setScheduledHistoryBackupDirectory(const QUrl &directory)
+{
+    if (!directory.isLocalFile() || directory.toLocalFile().isEmpty()) {
+        setStatus(tr("Choose a local folder for scheduled history backups"));
+        return;
+    }
+
+    const QFileInfo info(directory.toLocalFile());
+    if (!info.exists() || !info.isDir() || !info.isWritable()) {
+        setStatus(tr("The selected history backup folder is not writable"));
+        return;
+    }
+
+    const QString canonicalPath = info.canonicalFilePath();
+    if (canonicalPath.isEmpty()) {
+        setStatus(tr("Could not resolve the selected history backup folder"));
+        return;
+    }
+    if (m_scheduledHistoryBackupDirectory == canonicalPath)
+        return;
+
+    m_scheduledHistoryBackupDirectory = canonicalPath;
+    QSettings().setValue(QStringLiteral("history/scheduledBackupDirectory"),
+                         m_scheduledHistoryBackupDirectory);
+    emit scheduledHistoryBackupChanged();
+    if (m_scheduledHistoryBackupEnabled)
+        runScheduledHistoryBackup();
+}
+
+void ChatController::runScheduledHistoryBackup()
+{
+    if (!m_scheduledHistoryBackupEnabled || m_historyBackupInProgress
+        || !m_connected || m_ownJid.isEmpty() || !m_historyStore.isOpen())
+        return;
+
+    const QString directoryPath = m_scheduledHistoryBackupDirectory;
+    const QFileInfo directoryInfo(directoryPath);
+    if (!directoryInfo.exists() || !directoryInfo.isDir() || !directoryInfo.isWritable()) {
+        setStatus(tr("Scheduled history backup folder is unavailable or not writable"));
+        return;
+    }
+
+    const QString canonicalDirectory = directoryInfo.canonicalFilePath();
+    const QString accountJid = m_ownJid;
+    const QDateTime nowUtc = QDateTime::currentDateTimeUtc();
+    const QByteArray accountHash = QCryptographicHash::hash(
+        accountJid.toUtf8(), QCryptographicHash::Sha256).toHex();
+    const QByteArray scheduleHash = QCryptographicHash::hash(
+        accountJid.toUtf8() + QByteArray(1, '\n') + canonicalDirectory.toUtf8(),
+        QCryptographicHash::Sha256).toHex();
+    const QString settingsKey = QStringLiteral("history/scheduledBackupLastSuccess/")
+        + QString::fromLatin1(scheduleHash);
+    const QDateTime lastSuccessful = QSettings().value(settingsKey).toDateTime();
+    if (!Asteria::isScheduledHistoryBackupDue(lastSuccessful, nowUtc))
+        return;
+
+    const QString accountToken = QString::fromLatin1(accountHash.left(16));
+    const QString timestamp = nowUtc.toString(QStringLiteral("yyyyMMdd'T'HHmmss'Z'"));
+    const QString fileName = QStringLiteral("asteria-history-%1-%2.jsonl")
+                                 .arg(accountToken, timestamp);
+    const QString destination = QDir(canonicalDirectory).filePath(fileName);
+
+    m_historyBackupInProgress = true;
+    auto *watcher = new QFutureWatcher<HistoryBackupResult>(this);
+    connect(watcher, &QFutureWatcher<HistoryBackupResult>::finished,
+            this, [this, watcher, settingsKey] {
+                const HistoryBackupResult result = watcher->result();
+                watcher->deleteLater();
+                m_historyBackupInProgress = false;
+                if (!result.success) {
+                    setStatus(tr("Scheduled history backup failed: %1").arg(result.error));
+                    return;
+                }
+
+                QSettings().setValue(settingsKey, result.completedAtUtc);
+                const QString suffix = result.cleanupWarning.isEmpty()
+                    ? QString()
+                    : tr("; backup rotation warning: %1").arg(result.cleanupWarning);
+                setStatus(tr("Scheduled history backup created: %1%2")
+                              .arg(QFileInfo(result.filePath).fileName(), suffix));
+            });
+
+    watcher->setFuture(QtConcurrent::run(
+        [canonicalDirectory, accountJid, destination, accountToken] {
+            HistoryBackupResult result;
+            result.filePath = destination;
+
+            const QFileInfo backupDirectoryInfo(canonicalDirectory);
+            if (!backupDirectoryInfo.exists() || !backupDirectoryInfo.isDir()
+                || !backupDirectoryInfo.isWritable()) {
+                result.error = QStringLiteral("The selected backup folder is unavailable or not writable");
+                return result;
+            }
+
+            ChatHistoryStore backupStore;
+            if (!backupStore.openDefault(&result.error))
+                return result;
+            if (!backupStore.exportMessages(accountJid, destination, &result.error))
+                return result;
+            backupStore.close();
+
+            QDir backupDirectory(canonicalDirectory);
+            const QStringList previousBackups = backupDirectory.entryList(
+                {QStringLiteral("asteria-history-%1-*.jsonl").arg(accountToken)},
+                QDir::Files, QDir::Name);
+            const int excess = previousBackups.size()
+                - Asteria::ScheduledHistoryBackupRetentionCount;
+            QStringList failedRemovals;
+            for (int i = 0; i < excess; ++i) {
+                if (!QFile::remove(backupDirectory.filePath(previousBackups.at(i))))
+                    failedRemovals.append(previousBackups.at(i));
+            }
+            if (!failedRemovals.isEmpty())
+                result.cleanupWarning = failedRemovals.join(QStringLiteral(", "));
+
+            result.completedAtUtc = QDateTime::currentDateTimeUtc();
+            result.success = true;
+            return result;
+        }));
 }
 
 bool ChatController::exportHistory(const QUrl &destination)

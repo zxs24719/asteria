@@ -43,6 +43,8 @@ class ChatController final : public QObject
     Q_PROPERTY(bool historySearchActive READ historySearchActive NOTIFY historySearchChanged)
     Q_PROPERTY(bool historyContextActive READ historyContextActive NOTIFY historyContextChanged)
     Q_PROPERTY(int historyRetentionDays READ historyRetentionDays NOTIFY historyRetentionChanged)
+    Q_PROPERTY(bool scheduledHistoryBackupEnabled READ scheduledHistoryBackupEnabled NOTIFY scheduledHistoryBackupChanged)
+    Q_PROPERTY(QString scheduledHistoryBackupDirectory READ scheduledHistoryBackupDirectory NOTIFY scheduledHistoryBackupChanged)
     Q_PROPERTY(QString archiveStartDate READ archiveStartDate NOTIFY archiveDateFiltersChanged)
     Q_PROPERTY(QString archiveEndDate READ archiveEndDate NOTIFY archiveDateFiltersChanged)
     Q_PROPERTY(bool carbonEnabled READ carbonEnabled NOTIFY carbonEnabledChanged)
@@ -90,6 +92,8 @@ public:
     bool historySearchActive() const { return m_historySearchActive; }
     bool historyContextActive() const { return m_historyContextActive; }
     int historyRetentionDays() const { return m_historyRetentionDays; }
+    bool scheduledHistoryBackupEnabled() const { return m_scheduledHistoryBackupEnabled; }
+    QString scheduledHistoryBackupDirectory() const { return m_scheduledHistoryBackupDirectory; }
     QString archiveStartDate() const;
     QString archiveEndDate() const;
     bool carbonEnabled() const;
@@ -164,6 +168,8 @@ public:
     Q_INVOKABLE int openLocalHistorySearchResult(qint64 historyRowId);
     Q_INVOKABLE void returnToRecentHistory();
     Q_INVOKABLE void setHistoryRetentionDays(int days);
+    Q_INVOKABLE void setScheduledHistoryBackupEnabled(bool enabled);
+    Q_INVOKABLE void setScheduledHistoryBackupDirectory(const QUrl &directory);
     Q_INVOKABLE bool exportHistory(const QUrl &destination);
     Q_INVOKABLE bool importHistory(const QUrl &source);
     Q_INVOKABLE void markMessageDisplayed(const QString &senderJid,
@@ -191,6 +197,7 @@ signals:
     void historySearchChanged();
     void historyContextChanged();
     void historyRetentionChanged();
+    void scheduledHistoryBackupChanged();
     void archiveDateFiltersChanged();
     void carbonEnabledChanged();
     void sendDisplayedMarkersEnabledChanged();
@@ -229,6 +236,7 @@ private:
     void scheduleAutomaticMessageRetry(const ChatMessage &message, int attempt);
     void rescheduleAutomaticMessageRetries();
     bool networkDefinitelyDisconnected() const;
+    void runScheduledHistoryBackup();
     void sendQueuedMessage(const ChatMessage &message);
     void requeueSendingMessages(const QString &accountJid);
     void setConnected(bool connected);
@@ -289,6 +297,7 @@ private:
     QHash<QString, quint64> m_outgoingSendGenerations;
     QElapsedTimer m_messageRetryClock;
     QTimer m_messageRetryTimer;
+    QTimer m_historyBackupTimer;
     QSet<QString> m_pendingAutomaticRetries;
     QHash<QString, qint64> m_automaticRetryDueMs;
     QHash<QString, int> m_automaticRetryAttempts;
@@ -319,6 +328,7 @@ private:
     QHash<QString, QDateTime> m_archiveEndByPeer;
     quint64 m_historyRequestSerial = 0;
     QString m_language = QStringLiteral("en_GB");
+    QString m_scheduledHistoryBackupDirectory;
     QTranslator m_translator;
     QQmlEngine *m_engine = nullptr;
     bool m_connected = false;
@@ -329,6 +339,8 @@ private:
     bool m_historySearchActive = false;
     bool m_historyContextActive = false;
     int m_historyRetentionDays = 0;
+    bool m_scheduledHistoryBackupEnabled = false;
+    bool m_historyBackupInProgress = false;
     bool m_sendDisplayedMarkersEnabled = false;
     bool m_shareOperatingSystemInfo = false;
     bool m_rememberAccountPassword = false;

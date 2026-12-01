@@ -154,3 +154,13 @@ This file records verified repository work so a later development session can re
 - Only QXmpp's typed temporary connection failures enter the automatic retry path. Encryption and unclassified failures remain failed for user review; retry exhaustion also returns to the existing manual Retry workflow.
 - Retry attempt counters are deliberately scoped to the active account session and are cleared when switching accounts or restarting. Restart recovery continues to requeue in-flight messages, retaining the documented at-least-once semantics rather than claiming exactly-once delivery.
 - Updated the roadmap, feature ledger and Simplified Chinese sample translation. Multi-server verification and server-side delivery guarantees remain outstanding.
+
+
+### P1: Opt-in scheduled local-history backups
+
+- Added a weekly scheduled JSON Lines backup option in Preferences. It is off by default and requires the user to choose a writable local directory.
+- Backups are account-scoped, use the existing version 1 export format and run with a separate SQLite connection in a Qt Concurrent worker so large histories do not block the chat UI.
+- A successful backup is recorded per account and destination directory. The scheduler checks after a successful connection and every six hours while the application is open; a missed backup runs on the next successful connection.
+- Each account/directory pair is backed up at most once every seven days. The eight newest matching backups are retained. The exported JSONL remains plaintext and excludes credentials and OMEMO secret material.
+- Added policy tests for first-run, exact weekly boundary, early execution, future timestamps and retention count. Updated the roadmap, feature status, export-format note and Simplified Chinese sample translations.
+- This is scheduled export, not database encryption or raw SQLite restore. The application must be running and the account connected when the scheduled check occurs.

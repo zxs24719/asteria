@@ -311,4 +311,23 @@
 <message><source>Temporary connection failure; retrying in %1 seconds (attempt %2 of %3)</source><translation>临时连接故障；将在 %1 秒后重试（第 %2 次，共 %3 次）</translation></message>
 <message><source>Temporary connection failure after %1 automatic retries: %2</source><translation>自动重试 %1 次后仍发生临时连接故障：%2</translation></message>
 </context>
+<context><name>ChatController</name>
+<message><source>Choose a backup folder before enabling scheduled backups</source><translation>启用定期备份前，请先选择备份文件夹</translation></message>
+<message><source>Choose a local folder for scheduled history backups</source><translation>请选择用于定期备份历史记录的本地文件夹</translation></message>
+<message><source>The selected history backup folder is not writable</source><translation>所选历史记录备份文件夹不可写入</translation></message>
+<message><source>Could not resolve the selected history backup folder</source><translation>无法解析所选历史记录备份文件夹</translation></message>
+<message><source>Scheduled history backup folder is unavailable or not writable</source><translation>定期历史记录备份文件夹不可用或不可写入</translation></message>
+<message><source>Scheduled history backup failed: %1</source><translation>定期历史记录备份失败：%1</translation></message>
+<message><source>Scheduled history backup created: %1%2</source><translation>已创建定期历史记录备份：%1%2</translation></message>
+<message><source>; backup rotation warning: %1</source><translation>；备份轮换警告：%1</translation></message>
+</context>
+<context><name>Main</name>
+<message><source>Scheduled history backups</source><translation>定期历史记录备份</translation></message>
+<message><source>Enable weekly backups</source><translation>启用每周备份</translation></message>
+<message><source>Change backup folder…</source><translation>更改备份文件夹……</translation></message>
+<message><source>Choose backup folder…</source><translation>选择备份文件夹……</translation></message>
+<message><source>No backup folder selected</source><translation>尚未选择备份文件夹</translation></message>
+<message><source>Off by default. When enabled, a plain-text JSON Lines backup is made at most once every seven days while Asteria is running and the account is connected. The eight newest backups per account are retained.</source><translation>默认关闭。启用后，Asteria 运行且账户已连接时，最多每七天创建一次明文 JSON Lines 备份。每个账户保留最新的八份备份。</translation></message>
+<message><source>Choose a folder for scheduled history backups</source><translation>选择定期历史记录备份文件夹</translation></message>
+</context>
 </TS>
