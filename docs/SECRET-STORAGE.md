@@ -71,9 +71,9 @@ Plaintext is an intentional compatibility choice, not an automatic fallback and 
 
 ## Implementation order
 
-1. Define a provider-neutral secret-store interface and a versioned secret identifier scheme.
+1. **Implemented (initial core):** provider-neutral set/read/remove API and a versioned file-backed implementation.
 2. Implement and test GNU/Linux Secret Service support, including KeePassXC's exposed collection.
-3. Implement the cross-platform libsodium encrypted vault and explicit plaintext backend.
+3. **Partially implemented:** libsodium Argon2id/XChaCha20-Poly1305 encrypted file vault and explicit plaintext file mode. The current CI coverage is GNU/Linux only; Windows, macOS, Android and HarmonyOS builds still need validation.
 4. Implement Windows KeePassXC CLI integration without secret-bearing command-line arguments.
 5. Implement Android Keystore wrapping and validate lock/invalidation behaviour on real devices.
 6. Add first-run/provider-selection UI, migration, lock policy and platform-specific tests.
