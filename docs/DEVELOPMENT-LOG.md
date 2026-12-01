@@ -198,3 +198,10 @@ This file records verified repository work so a later development session can re
 - The test also confirms that the derived identifiers do not disclose the account JIDs.
 - Added missing-vault tests proving that reads and writes fail closed, clear failed read output and do not create a file or trigger a plaintext fallback.
 - Updated the Roadmap, secret-storage design and feature ledger. Provider migration, platform-provider loss handling and interrupted-write tests remain outstanding.
+
+### P1: Encrypted-vault truncation handling
+
+- Added regression coverage for a file truncated before the fixed vault header is complete and for an encrypted payload truncated at the ciphertext boundary.
+- Both cases must fail closed and clear any pre-existing caller output buffer instead of returning partial secret data.
+- Verified that attempts to read the separate damaged files do not modify the original valid vault, which remains readable with its original passphrase.
+- Updated the Roadmap, secret-storage design and feature ledger. Interrupted atomic-write testing and platform-provider loss handling remain outstanding.

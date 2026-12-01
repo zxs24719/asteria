@@ -161,6 +161,64 @@ private Q_SLOTS:
         QVERIFY(!error.isEmpty());
     }
 
+    void truncatedVaultHeadersAndCiphertextsAreRejected()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString originalPath = directory.filePath(QStringLiteral("original.vault"));
+        const QString truncatedHeaderPath = directory.filePath(QStringLiteral("truncated-header.vault"));
+        const QString truncatedCiphertextPath = directory.filePath(QStringLiteral("truncated-ciphertext.vault"));
+        FileSecretStore originalStore(originalPath);
+        const QByteArray passphrase("truncation regression passphrase");
+        const QString identifier = secretIdentifierForAccount(
+            QStringLiteral("alice@example.org"), QStringLiteral("xmpp-password"));
+
+        QString error;
+        QVERIFY2(originalStore.create(FileSecretStore::ProtectionMode::Passphrase,
+                                      passphrase, &error), qPrintable(error));
+        QVERIFY2(originalStore.setSecret(identifier, QByteArray("never expose this value"),
+                                         passphrase, &error), qPrintable(error));
+
+        QFile originalFile(originalPath);
+        QVERIFY(originalFile.open(QIODevice::ReadOnly));
+        const QByteArray originalBytes = originalFile.readAll();
+        originalFile.close();
+        QVERIFY(originalBytes.size() > 64);
+
+        QFile truncatedHeaderFile(truncatedHeaderPath);
+        QVERIFY(truncatedHeaderFile.open(QIODevice::WriteOnly));
+        QCOMPARE(truncatedHeaderFile.write(originalBytes.left(5)), qint64(5));
+        truncatedHeaderFile.close();
+
+        FileSecretStore truncatedHeaderStore(truncatedHeaderPath);
+        QByteArray recovered("stale output");
+        QVERIFY(!truncatedHeaderStore.secret(identifier, passphrase, &recovered, &error));
+        QVERIFY(recovered.isEmpty());
+        QVERIFY(!error.isEmpty());
+
+        QFile truncatedCiphertextFile(truncatedCiphertextPath);
+        QVERIFY(truncatedCiphertextFile.open(QIODevice::WriteOnly));
+        const QByteArray truncatedCiphertext = originalBytes.left(originalBytes.size() - 1);
+        QCOMPARE(truncatedCiphertextFile.write(truncatedCiphertext),
+                 static_cast<qint64>(truncatedCiphertext.size()));
+        truncatedCiphertextFile.close();
+
+        FileSecretStore truncatedCiphertextStore(truncatedCiphertextPath);
+        recovered = QByteArray("stale output");
+        error.clear();
+        QVERIFY(!truncatedCiphertextStore.secret(identifier, passphrase, &recovered, &error));
+        QVERIFY(recovered.isEmpty());
+        QVERIFY(!error.isEmpty());
+
+        QFile unchangedOriginalFile(originalPath);
+        QVERIFY(unchangedOriginalFile.open(QIODevice::ReadOnly));
+        QCOMPARE(unchangedOriginalFile.readAll(), originalBytes);
+        QByteArray originalRecovered;
+        QVERIFY2(originalStore.secret(identifier, passphrase, &originalRecovered, &error),
+                 qPrintable(error));
+        QCOMPARE(originalRecovered, QByteArray("never expose this value"));
+    }
+
     void ciphertextTamperingIsDetected()
     {
         QTemporaryDir directory;
