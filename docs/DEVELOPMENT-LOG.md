@@ -223,7 +223,7 @@ This file records verified repository work so a later development session can re
 
 ### P1: Interrupted atomic vault-write regression
 
-- Added a child-process test mode that writes partial replacement data through QSaveFile, flushes the staging file and exits via std::_Exit before commit or destructor cleanup.
-- Verified the uncommitted staging file remains present while the original vault file is byte-for-byte unchanged and its stored secret remains readable.
-- Verified a normal subsequent secret update still commits and reads back successfully after the simulated interruption.
+- Added a child-process test mode that writes and flushes partial replacement data through QSaveFile, records an out-of-band marker, then exits via std::_Exit before commit or destructor cleanup.
+- Verified the marker proves the child reached the partial-write/flush point, while the original vault file remains byte-for-byte unchanged and its stored secret remains readable.
+- Verified a normal subsequent secret update still commits and reads back successfully after the simulated interruption. The test does not assume that Qt retains its temporary staging file after process exit.
 - Updated the Roadmap, feature ledger and secret-storage design. This tests process termination before atomic commit; it does not claim durability against hardware failure or sudden power loss.

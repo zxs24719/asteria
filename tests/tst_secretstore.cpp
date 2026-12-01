@@ -2,7 +2,6 @@
 
 #include <QCoreApplication>
 #include <QDataStream>
-#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
@@ -152,6 +151,7 @@ private Q_SLOTS:
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const QString path = directory.filePath(QStringLiteral("vault.bin"));
+        const QString markerPath = directory.filePath(QStringLiteral("child-reached-flush.marker"));
         FileSecretStore store(path);
         const QByteArray passphrase("known good vault passphrase");
         QString error;
@@ -168,20 +168,20 @@ private Q_SLOTS:
         beforeFile.close();
         QVERIFY(!originalBytes.isEmpty());
 
-        // The child exits without destroying QSaveFile or committing its partial
-        // replacement, leaving the staging file behind as a simulated crash.
+        // The child flushes partial replacement data, records that it reached this
+        // point, and exits without committing or running QSaveFile's destructor.
+        // Whether Qt retains its temporary staging file is platform-dependent.
         QProcess child;
         child.start(QCoreApplication::applicationFilePath(),
-                    {QStringLiteral("--leave-uncommitted-save-file"), path});
+                    {QStringLiteral("--leave-uncommitted-save-file"), path, markerPath});
         QVERIFY2(child.waitForStarted(), qPrintable(child.errorString()));
         QVERIFY2(child.waitForFinished(), qPrintable(child.errorString()));
         QCOMPARE(child.exitStatus(), QProcess::NormalExit);
         QCOMPARE(child.exitCode(), 0);
 
-        const QStringList stagedFiles = QDir(directory.path()).entryList(
-            QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot);
-        QVERIFY2(stagedFiles.size() >= 2,
-                 "The interrupted child should leave an uncommitted staging file");
+        QFile markerFile(markerPath);
+        QVERIFY(markerFile.open(QIODevice::ReadOnly));
+        QCOMPARE(markerFile.readAll(), QByteArray("partial-write-flushed"));
 
         QFile afterCrashFile(path);
         QVERIFY(afterCrashFile.open(QIODevice::ReadOnly));
@@ -610,7 +610,7 @@ int main(int argc, char *argv[])
 {
     QCoreApplication application(argc, argv);
     const QStringList arguments = application.arguments();
-    if (arguments.size() == 3
+    if (arguments.size() == 4
         && arguments.at(1) == QStringLiteral("--leave-uncommitted-save-file")) {
         QSaveFile interruptedFile(arguments.at(2));
         if (!interruptedFile.open(QIODevice::WriteOnly)) {
@@ -621,6 +621,15 @@ int main(int argc, char *argv[])
             || !interruptedFile.flush()) {
             std::_Exit(3);
         }
+
+        QFile markerFile(arguments.at(3));
+        const QByteArray marker("partial-write-flushed");
+        if (!markerFile.open(QIODevice::WriteOnly | QIODevice::Truncate)
+            || markerFile.write(marker) != marker.size()
+            || !markerFile.flush()) {
+            std::_Exit(4);
+        }
+        markerFile.close();
 
         // Bypass QSaveFile destructor to model abrupt process termination.
         std::_Exit(0);
