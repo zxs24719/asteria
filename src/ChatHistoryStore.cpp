@@ -319,7 +319,7 @@ QVector<ChatMessage> ChatHistoryStore::loadMessages(const QString &accountJid,
     query.prepare(QStringLiteral(
         "SELECT sender_jid, recipient_jid, body, message_id, sent_at_utc, "
         "outgoing, delivered, archived, out_of_band_url, status, "
-        "displayed, markable, marker_sent, marker_id "
+        "displayed, markable, marker_sent, marker_id, row_id "
         "FROM messages WHERE account_jid = ? AND conversation_jid = ? "
         "ORDER BY sent_at_utc DESC, row_id DESC LIMIT ?"));
     query.addBindValue(account);
@@ -349,6 +349,7 @@ QVector<ChatMessage> ChatHistoryStore::loadMessages(const QString &accountJid,
         message.markable = query.value(11).toBool();
         message.markerSent = query.value(12).toBool();
         message.markerId = query.value(13).toString();
+        message.historyRowId = query.value(14).toLongLong();
         messages.append(std::move(message));
     }
 
@@ -391,7 +392,7 @@ QVector<ChatMessage> ChatHistoryStore::searchMessages(const QString &accountJid,
     query.prepare(QStringLiteral(
         "SELECT sender_jid, recipient_jid, body, message_id, sent_at_utc, "
         "outgoing, delivered, archived, out_of_band_url, status, "
-        "displayed, markable, marker_sent, marker_id "
+        "displayed, markable, marker_sent, marker_id, row_id "
         "FROM messages WHERE account_jid = ? AND conversation_jid = ? "
         "AND (body LIKE ? ESCAPE '\\' COLLATE NOCASE "
         "OR out_of_band_url LIKE ? ESCAPE '\\' COLLATE NOCASE) "
@@ -425,10 +426,127 @@ QVector<ChatMessage> ChatHistoryStore::searchMessages(const QString &accountJid,
         message.markable = query.value(11).toBool();
         message.markerSent = query.value(12).toBool();
         message.markerId = query.value(13).toString();
+        message.historyRowId = query.value(14).toLongLong();
         messages.append(std::move(message));
     }
 
     std::reverse(messages.begin(), messages.end());
+    return messages;
+}
+
+
+QVector<ChatMessage> ChatHistoryStore::loadContextMessages(const QString &accountJid,
+                                                           const QString &conversationJid,
+                                                           qint64 historyRowId,
+                                                           int beforeLimit, int afterLimit,
+                                                           QString *error)
+{
+    if (error)
+        error->clear();
+
+    QVector<ChatMessage> messages;
+    if (!isOpen()) {
+        setError(error, QStringLiteral("The local history database is not open"));
+        return messages;
+    }
+
+    const QString account = bareJid(accountJid);
+    const QString conversation = bareJid(conversationJid);
+    if (account.isEmpty() || conversation.isEmpty() || historyRowId <= 0) {
+        setError(error, QStringLiteral("A valid account, conversation and history row are required"));
+        return messages;
+    }
+
+    QSqlQuery target(m_database);
+    target.prepare(QStringLiteral(
+        "SELECT sent_at_utc FROM messages "
+        "WHERE account_jid = ? AND conversation_jid = ? AND row_id = ?"));
+    target.addBindValue(account);
+    target.addBindValue(conversation);
+    target.addBindValue(historyRowId);
+    if (!target.exec()) {
+        setError(error, target.lastError().text());
+        return messages;
+    }
+    if (!target.next()) {
+        setError(error, QStringLiteral("The selected history message is no longer available"));
+        return messages;
+    }
+    const QString timestamp = target.value(0).toString();
+    target.finish();
+
+    const auto readMessage = [&conversation](const QSqlQuery &row) {
+        ChatMessage message;
+        message.from = row.value(0).toString();
+        message.to = row.value(1).toString();
+        message.body = row.value(2).toString();
+        message.id = row.value(3).toString();
+        message.timestamp = QDateTime::fromString(row.value(4).toString(),
+                                                  Qt::ISODateWithMs);
+        message.outgoing = row.value(5).toBool();
+        message.delivered = row.value(6).toBool();
+        message.archived = row.value(7).toBool();
+        message.conversationJid = conversation;
+        message.outOfBandUrl = row.value(8).toString();
+        message.status = static_cast<ChatMessageStatus>(row.value(9).toInt());
+        message.displayed = row.value(10).toBool();
+        message.markable = row.value(11).toBool();
+        message.markerSent = row.value(12).toBool();
+        message.markerId = row.value(13).toString();
+        message.historyRowId = row.value(14).toLongLong();
+        return message;
+    };
+
+    // Include the selected row in the backward page, then reverse that page
+    // so the combined result is always chronological.
+    QVector<ChatMessage> beforeMessages;
+    QSqlQuery beforeQuery(m_database);
+    beforeQuery.prepare(QStringLiteral(
+        "SELECT sender_jid, recipient_jid, body, message_id, sent_at_utc, "
+        "outgoing, delivered, archived, out_of_band_url, status, "
+        "displayed, markable, marker_sent, marker_id, row_id "
+        "FROM messages WHERE account_jid = ? AND conversation_jid = ? "
+        "AND (sent_at_utc < ? OR (sent_at_utc = ? AND row_id <= ?)) "
+        "ORDER BY sent_at_utc DESC, row_id DESC LIMIT ?"));
+    beforeQuery.addBindValue(account);
+    beforeQuery.addBindValue(conversation);
+    beforeQuery.addBindValue(timestamp);
+    beforeQuery.addBindValue(timestamp);
+    beforeQuery.addBindValue(historyRowId);
+    beforeQuery.addBindValue(qBound(0, beforeLimit, 50) + 1);
+    if (!beforeQuery.exec()) {
+        setError(error, beforeQuery.lastError().text());
+        return messages;
+    }
+    while (beforeQuery.next())
+        beforeMessages.append(readMessage(beforeQuery));
+    std::reverse(beforeMessages.begin(), beforeMessages.end());
+
+    QSqlQuery afterQuery(m_database);
+    afterQuery.prepare(QStringLiteral(
+        "SELECT sender_jid, recipient_jid, body, message_id, sent_at_utc, "
+        "outgoing, delivered, archived, out_of_band_url, status, "
+        "displayed, markable, marker_sent, marker_id, row_id "
+        "FROM messages WHERE account_jid = ? AND conversation_jid = ? "
+        "AND (sent_at_utc > ? OR (sent_at_utc = ? AND row_id > ?)) "
+        "ORDER BY sent_at_utc ASC, row_id ASC LIMIT ?"));
+    afterQuery.addBindValue(account);
+    afterQuery.addBindValue(conversation);
+    afterQuery.addBindValue(timestamp);
+    afterQuery.addBindValue(timestamp);
+    afterQuery.addBindValue(historyRowId);
+    afterQuery.addBindValue(qBound(0, afterLimit, 50));
+    if (!afterQuery.exec()) {
+        setError(error, afterQuery.lastError().text());
+        return {};
+    }
+
+    messages.reserve(beforeMessages.size() + qBound(0, afterLimit, 50));
+    for (auto &message : beforeMessages)
+        messages.append(std::move(message));
+    while (afterQuery.next())
+        messages.append(readMessage(afterQuery));
+
     return messages;
 }
 

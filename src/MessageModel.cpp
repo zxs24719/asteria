@@ -93,6 +93,7 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
     case MarkableRole: return message.markable;
     case MarkerSentRole: return message.markerSent;
     case MarkerIdRole: return message.markerId;
+    case HistoryRowIdRole: return QVariant::fromValue<qlonglong>(message.historyRowId);
     default: return {};
     }
 }
@@ -113,7 +114,8 @@ QHash<int, QByteArray> MessageModel::roleNames() const
         {DisplayedRole, "displayed"},
         {MarkableRole, "markable"},
         {MarkerSentRole, "markerSent"},
-        {MarkerIdRole, "markerId"}
+        {MarkerIdRole, "markerId"},
+        {HistoryRowIdRole, "historyRowId"}
     };
 }
 

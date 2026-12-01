@@ -30,6 +30,7 @@ struct ChatMessage final {
     bool markable = false;
     bool markerSent = false;
     QString markerId;
+    qint64 historyRowId = 0;
 };
 
 class MessageModel final : public QAbstractListModel
@@ -50,7 +51,8 @@ public:
         DisplayedRole,
         MarkableRole,
         MarkerSentRole,
-        MarkerIdRole
+        MarkerIdRole,
+        HistoryRowIdRole
     };
     Q_ENUM(Roles)
 

@@ -33,6 +33,12 @@ public:
                                         const QString &searchText,
                                         int limit = 200,
                                         QString *error = nullptr);
+    QVector<ChatMessage> loadContextMessages(const QString &accountJid,
+                                             const QString &conversationJid,
+                                             qint64 historyRowId,
+                                             int beforeLimit = 25,
+                                             int afterLimit = 25,
+                                             QString *error = nullptr);
     bool markDelivered(const QString &accountJid, const QString &peerJid,
                        const QString &messageId, QString *error = nullptr);
     bool markDisplayed(const QString &accountJid, const QString &peerJid,

@@ -228,6 +228,66 @@ private slots:
         QVERIFY(error.isEmpty());
     }
 
+
+    void loadsBoundedContextAroundSearchResultInChronologicalOrder()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+
+        ChatHistoryStore store;
+        QString error;
+        QVERIFY2(store.open(databasePath(directory), &error), qPrintable(error));
+
+        const auto at = [](int hour) {
+            return QDateTime(QDate(2026, 12, 1), QTime(hour, 0), Qt::UTC);
+        };
+        auto makeMessage = [](const QString &id, const QString &body,
+                              const QDateTime &timestamp) {
+            ChatMessage message = sampleMessage(id, body, timestamp);
+            message.outOfBandUrl.clear();
+            return message;
+        };
+
+        // Deliberately save these out of chronological order. Navigation must
+        // follow message timestamps, not SQLite insertion order.
+        const auto after2 = makeMessage(QStringLiteral("after-2"), QStringLiteral("After two"), at(12));
+        const auto before1 = makeMessage(QStringLiteral("before-1"), QStringLiteral("Before one"), at(8));
+        const auto target = makeMessage(QStringLiteral("target"), QStringLiteral("Needle target"), at(10));
+        const auto after1 = makeMessage(QStringLiteral("after-1"), QStringLiteral("After one"), at(11));
+        const auto before2 = makeMessage(QStringLiteral("before-2"), QStringLiteral("Before two"), at(9));
+
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), after2, &error), qPrintable(error));
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), before1, &error), qPrintable(error));
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), target, &error), qPrintable(error));
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), after1, &error), qPrintable(error));
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), before2, &error), qPrintable(error));
+
+        const auto matches = store.searchMessages(QStringLiteral("me@example.org"),
+                                                   QStringLiteral("bob@example.org"),
+                                                   QStringLiteral("Needle target"), 20, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QCOMPARE(matches.size(), 1);
+        QCOMPARE(matches.constFirst().id, QStringLiteral("target"));
+        QVERIFY(matches.constFirst().historyRowId > 0);
+
+        const auto context = store.loadContextMessages(QStringLiteral("me@example.org"),
+                                                       QStringLiteral("bob@example.org"),
+                                                       matches.constFirst().historyRowId,
+                                                       1, 1, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QCOMPARE(context.size(), 3);
+        QCOMPARE(context.at(0).body, QStringLiteral("Before two"));
+        QCOMPARE(context.at(1).body, QStringLiteral("Needle target"));
+        QCOMPARE(context.at(1).historyRowId, matches.constFirst().historyRowId);
+        QCOMPARE(context.at(2).body, QStringLiteral("After one"));
+
+        const auto missing = store.loadContextMessages(QStringLiteral("me@example.org"),
+                                                       QStringLiteral("bob@example.org"),
+                                                       999999, 1, 1, &error);
+        QVERIFY(missing.isEmpty());
+        QVERIFY(!error.isEmpty());
+    }
+
     void ignoresDuplicateStableMessageIdentifiers()
     {
         QTemporaryDir directory;

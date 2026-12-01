@@ -829,6 +829,10 @@ void ChatController::selectContact(const QString &jid)
 
     if (m_selectedPeer != bareJid) {
         clearLocalHistorySearch();
+        if (m_historyContextActive) {
+            m_historyContextActive = false;
+            emit historyContextChanged();
+        }
         ++m_historyRequestSerial;
         setHistoryLoading(false);
         m_selectedPeer = bareJid;
@@ -1357,6 +1361,8 @@ void ChatController::searchLocalHistory(const QString &searchText)
         setStatus(tr("Enter text to search this conversation"));
         return;
     }
+    if (m_historyContextActive)
+        returnToRecentHistory();
     if (m_selectedPeer.isEmpty() || m_selectedIsRoom) {
         setStatus(tr("Local history search is available in direct conversations"));
         return;
@@ -1394,6 +1400,62 @@ void ChatController::clearLocalHistorySearch()
         return;
     m_historySearchActive = false;
     emit historySearchChanged();
+}
+
+
+int ChatController::openLocalHistorySearchResult(qint64 historyRowId)
+{
+    if (!m_historySearchActive || m_selectedPeer.isEmpty() || m_selectedIsRoom
+        || m_ownJid.isEmpty() || !m_historyStore.isOpen() || historyRowId <= 0) {
+        setStatus(tr("This search result cannot be opened"));
+        return -1;
+    }
+
+    QString error;
+    const auto context = m_historyStore.loadContextMessages(
+        m_ownJid, m_selectedPeer, historyRowId, 25, 25, &error);
+    if (!error.isEmpty()) {
+        setStatus(tr("Could not open the selected history message: %1").arg(error));
+        return -1;
+    }
+
+    int targetRow = -1;
+    for (qsizetype i = 0; i < context.size(); ++i) {
+        if (context.at(i).historyRowId == historyRowId) {
+            targetRow = static_cast<int>(i);
+            break;
+        }
+    }
+    if (targetRow < 0) {
+        setStatus(tr("The selected history message is no longer available"));
+        return -1;
+    }
+
+    m_messages.setConversation(m_selectedPeer);
+    m_messages.clearAll();
+    for (const auto &message : context)
+        m_messages.append(message);
+
+    if (!m_historyContextActive) {
+        m_historyContextActive = true;
+        emit historyContextChanged();
+    }
+    clearLocalHistorySearch();
+    setStatus(tr("Showing the selected message with surrounding local history"));
+    return targetRow;
+}
+
+void ChatController::returnToRecentHistory()
+{
+    if (!m_historyContextActive)
+        return;
+
+    m_messages.setConversation(m_selectedPeer);
+    m_messages.clearAll();
+    restoreLocalHistory(m_selectedPeer);
+    m_historyContextActive = false;
+    emit historyContextChanged();
+    setStatus(tr("Returned to recent local conversation history"));
 }
 
 void ChatController::loadOlderHistory()

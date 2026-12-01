@@ -2,6 +2,16 @@
 
 This file records verified repository work so a later development session can resume from the actual implementation state.
 
+## 2026-12-01
+
+### P1: Local history search-result context navigation
+
+- Added a stable local SQLite row identifier to stored-message results without changing the database schema.
+- Selecting a direct-conversation search result now loads up to 25 earlier and 25 later messages around the match, ordered by message timestamp and row ID rather than insertion order.
+- The conversation view centres the selected result and provides an explicit action to return to the latest local history window.
+- Added regression coverage for out-of-order database insertion, bounded context, stable row identity and missing/deleted search hits.
+- This completes the basic search-result navigation item in P1. It does not complete archive-wide browsing, configurable retention, backup/export or broader accessibility work.
+
 ## 2026-11-30
 
 ### P1: SQLite-backed local conversation history

@@ -369,6 +369,15 @@ ApplicationWindow {
                     }
                 }
 
+                Label {
+                    Layout.fillWidth: true
+                    visible: chat.historySearchActive
+                    text: qsTr("Select a result to view the surrounding conversation.")
+                    color: window.muted
+                    font.pixelSize: 10
+                    wrapMode: Text.WordWrap
+                }
+
                 ColumnLayout {
                     Layout.fillWidth: true
                     visible: window.archiveDateFilterBarOpen && chat.selectedPeer.length > 0
@@ -414,6 +423,22 @@ ApplicationWindow {
                             enabled: chat.connected && !chat.historyLoading
                             onClicked: chat.fetchArchivedHistory()
                         }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: chat.historyContextActive
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("Showing the conversation around a search result")
+                        color: window.muted
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+                    Button {
+                        text: qsTr("Return to recent messages")
+                        onClicked: chat.returnToRecentHistory()
                     }
                 }
 
@@ -481,6 +506,7 @@ ApplicationWindow {
                         required property bool markable
                         required property bool displayed
                         required property bool markerSent
+                        required property var historyRowId
                         function shouldSendDisplayedMarker() {
                             const intersectsViewport = y + height > messageList.contentY
                                 && y < messageList.contentY + messageList.height
@@ -506,6 +532,16 @@ ApplicationWindow {
                             implicitHeight: bubbleColumn.implicitHeight + 20
                             radius: 15
                             color: outgoing ? "#6658d3" : "#f1f3f8"
+                            TapHandler {
+                                enabled: chat.historySearchActive && historyRowId > 0
+                                onTapped: {
+                                    const targetRow = chat.openLocalHistorySearchResult(historyRowId)
+                                    if (targetRow >= 0)
+                                        Qt.callLater(function() {
+                                            messageList.positionViewAtIndex(targetRow, ListView.Center)
+                                        })
+                                }
+                            }
                             ColumnLayout {
                                 id: bubbleColumn
                                 anchors.fill: parent
