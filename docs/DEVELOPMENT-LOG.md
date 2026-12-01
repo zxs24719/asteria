@@ -191,3 +191,10 @@ This file records verified repository work so a later development session can re
 - Added regression tests for successful rotation with multiple entries, rejection of incorrect/short replacement passphrases, preservation of the original vault on failure, and refusal to rotate plaintext stores.
 - Added a Preferences dialog for current/new/confirmed passphrases. The controller performs the operation asynchronously while holding both the process-local mutex and cross-process vault lock; passphrase buffers are cleared after use.
 - Updated the Roadmap, feature status, secret-storage design, README and Simplified Chinese sample catalogue. Provider migration, KeePassXC, Android Keystore and cross-platform validation remain open.
+
+### P1: Account isolation and missing-vault failure coverage
+
+- Added an end-to-end `FileSecretStore` regression test that stores two accounts' password entries in the same encrypted vault and verifies that each account-scoped identifier retrieves only its own credential.
+- The test also confirms that the derived identifiers do not disclose the account JIDs.
+- Added missing-vault tests proving that reads and writes fail closed, clear failed read output and do not create a file or trigger a plaintext fallback.
+- Updated the Roadmap, secret-storage design and feature ledger. Provider migration, platform-provider loss handling and interrupted-write tests remain outstanding.
