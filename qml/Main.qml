@@ -778,6 +778,29 @@ ApplicationWindow {
                 wrapMode: Text.WordWrap
                 font.pixelSize: 10
             }
+            Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Share operating system information")
+                    color: window.ink
+                    wrapMode: Text.WordWrap
+                }
+                Switch {
+                    checked: chat.shareOperatingSystemInfo
+                    onToggled: chat.setShareOperatingSystemInfo(checked)
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Include the operating system name and version in XEP-0092 software-version replies")
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Off by default. Asteria and its application version remain identifiable; the operating system is omitted from software-version replies unless you enable this.")
+                color: window.muted
+                wrapMode: Text.WordWrap
+                font.pixelSize: 10
+            }
             Button {
                 Layout.fillWidth: true
                 text: qsTr("Presence requests (%1)").arg(chat.subscriptionRequests.length)
