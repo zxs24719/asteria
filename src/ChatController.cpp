@@ -7,6 +7,7 @@
 #include "MessageRetryPolicy.h"
 #include "PresenceSnapshot.h"
 #include "SecretStore.h"
+#include "SecretStoreMigration.h"
 #include "CredentialVaultFileLock.h"
 
 #include <QCoreApplication>
@@ -34,6 +35,7 @@
 #include <sodium.h>
 #include <algorithm>
 #include <optional>
+#include <memory>
 #include <QUuid>
 
 #if ASTERIA_WITH_QXMPP
@@ -300,6 +302,117 @@ bool removeAccountPassword(const QString &provider, const QString &account,
 
     setCredentialError(error, QStringLiteral("Account password storage is disabled"));
     return false;
+}
+
+bool isSecretServiceMissingEntry(const QString &error)
+{
+    return error == QStringLiteral("The secret was not found in the system keyring");
+}
+
+bool isFileVaultMissingEntry(const QString &error)
+{
+    return error == QStringLiteral("The requested secret does not exist");
+}
+
+SecretMigrationOutcome migrateAccountPasswordBetweenProviders(
+    const QString &sourceProvider, const QString &targetProvider,
+    const QString &account, QByteArrayView sourceUnlockCredential,
+    QByteArrayView targetUnlockCredential, QString *error)
+{
+    if (error)
+        error->clear();
+    const bool sourceUsesVault = sourceProvider == QStringLiteral("passphrase-vault");
+    const bool targetUsesVault = targetProvider == QStringLiteral("passphrase-vault");
+    const bool sourceUsesKeyring = sourceProvider == QStringLiteral("system-keyring");
+    const bool targetUsesKeyring = targetProvider == QStringLiteral("system-keyring");
+    if (sourceUsesVault == targetUsesVault || sourceUsesKeyring == targetUsesKeyring) {
+        setCredentialError(error, QStringLiteral("Migration requires two different supported credential providers"));
+        return SecretMigrationOutcome::Failed;
+    }
+#if !defined(Q_OS_LINUX) || defined(Q_OS_ANDROID)
+    if (sourceUsesKeyring || targetUsesKeyring) {
+        setCredentialError(error, QStringLiteral("The system keyring is unavailable in this build"));
+        return SecretMigrationOutcome::Failed;
+    }
+#endif
+
+    const QString identifier = secretIdentifierForAccount(
+        account, QStringLiteral("xmpp-password"));
+    if (identifier.isEmpty()) {
+        setCredentialError(error, QStringLiteral("The account credential identifier is invalid"));
+        return SecretMigrationOutcome::Failed;
+    }
+
+    QMutexLocker locker(&credentialVaultMutex);
+    QString path;
+    std::unique_ptr<CredentialVaultFileLock> fileLock;
+    if (sourceUsesVault || targetUsesVault) {
+        path = credentialVaultFilePath();
+        if (path.isEmpty()) {
+            setCredentialError(error, QStringLiteral("The application data directory is unavailable"));
+            return SecretMigrationOutcome::Failed;
+        }
+        if (!ensureCredentialVaultDirectory(path, error))
+            return SecretMigrationOutcome::Failed;
+        fileLock = std::make_unique<CredentialVaultFileLock>(path);
+        if (!fileLock->isLocked()) {
+            setCredentialError(error, fileLock->errorString());
+            return SecretMigrationOutcome::Failed;
+        }
+    }
+
+    FileSecretStore vault(path);
+    if (sourceUsesVault && !QFileInfo::exists(path)) {
+        setCredentialError(error, QStringLiteral("The source credential vault does not exist"));
+        return SecretMigrationOutcome::Failed;
+    }
+
+    if (QFileInfo::exists(path) && (sourceUsesVault || targetUsesVault)) {
+        FileSecretStore::ProtectionMode mode;
+        if (!vault.protectionMode(&mode, error))
+            return SecretMigrationOutcome::Failed;
+        if (mode != FileSecretStore::ProtectionMode::Passphrase) {
+            setCredentialError(error, QStringLiteral("Provider migration only accepts a passphrase-encrypted vault"));
+            return SecretMigrationOutcome::Failed;
+        }
+    }
+
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    SecretServiceStore keyring;
+    SecretStore *sourceStore = sourceUsesVault
+        ? static_cast<SecretStore *>(&vault)
+        : static_cast<SecretStore *>(&keyring);
+    SecretStore *targetStore = targetUsesVault
+        ? static_cast<SecretStore *>(&vault)
+        : static_cast<SecretStore *>(&keyring);
+#else
+    SecretStore *sourceStore = &vault;
+    SecretStore *targetStore = &vault;
+#endif
+
+    // Confirm the source entry exists before creating a new destination vault.
+    SecureSecretBytes sourceCheck;
+    QString sourceError;
+    if (!sourceStore->secret(identifier, sourceUnlockCredential,
+                             &sourceCheck.value, &sourceError)) {
+        if (error)
+            *error = QStringLiteral("Could not read the source credential: %1").arg(sourceError);
+        return SecretMigrationOutcome::Failed;
+    }
+    if (!sourceCheck.value.isEmpty())
+        sodium_memzero(sourceCheck.value.data(), static_cast<size_t>(sourceCheck.value.size()));
+
+    if (targetUsesVault && !QFileInfo::exists(path)) {
+        if (!vault.create(FileSecretStore::ProtectionMode::Passphrase,
+                          targetUnlockCredential, error))
+            return SecretMigrationOutcome::Failed;
+    }
+
+    const MissingSecretErrorPredicate destinationMissing =
+        targetUsesVault ? isFileVaultMissingEntry : isSecretServiceMissingEntry;
+    return migrateSecret(*sourceStore, sourceUnlockCredential,
+                         *targetStore, targetUnlockCredential,
+                         identifier, destinationMissing, error);
 }
 
 QString bareAccountJid(const QString &jid)
