@@ -408,6 +408,7 @@ ChatController::ChatController(QObject *parent)
 
 ChatController::~ChatController()
 {
+    clearPendingAccountPassword();
     cancelFileDownload();
     if (QCoreApplication::instance())
         QCoreApplication::removeTranslator(&m_translator);
