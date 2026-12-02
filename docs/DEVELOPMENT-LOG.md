@@ -267,3 +267,12 @@ This file records verified repository work so a later development session can re
 - Re-checks the item's lock state after secret loading so a lock during retrieval fails closed; binary secret values are still decoded through the zeroising Base64 helper.
 - Added unit tests that distinguish missing, locked and readable lookup states. Real desktop prompt-cancellation and service-owner-loss D-Bus integration tests remain outstanding.
 - Updated the Roadmap, feature ledger and secret-storage design.
+
+
+### P1: Secret Service locked-item removal handling
+
+- Replaced the convenience password-clear operation with a Secret Service item search requesting unlock for all matching entries.
+- Distinguishes a missing item from matching items that remain locked after an unlock attempt; in the latter case, no deletion is attempted.
+- Checks lock state immediately before deleting each item and reports individual delete failures rather than collapsing them into "not found".
+- Added regression coverage for the shared missing/locked/unlocked state classifier and updated the Roadmap, feature ledger and secret-storage design.
+- This policy test does not simulate a real desktop prompt being dismissed or a service-owner loss during deletion; those D-Bus integration cases remain outstanding.

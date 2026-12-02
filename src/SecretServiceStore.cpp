@@ -126,7 +126,7 @@ bool SecretServiceStore::secret(const QString &identifier,
     }
 
     SecretItem *item = items ? SECRET_ITEM(items->data) : nullptr;
-    if (!SecretServiceValue::lookupItemIsReadable(
+    if (!SecretServiceValue::matchingItemsAreUnlocked(
             item != nullptr, item && secret_item_get_locked(item), error)) {
         if (items)
             g_list_free_full(items, g_object_unref);
@@ -137,7 +137,7 @@ bool SecretServiceStore::secret(const QString &identifier,
     if (!storedValue) {
         if (!secret_item_load_secret_sync(item, nullptr, &serviceError)) {
             if (secret_item_get_locked(item)) {
-                SecretServiceValue::lookupItemIsReadable(true, true, error);
+                SecretServiceValue::matchingItemsAreUnlocked(true, true, error);
             } else {
                 setError(error, errorMessage(
                     serviceError,
@@ -161,7 +161,7 @@ bool SecretServiceStore::secret(const QString &identifier,
     // while the operation was in flight.
     if (secret_item_get_locked(item)) {
         secret_value_unref(storedValue);
-        SecretServiceValue::lookupItemIsReadable(true, true, error);
+        SecretServiceValue::matchingItemsAreUnlocked(true, true, error);
         g_list_free_full(items, g_object_unref);
         return false;
     }
@@ -204,23 +204,73 @@ bool SecretServiceStore::removeSecret(const QString &identifier,
     }
 
     const QByteArray id = identifier.toUtf8();
+    GHashTable *attributes = g_hash_table_new_full(
+        g_str_hash, g_str_equal, g_free, g_free);
+    g_hash_table_insert(attributes,
+                        g_strdup("identifier"),
+                        g_strdup(id.constData()));
+
     GError *serviceError = nullptr;
-    const gboolean removed = secret_password_clear_sync(
-        &AsteriaSecretSchema,
+    GList *items = secret_service_search_sync(
         nullptr,
-        &serviceError,
-        "identifier", id.constData(),
-        nullptr);
+        &AsteriaSecretSchema,
+        attributes,
+        static_cast<SecretSearchFlags>(SECRET_SEARCH_ALL | SECRET_SEARCH_UNLOCK),
+        nullptr,
+        &serviceError);
+    g_hash_table_unref(attributes);
+
     if (serviceError) {
         setError(error, errorMessage(serviceError,
-                                     QStringLiteral("The system keyring could not remove the secret")));
+                                     QStringLiteral("The system keyring could not find the secret")));
         g_error_free(serviceError);
+        if (items)
+            g_list_free_full(items, g_object_unref);
         return false;
     }
-    if (!removed) {
-        setError(error, QStringLiteral("The secret was not found in the system keyring"));
+
+    if (!items) {
+        SecretServiceValue::matchingItemsAreUnlocked(false, false, error);
         return false;
     }
+
+    // Check every matching item before deleting any of them. The Secret
+    // Service may leave some matches locked if an unlock prompt is dismissed.
+    for (GList *entry = items; entry; entry = entry->next) {
+        auto *item = SECRET_ITEM(entry->data);
+        if (!SecretServiceValue::matchingItemsAreUnlocked(
+                true, secret_item_get_locked(item), error)) {
+            g_list_free_full(items, g_object_unref);
+            return false;
+        }
+    }
+
+    // Recheck each item immediately before deletion. A collection can be
+    // locked again after the search/unlock operation has completed.
+    for (GList *entry = items; entry; entry = entry->next) {
+        auto *item = SECRET_ITEM(entry->data);
+        if (!SecretServiceValue::matchingItemsAreUnlocked(
+                true, secret_item_get_locked(item), error)) {
+            g_list_free_full(items, g_object_unref);
+            return false;
+        }
+
+        if (!secret_item_delete_sync(item, nullptr, &serviceError)) {
+            setError(error, errorMessage(
+                serviceError,
+                QStringLiteral("The system keyring could not remove the secret")));
+            if (serviceError)
+                g_error_free(serviceError);
+            g_list_free_full(items, g_object_unref);
+            return false;
+        }
+        if (serviceError) {
+            g_error_free(serviceError);
+            serviceError = nullptr;
+        }
+    }
+
+    g_list_free_full(items, g_object_unref);
     return true;
 }
 

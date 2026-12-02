@@ -9,7 +9,7 @@
 
 namespace SecretServiceValue {
 
-inline bool lookupItemIsReadable(bool found, bool locked, QString *error)
+inline bool matchingItemsAreUnlocked(bool found, bool locked, QString *error)
 {
     if (error)
         error->clear();
@@ -23,7 +23,7 @@ inline bool lookupItemIsReadable(bool found, bool locked, QString *error)
     if (locked) {
         if (error)
             *error = QStringLiteral(
-                "The system keyring item is still locked; its unlock prompt may have been cancelled");
+                "The matching system keyring item is still locked; its unlock prompt may have been cancelled");
         return false;
     }
 
