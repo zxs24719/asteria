@@ -239,7 +239,7 @@ This file records verified repository work so a later development session can re
 
 ### P1: Secret Service decoded-buffer zeroisation
 
-- Extracted the GNU/Linux Secret Service Base64 decoder into a small internal helper that wipes its encoded temporary buffer with `sodium_memzero()` before release.
+- Extracted the GNU/Linux Secret Service Base64 decoder into a small internal helper that wipes both its encoded input copy and canonical re-encoding temporary with `sodium_memzero()` before release.
 - The helper clears any prior caller output before decoding and wipes partially decoded bytes when the serialized value is malformed; malformed keyring data still returns an explicit error.
 - Added regression coverage for binary secret round-tripping, encoded-buffer clearing and rejected-input output clearing.
 - Updated the Roadmap, feature ledger and secret-storage design. This closes the decoded-buffer cleanup gap only; the broader secret-buffer lifetime audit remains ongoing.

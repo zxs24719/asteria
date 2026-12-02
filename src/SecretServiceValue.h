@@ -30,8 +30,10 @@ inline bool decodeBase64AndWipeInput(QByteArray &encoded, QByteArray *decoded)
     wipe(decoded);
     *decoded = QByteArray::fromBase64(
         encoded, QByteArray::AbortOnBase64DecodingErrors);
-    const bool valid = decoded->toBase64() == encoded;
+    QByteArray canonicalEncoding = decoded->toBase64();
+    const bool valid = canonicalEncoding == encoded;
 
+    wipe(&canonicalEncoding);
     wipe(&encoded);
     if (!valid)
         wipe(decoded);

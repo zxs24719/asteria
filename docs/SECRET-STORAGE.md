@@ -7,7 +7,7 @@
 - A provider-neutral `SecretStore` interface now defines set/read/remove operations.
 - `FileSecretStore` implements two explicitly selected modes: a plaintext file, or a passphrase-encrypted vault.
 - The encrypted format uses libsodium Argon2id (interactive work limits) and XChaCha20-Poly1305 authenticated encryption. Each rewrite uses a fresh random salt and nonce; the format header is authenticated as associated data.
-- The GNU/Linux Secret Service adapter wipes its Base64 temporary buffer after decoding. It also wipes the output buffer before decoding and wipes partially decoded bytes before returning an invalid-encoding error; regression tests cover binary values and malformed encoded input.
+- The GNU/Linux Secret Service adapter wipes both the stored Base64 input copy and the canonical re-encoding temporary after decoding. It also wipes the output buffer before decoding and wipes partially decoded bytes before returning an invalid-encoding error; regression tests cover binary values and malformed encoded input.
 
 - Writes use `QSaveFile` with direct-write fallback disabled. On Unix, the file requests owner-only read/write permissions.
 - Account-vault reads, writes and removals are serialised both within the process and across cooperating Asteria instances. A path-specific `QLockFile` is acquired with a five-second timeout; Qt's stale-lock handling is enabled for these short-lived operations.
