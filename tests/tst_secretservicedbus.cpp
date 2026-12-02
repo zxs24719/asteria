@@ -19,6 +19,7 @@ namespace {
 
 constexpr char ServicePath[] = "/org/freedesktop/secrets";
 constexpr char ItemPath[] = "/org/freedesktop/secrets/collection/test/1";
+constexpr char SecondItemPath[] = "/org/freedesktop/secrets/collection/test/2";
 constexpr char PromptPath[] = "/org/freedesktop/secrets/prompt/test";
 constexpr char ServiceInterface[] = "org.freedesktop.Secret.Service";
 constexpr char ItemInterface[] = "org.freedesktop.Secret.Item";
@@ -85,8 +86,11 @@ void runWorkerWhileDispatchingDbus(const std::function<void()> &operation)
 class SecretServiceDbusMock final
 {
 public:
-    explicit SecretServiceDbusMock(const char *busAddress, bool dropOwnerOnSearch = false)
-        : m_dropOwnerOnSearch(dropOwnerOnSearch)
+    explicit SecretServiceDbusMock(const char *busAddress,
+                                   bool dropOwnerOnSearch = false,
+                                   bool lockSecondItemDuringFirstDelete = false)
+        : m_dropOwnerOnSearch(dropOwnerOnSearch),
+          m_lockSecondItemDuringFirstDelete(lockSecondItemDuringFirstDelete)
     {
         GError *error = nullptr;
         m_connection = g_dbus_connection_new_for_address_sync(
@@ -143,6 +147,11 @@ public:
             setStartError(error, QStringLiteral("Could not register mock Secret Item object"));
             return;
         }
+        m_secondItemRegistration = registerObject(SecondItemPath, ItemInterface, &error);
+        if (!m_secondItemRegistration) {
+            setStartError(error, QStringLiteral("Could not register second mock Secret Item object"));
+            return;
+        }
         m_promptRegistration = registerObject(PromptPath, PromptInterface, &error);
         if (!m_promptRegistration) {
             setStartError(error, QStringLiteral("Could not register mock Secret Prompt object"));
@@ -157,6 +166,8 @@ public:
                 g_dbus_connection_unregister_object(m_connection, m_serviceRegistration);
             if (m_itemRegistration)
                 g_dbus_connection_unregister_object(m_connection, m_itemRegistration);
+            if (m_secondItemRegistration)
+                g_dbus_connection_unregister_object(m_connection, m_secondItemRegistration);
             if (m_promptRegistration)
                 g_dbus_connection_unregister_object(m_connection, m_promptRegistration);
 
@@ -231,7 +242,7 @@ private:
 
     static void methodCall(GDBusConnection *connection,
                            const gchar *,
-                           const gchar *,
+                           const gchar *objectPath,
                            const gchar *interfaceName,
                            const gchar *methodName,
                            GVariant *,
@@ -255,7 +266,12 @@ private:
             GVariantBuilder locked;
             g_variant_builder_init(&unlocked, G_VARIANT_TYPE("ao"));
             g_variant_builder_init(&locked, G_VARIANT_TYPE("ao"));
-            g_variant_builder_add(&locked, "o", ItemPath);
+            if (self->m_lockSecondItemDuringFirstDelete) {
+                g_variant_builder_add(&unlocked, "o", ItemPath);
+                g_variant_builder_add(&unlocked, "o", SecondItemPath);
+            } else {
+                g_variant_builder_add(&locked, "o", ItemPath);
+            }
             g_dbus_method_invocation_return_value(
                 invocation,
                 g_variant_new("(@ao@ao)",
@@ -297,6 +313,35 @@ private:
         if (g_str_equal(interfaceName, ItemInterface)
             && g_str_equal(methodName, "Delete")) {
             ++self->m_deleteCalls;
+            if (self->m_lockSecondItemDuringFirstDelete
+                && g_str_equal(objectPath, ItemPath)) {
+                // Re-lock the second matching item while the first delete
+                // call is in flight. libsecret processes this property
+                // notification before the synchronous Delete call returns.
+                GVariantBuilder changedProperties;
+                GVariantBuilder invalidatedProperties;
+                g_variant_builder_init(&changedProperties, G_VARIANT_TYPE("a{sv}"));
+                g_variant_builder_add(&changedProperties, "{sv}", "Locked",
+                                      g_variant_new_boolean(TRUE));
+                g_variant_builder_init(&invalidatedProperties, G_VARIANT_TYPE("as"));
+                GError *signalError = nullptr;
+                const gboolean emitted = g_dbus_connection_emit_signal(
+                    connection,
+                    nullptr,
+                    SecondItemPath,
+                    "org.freedesktop.DBus.Properties",
+                    "PropertiesChanged",
+                    g_variant_new("(s@a{sv}@as)",
+                                  ItemInterface,
+                                  g_variant_builder_end(&changedProperties),
+                                  g_variant_builder_end(&invalidatedProperties)),
+                    &signalError);
+                if (!emitted) {
+                    g_dbus_method_invocation_return_gerror(invocation, signalError);
+                    g_clear_error(&signalError);
+                    return;
+                }
+            }
             g_dbus_method_invocation_return_value(invocation, g_variant_new("(o)", "/"));
             return;
         }
@@ -334,7 +379,7 @@ private:
             if (g_str_equal(propertyName, "Label"))
                 return g_variant_new_string("Asteria D-Bus integration fixture");
             if (g_str_equal(propertyName, "Locked"))
-                return g_variant_new_boolean(TRUE);
+                return g_variant_new_boolean(!self->m_lockSecondItemDuringFirstDelete);
             if (g_str_equal(propertyName, "Created")
                 || g_str_equal(propertyName, "Modified"))
                 return g_variant_new_uint64(1);
@@ -350,10 +395,12 @@ private:
     GDBusNodeInfo *m_nodeInfo = nullptr;
     guint m_serviceRegistration = 0;
     guint m_itemRegistration = 0;
+    guint m_secondItemRegistration = 0;
     guint m_promptRegistration = 0;
     QByteArray m_identifier = QByteArray(SecretIdentifier);
     QString m_startError;
     bool m_dropOwnerOnSearch = false;
+    bool m_lockSecondItemDuringFirstDelete = false;
     int m_searchCalls = 0;
     int m_unlockCalls = 0;
     int m_promptCalls = 0;
@@ -418,6 +465,27 @@ private Q_SLOTS:
         QCOMPARE(service.unlockCalls(), 2);
         QCOMPARE(service.promptCalls(), 2);
         QCOMPARE(service.deleteCalls(), 0);
+    }
+
+    void lockTransitionDuringRemovalStopsBeforeDeletingTheNewlyLockedItem()
+    {
+        SecretServiceDbusMock service(g_test_dbus_get_bus_address(m_bus), false, true);
+        QVERIFY2(service.isReady(), qPrintable(service.startError()));
+
+        SecretServiceStore store;
+        const QString identifier = QString::fromLatin1(SecretIdentifier);
+        QString error;
+        bool removeSucceeded = true;
+
+        runWorkerWhileDispatchingDbus([&] {
+            removeSucceeded = store.removeSecret(identifier, {}, &error);
+        });
+
+        QVERIFY(!removeSucceeded);
+        QVERIFY(error.contains(QStringLiteral("still locked")));
+        QCOMPARE(service.searchCalls(), 1);
+        QCOMPARE(service.unlockCalls(), 0);
+        QCOMPARE(service.deleteCalls(), 1);
     }
 
     void serviceOwnerLossDuringSearchIsAProviderError()

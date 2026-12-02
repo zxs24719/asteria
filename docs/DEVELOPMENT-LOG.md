@@ -12,6 +12,14 @@ This file records verified repository work so a later development session can re
 - Registered the test only on GNU/Linux and added `dbus-daemon` to the CI environment for the isolated bus fixture. No live desktop keyring or user prompt is required.
 - Updated the Roadmap, feature ledger and secret-storage design. Live GNOME Keyring/KWallet/KeePassXC prompt behaviour and lock-state changes during retrieval/removal remain outstanding.
 
+### P1: Secret Service lock-state transition during multi-item removal
+
+- Extended the private `GTestDBus` Secret Service fixture to expose two matching, initially unlocked items.
+- During the first item's `Delete` method, the mock service emits `org.freedesktop.DBus.Properties.PropertiesChanged` to re-lock the second item before replying.
+- Verified libsecret updates the second item's cached lock state, Asteria reports the locked-item error and stops before issuing a second `Delete` call.
+- The test explicitly records the race boundary: the first deletion may already have succeeded, so the operation is not an all-or-nothing transaction if a collection becomes locked mid-removal.
+- Updated the Roadmap, feature ledger and secret-storage design. Lock transitions during secret retrieval and live desktop prompt behaviour remain outstanding.
+
 ## 2026-12-01
 
 ### P1: GNU/Linux Secret Service account-password integration
