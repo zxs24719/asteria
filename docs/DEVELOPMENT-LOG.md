@@ -11,11 +11,23 @@ This file records verified repository work so a later development session can re
 - PR #32 was squash-merged to `main` as `75a9d6a5da4261127a37a12793bc68baf82557a6`.
 - The race is not transactional: the first deletion may already have completed. Live desktop keyring prompt behaviour remains unverified.
 
-### P1: Add D-Bus coverage for a lock transition during secret retrieval
+### P1: Verify Secret Service lock transition during secret retrieval
 
-- Extended the mock Secret Service with plain `OpenSession` and `GetSecrets` methods and a session `Close` endpoint so libsecret can perform a real secret-transfer exchange within the isolated test bus.
-- The new scenario starts with an unlocked item, emits `PropertiesChanged(Locked=true)` while `GetSecrets` is in flight, then returns a valid Base64 secret payload only after the signal has been flushed and dispatched.
-- The regression asserts lookup fails, caller output is cleared and the expected session/secret-transfer methods were exercised. Full CI validation is pending.
+- PR #33 commit `f333ce4d9c4c2fd11b9ffae19eb8a116c8855eb5` passed GitHub Actions run #46898219878 on Debian unstable with QXmpp 1.17.2; dependency installation, configuration, full build and the complete Qt Test suite succeeded.
+- The mock implements `OpenSession`, `GetSecrets` and session `Close`, sends `PropertiesChanged(Locked=true)` during the secret transfer and returns a valid Base64 secret payload only after the notification is flushed and dispatched.
+- The test verified lookup failure and cleared caller output. PR #33 was squash-merged to `main` as `26253fc1f11dde95cd581df89d13690ecff83ad1`.
+
+### P1: Strengthen Secret Service retrieval regression assertions
+
+- Added a positive-path D-Bus control that exercises the same plain session and `GetSecrets` exchange and checks the decoded credential value.
+- Tightened the lock-transition test to require the adapter's specific still-locked classification, so a malformed D-Bus reply or unrelated provider failure cannot satisfy the regression.
+- Full CI validation is pending.
+
+### P1: Baseline credential lock and idle policy
+
+- Documented that the passphrase vault requests the passphrase for each operation and retains no application-managed unlocked session or idle timer.
+- Documented that Secret Service collection locking remains controlled by the desktop keyring; Asteria does not force-lock a shared collection when its own window is idle or hidden.
+- Asteria continues to fail closed on cancellation/provider errors and to re-check item lock state around secret use. Live GNOME Keyring/KWallet/KeePassXC prompt behaviour remains unverified.
 
 ### P1: Secret Service D-Bus prompt cancellation and provider owner-loss regressions
 
