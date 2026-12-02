@@ -52,6 +52,22 @@ private Q_SLOTS:
         QVERIFY(decoded.isEmpty());
     }
 
+    void base64DecoderWipesInputWhenOutputIsUnavailable()
+    {
+        QByteArray encoded("c2VjcmV0");
+
+        QVERIFY(!SecretServiceValue::decodeBase64AndWipeInput(encoded, nullptr));
+        QVERIFY(encoded.isEmpty());
+    }
+
+    void base64DecoderRejectsAliasedBuffersAndWipesInput()
+    {
+        QByteArray encoded("c2VjcmV0");
+
+        QVERIFY(!SecretServiceValue::decodeBase64AndWipeInput(encoded, &encoded));
+        QVERIFY(encoded.isEmpty());
+    }
+
     void base64EncoderWipesInputCopy()
     {
         const QByteArray original = QByteArray::fromHex("0062696e617279ff");

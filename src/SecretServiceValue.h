@@ -36,7 +36,7 @@ inline bool encodeBase64AndWipeInput(QByteArray &plainText, QByteArray *encoded)
 // their QByteArray storage is released. A failed decode leaves no output.
 inline bool decodeBase64AndWipeInput(QByteArray &encoded, QByteArray *decoded)
 {
-    if (!decoded) {
+    if (!decoded || decoded == &encoded) {
         wipe(&encoded);
         return false;
     }
