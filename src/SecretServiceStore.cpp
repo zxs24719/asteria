@@ -1,6 +1,5 @@
 #if defined(__linux__) && !defined(__ANDROID__)
 #include <libsecret/secret.h>
-#include <sodium.h>
 #endif
 
 #include "SecretStore.h"
@@ -69,7 +68,12 @@ bool SecretServiceStore::setSecret(const QString &identifier,
         return false;
     }
 
-    QByteArray encoded = QByteArray(secretValue.data(), secretValue.size()).toBase64();
+    QByteArray secretCopy(secretValue.data(), secretValue.size());
+    QByteArray encoded;
+    if (!SecretServiceValue::encodeBase64AndWipeInput(secretCopy, &encoded)) {
+        setError(error, QStringLiteral("The system keyring secret could not be encoded"));
+        return false;
+    }
     const QByteArray id = identifier.toUtf8();
     GError *serviceError = nullptr;
     const gboolean stored = secret_password_store_sync(
@@ -81,7 +85,7 @@ bool SecretServiceStore::setSecret(const QString &identifier,
         &serviceError,
         "identifier", id.constData(),
         nullptr);
-    sodium_memzero(encoded.data(), static_cast<size_t>(encoded.size()));
+    SecretServiceValue::wipe(&encoded);
 
     if (!stored) {
         setError(error, errorMessage(serviceError,

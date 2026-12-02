@@ -18,6 +18,20 @@ inline void wipe(QByteArray *buffer) noexcept
     buffer->clear();
 }
 
+// The plaintext copy is wiped after encoding, including when output is unavailable.
+inline bool encodeBase64AndWipeInput(QByteArray &plainText, QByteArray *encoded)
+{
+    if (!encoded || encoded == &plainText) {
+        wipe(&plainText);
+        return false;
+    }
+
+    wipe(encoded);
+    *encoded = plainText.toBase64();
+    wipe(&plainText);
+    return true;
+}
+
 // The encoded temporary and any partially decoded bytes are wiped before
 // their QByteArray storage is released. A failed decode leaves no output.
 inline bool decodeBase64AndWipeInput(QByteArray &encoded, QByteArray *decoded)

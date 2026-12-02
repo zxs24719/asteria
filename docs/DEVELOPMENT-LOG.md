@@ -243,3 +243,11 @@ This file records verified repository work so a later development session can re
 - The helper clears any prior caller output before decoding and wipes partially decoded bytes when the serialized value is malformed; malformed keyring data still returns an explicit error.
 - Added regression coverage for binary secret round-tripping, encoded-buffer clearing and rejected-input output clearing.
 - Updated the Roadmap, feature ledger and secret-storage design. This closes the decoded-buffer cleanup gap only; the broader secret-buffer lifetime audit remains ongoing.
+
+
+### P1: Secret Service write-buffer zeroisation
+
+- Added an internal Base64 encoder that wipes the temporary plaintext copy after encoding and also clears the input when the output is unavailable or aliases the input.
+- Updated the GNU/Linux Secret Service write path to use the helper and wipe its Base64-encoded buffer immediately after the synchronous libsecret store call.
+- Added regression coverage for binary data, successful encoded output, wiped input copies, unavailable output and aliased buffers.
+- Updated the Roadmap, feature ledger and secret-storage design. This covers Asteria-owned temporary buffers only; it does not erase caller-owned data or make claims about libsecret/service-internal copies.

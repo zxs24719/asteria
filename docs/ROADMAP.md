@@ -1,6 +1,6 @@
 # Asteria Roadmap
 
-**Last reviewed: 2026-12-01**
+**Last reviewed: 2026-12-02**
 
 Asteria's long-term goal is to become a capable, privacy-respecting, free-software XMPP client across GNU/Linux, Microsoft Windows, Apple macOS, Android and Huawei HarmonyOS NEXT. The ambition is broad enough to make Asteria a practical alternative to clients such as Gajim, Dino, Kaidan, Psi+, Conversations, monocles and Cheogram. This is a direction, not a claim that Asteria currently matches their feature sets.
 
@@ -72,6 +72,7 @@ This is a prerequisite for OMEMO and future remembered-account sign-in. Account 
 - **Implemented (interrupted atomic-write regression):** a separate test process writes and flushes only a partial QSaveFile replacement, records an out-of-band marker, then exits via `std::_Exit()` before commit or destructor cleanup. The test verifies that the child reached the partial-write/flush point, the last committed encrypted vault remains byte-for-byte unchanged and readable, and a subsequent normal write succeeds. It deliberately does not depend on whether Qt retains or removes its temporary staging file. This covers process termination before atomic commit; it is not a claim about storage-device failure or power-loss durability.
 - **Implemented (GNU/Linux Secret Service session-bus outage regression):** a dedicated integration test redirects the test process to a nonexistent session-bus socket and verifies that keyring reads, writes and removals all fail with an explicit provider error. Failed reads clear caller output and are not misreported as a missing credential, preserving the controller's fail-closed distinction. This covers an unavailable session bus; it does not simulate a running bus with a locked collection, user cancellation or the service disappearing mid-request.
 - **Implemented (Secret Service decode-buffer zeroisation):** Base64 decoding now wipes the original encoded input and canonical re-encoding temporary after use, and wipes both any previous output and partially decoded bytes before returning a malformed-entry error. Regression coverage verifies binary round-tripping and empty caller output for malformed input.
+- **Implemented (Secret Service write-buffer zeroisation):** before storage, the adapter creates an owned temporary copy of the caller-provided secret bytes, Base64-encodes it and wipes that plaintext copy before entering libsecret; the encoded buffer is wiped immediately after the synchronous store call. Tests cover binary data and confirm that the input copy is cleared, including the no-output and aliased-output failure paths. This covers Asteria-owned temporary buffers only, not the caller's original data or libsecret's internal copies.
 
 - Still provide a broader lock/idle policy and further platform-boundary tests for locked/cancelled collections and service-owner loss, plus migration for additional accounts/secret purposes and non-GNU/Linux providers. Continue auditing all secret-buffer lifetimes, and never emit secret material to logs, crash reports, history or JSONL exports.
 
