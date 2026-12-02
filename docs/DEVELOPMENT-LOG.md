@@ -18,7 +18,8 @@ This file records verified repository work so a later development session can re
 - The first CI run exposed an invalid assumption in the fixture: it assumed libsecret would preserve the order in which the mock listed search results. The test could therefore delete an item without triggering the intended re-lock transition.
 - Made the re-lock transition independent of result order by locking whichever item was not selected by the actual first `Delete` call.
 - A second CI run exposed a fixture regression in the older prompt-cancellation scenario: the new property getter returned unlocked for the default single-item fixture. Restored its original initially-locked behaviour while keeping the two-item transition fixture initially unlocked.
-- The corrected regression is awaiting another full CI run; it is not considered verified until the D-Bus test and complete Qt Test suite pass.
+- The next CI run compiled the application and all test targets, but `secret-service-dbus` then crashed in the pre-existing prompt-cancellation test. The run is recorded as failed; it did not verify the multi-item relock scenario.
+- Updated Roadmap, Features and Secret Storage to distinguish the already-verified cancellation/owner-loss cases from the still-unverified relock regression. The corrected fixture is awaiting another full CI run.
 - The test explicitly records the race boundary: the first deletion may already have succeeded, so the operation is not an all-or-nothing transaction if a collection becomes locked mid-removal.
 - Lock transitions during secret retrieval and live desktop prompt behaviour remain outstanding.
 
