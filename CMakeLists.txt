@@ -60,6 +60,7 @@ qt_add_executable(AsteriaXMPP
     src/SecretStoreMigration.cpp
     src/SecretStoreMigration.h
     src/CredentialVaultFileLock.h
+    src/SecretServiceValue.h
     src/SecretServiceStore.cpp
 )
 
