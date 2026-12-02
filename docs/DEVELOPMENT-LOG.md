@@ -258,3 +258,12 @@ This file records verified repository work so a later development session can re
 - Hardened the internal decoder to reject an output pointer that aliases its encoded input, preventing the input from being cleared and then misinterpreted as a valid empty value.
 - The decoder continues to clear encoded input when no output buffer is supplied, and now has dedicated regression tests for both edge cases.
 - Updated the Roadmap, feature ledger and secret-storage design. This is a defensive helper-contract fix, not a claim that provider-side or caller-owned memory is erased.
+
+
+### P1: Secret Service locked-item lookup handling
+
+- Replaced the simple password lookup with Secret Service item search using libsecret's unlock and secret-loading flags.
+- If a matching item remains locked after the unlock attempt, the adapter reports a locked/unlock-dismissed condition instead of treating it as a missing credential.
+- Re-checks the item's lock state after secret loading so a lock during retrieval fails closed; binary secret values are still decoded through the zeroising Base64 helper.
+- Added unit tests that distinguish missing, locked and readable lookup states. Real desktop prompt-cancellation and service-owner-loss D-Bus integration tests remain outstanding.
+- Updated the Roadmap, feature ledger and secret-storage design.

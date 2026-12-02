@@ -95,6 +95,24 @@ private Q_SLOTS:
         QVERIFY(plaintextCopy.isEmpty());
     }
 
+    void lookupClassificationDistinguishesMissingFromLocked()
+    {
+        QString error;
+
+        QVERIFY(!SecretServiceValue::lookupItemIsReadable(false, false, &error));
+        QCOMPARE(error, QStringLiteral("The secret was not found in the system keyring"));
+
+        error.clear();
+        QVERIFY(!SecretServiceValue::lookupItemIsReadable(true, true, &error));
+        QVERIFY(error.contains(QStringLiteral("still locked")));
+        QVERIFY(error.contains(QStringLiteral("unlock prompt")));
+        QVERIFY(error != QStringLiteral("The secret was not found in the system keyring"));
+
+        error = QStringLiteral("stale error");
+        QVERIFY(SecretServiceValue::lookupItemIsReadable(true, false, &error));
+        QVERIFY(error.isEmpty());
+    }
+
     void unavailableSessionBusFailsClosedForEveryOperation()
     {
         SecretServiceStore store;

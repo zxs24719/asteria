@@ -39,20 +39,6 @@ bool validIdentifier(const QString &identifier)
         && encoded.size() <= 512;
 }
 
-bool decodePassword(const gchar *stored, QByteArray *decoded, QString *error)
-{
-    if (!stored || !decoded) {
-        setError(error, QStringLiteral("The secret was not found in the system keyring"));
-        return false;
-    }
-
-    QByteArray encoded(stored);
-    if (!SecretServiceValue::decodeBase64AndWipeInput(encoded, decoded)) {
-        setError(error, QStringLiteral("The system keyring entry has an invalid encoding"));
-        return false;
-    }
-    return true;
-}
 } // namespace
 
 bool SecretServiceStore::setSecret(const QString &identifier,
@@ -114,32 +100,93 @@ bool SecretServiceStore::secret(const QString &identifier,
     value->clear();
 
     const QByteArray id = identifier.toUtf8();
+    GHashTable *attributes = g_hash_table_new_full(
+        g_str_hash, g_str_equal, g_free, g_free);
+    g_hash_table_insert(attributes,
+                        g_strdup("identifier"),
+                        g_strdup(id.constData()));
+
     GError *serviceError = nullptr;
-    gchar *stored = secret_password_lookup_sync(
-        &AsteriaSecretSchema,
+    GList *items = secret_service_search_sync(
         nullptr,
-        &serviceError,
-        "identifier", id.constData(),
-        nullptr);
+        &AsteriaSecretSchema,
+        attributes,
+        static_cast<SecretSearchFlags>(SECRET_SEARCH_UNLOCK | SECRET_SEARCH_LOAD_SECRETS),
+        nullptr,
+        &serviceError);
+    g_hash_table_unref(attributes);
 
     if (serviceError) {
         setError(error, errorMessage(serviceError,
                                      QStringLiteral("The system keyring lookup failed")));
         g_error_free(serviceError);
-        if (stored)
-            secret_password_free(stored);
-        return false;
-    }
-    if (!stored) {
-        setError(error, QStringLiteral("The secret was not found in the system keyring"));
+        if (items)
+            g_list_free_full(items, g_object_unref);
         return false;
     }
 
-    QByteArray decoded;
-    const bool decodedSuccessfully = decodePassword(stored, &decoded, error);
-    secret_password_free(stored);
-    if (!decodedSuccessfully)
+    SecretItem *item = items ? SECRET_ITEM(items->data) : nullptr;
+    if (!SecretServiceValue::lookupItemIsReadable(
+            item != nullptr, item && secret_item_get_locked(item), error)) {
+        if (items)
+            g_list_free_full(items, g_object_unref);
         return false;
+    }
+
+    SecretValue *storedValue = secret_item_get_secret(item);
+    if (!storedValue) {
+        if (!secret_item_load_secret_sync(item, nullptr, &serviceError)) {
+            if (secret_item_get_locked(item)) {
+                SecretServiceValue::lookupItemIsReadable(true, true, error);
+            } else {
+                setError(error, errorMessage(
+                    serviceError,
+                    QStringLiteral("The system keyring could not load the secret")));
+            }
+            if (serviceError)
+                g_error_free(serviceError);
+            g_list_free_full(items, g_object_unref);
+            return false;
+        }
+        storedValue = secret_item_get_secret(item);
+    }
+
+    if (!storedValue) {
+        setError(error, QStringLiteral("The system keyring did not return the secret contents"));
+        g_list_free_full(items, g_object_unref);
+        return false;
+    }
+
+    // Re-check after loading to fail closed if the collection was locked
+    // while the operation was in flight.
+    if (secret_item_get_locked(item)) {
+        secret_value_unref(storedValue);
+        SecretServiceValue::lookupItemIsReadable(true, true, error);
+        g_list_free_full(items, g_object_unref);
+        return false;
+    }
+
+    gsize storedSize = 0;
+    const gchar *storedBytes = secret_value_get(storedValue, &storedSize);
+    QByteArray encoded;
+    if (storedSize > 0) {
+        if (!storedBytes) {
+            secret_value_unref(storedValue);
+            g_list_free_full(items, g_object_unref);
+            setError(error, QStringLiteral("The system keyring returned an invalid secret value"));
+            return false;
+        }
+        encoded = QByteArray(storedBytes, static_cast<qsizetype>(storedSize));
+    }
+    secret_value_unref(storedValue);
+    g_list_free_full(items, g_object_unref);
+
+    QByteArray decoded;
+    if (!SecretServiceValue::decodeBase64AndWipeInput(encoded, &decoded)) {
+        setError(error, QStringLiteral("The system keyring entry has an invalid encoding"));
+        return false;
+    }
+
     *value = std::move(decoded);
     return true;
 }
