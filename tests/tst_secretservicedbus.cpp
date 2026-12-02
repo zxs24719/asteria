@@ -685,6 +685,7 @@ private Q_SLOTS:
         QCOMPARE(service.searchCalls(), 1);
         QCOMPARE(service.openSessionCalls(), 1);
         QCOMPARE(service.getSecretsCalls(), 1);
+        QCOMPARE(service.deleteCalls(), 0);
     }
 
     void lockTransitionDuringSecretRetrievalClearsOutput()
@@ -709,6 +710,7 @@ private Q_SLOTS:
         QCOMPARE(service.searchCalls(), 1);
         QCOMPARE(service.openSessionCalls(), 1);
         QCOMPARE(service.getSecretsCalls(), 1);
+        QCOMPARE(service.deleteCalls(), 0);
     }
 
     void serviceOwnerLossDuringSearchIsAProviderError()
