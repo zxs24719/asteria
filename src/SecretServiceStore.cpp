@@ -7,6 +7,7 @@
 #if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
 #include "SecretServiceValue.h"
 
+#include <memory>
 #include <utility>
 
 namespace {
@@ -107,8 +108,22 @@ bool SecretServiceStore::secret(const QString &identifier,
                         g_strdup(id.constData()));
 
     GError *serviceError = nullptr;
+    SecretService *rawService = secret_service_get_sync(SECRET_SERVICE_NONE, nullptr,
+                                                        &serviceError);
+    if (!rawService) {
+        setError(error, errorMessage(
+            serviceError, QStringLiteral("The system keyring service is unavailable")));
+        if (serviceError)
+            g_error_free(serviceError);
+        g_hash_table_unref(attributes);
+        return false;
+    }
+    // SecretItem keeps only a weak reference to its owning SecretService.
+    // Retain the service until every returned item has finished being used.
+    std::unique_ptr<SecretService, decltype(&g_object_unref)> service(
+        rawService, &g_object_unref);
     GList *items = secret_service_search_sync(
-        nullptr,
+        service.get(),
         &AsteriaSecretSchema,
         attributes,
         static_cast<SecretSearchFlags>(SECRET_SEARCH_UNLOCK | SECRET_SEARCH_LOAD_SECRETS),
@@ -211,8 +226,22 @@ bool SecretServiceStore::removeSecret(const QString &identifier,
                         g_strdup(id.constData()));
 
     GError *serviceError = nullptr;
+    SecretService *rawService = secret_service_get_sync(SECRET_SERVICE_NONE, nullptr,
+                                                        &serviceError);
+    if (!rawService) {
+        setError(error, errorMessage(
+            serviceError, QStringLiteral("The system keyring service is unavailable")));
+        if (serviceError)
+            g_error_free(serviceError);
+        g_hash_table_unref(attributes);
+        return false;
+    }
+    // Keep the service alive while SecretItem's weak service reference is used
+    // by the per-item Delete calls below.
+    std::unique_ptr<SecretService, decltype(&g_object_unref)> service(
+        rawService, &g_object_unref);
     GList *items = secret_service_search_sync(
-        nullptr,
+        service.get(),
         &AsteriaSecretSchema,
         attributes,
         static_cast<SecretSearchFlags>(SECRET_SEARCH_ALL | SECRET_SEARCH_UNLOCK),
