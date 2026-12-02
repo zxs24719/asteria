@@ -1,12 +1,34 @@
 #pragma once
 
 #include <QByteArray>
+#include <QString>
 
 #include <sodium.h>
 
 #include <cstddef>
 
 namespace SecretServiceValue {
+
+inline bool lookupItemIsReadable(bool found, bool locked, QString *error)
+{
+    if (error)
+        error->clear();
+
+    if (!found) {
+        if (error)
+            *error = QStringLiteral("The secret was not found in the system keyring");
+        return false;
+    }
+
+    if (locked) {
+        if (error)
+            *error = QStringLiteral(
+                "The system keyring item is still locked; its unlock prompt may have been cancelled");
+        return false;
+    }
+
+    return true;
+}
 
 inline void wipe(QByteArray *buffer) noexcept
 {
