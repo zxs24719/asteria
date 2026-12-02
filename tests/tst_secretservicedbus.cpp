@@ -147,10 +147,14 @@ public:
             setStartError(error, QStringLiteral("Could not register mock Secret Item object"));
             return;
         }
-        m_secondItemRegistration = registerObject(SecondItemPath, ItemInterface, &error);
-        if (!m_secondItemRegistration) {
-            setStartError(error, QStringLiteral("Could not register second mock Secret Item object"));
-            return;
+        // Keep the existing single-item prompt and owner-loss fixtures isolated.
+        // The second object is needed only by the multi-item relock scenario.
+        if (m_lockSecondItemDuringFirstDelete) {
+            m_secondItemRegistration = registerObject(SecondItemPath, ItemInterface, &error);
+            if (!m_secondItemRegistration) {
+                setStartError(error, QStringLiteral("Could not register second mock Secret Item object"));
+                return;
+            }
         }
         m_promptRegistration = registerObject(PromptPath, PromptInterface, &error);
         if (!m_promptRegistration) {
