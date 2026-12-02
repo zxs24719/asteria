@@ -18,10 +18,12 @@
 namespace {
 
 constexpr char ServicePath[] = "/org/freedesktop/secrets";
+constexpr char SessionPath[] = "/org/freedesktop/secrets/session/test";
 constexpr char ItemPath[] = "/org/freedesktop/secrets/collection/test/1";
 constexpr char SecondItemPath[] = "/org/freedesktop/secrets/collection/test/2";
 constexpr char PromptPath[] = "/org/freedesktop/secrets/prompt/test";
 constexpr char ServiceInterface[] = "org.freedesktop.Secret.Service";
+constexpr char SessionInterface[] = "org.freedesktop.Secret.Session";
 constexpr char ItemInterface[] = "org.freedesktop.Secret.Item";
 constexpr char PromptInterface[] = "org.freedesktop.Secret.Prompt";
 constexpr char SecretIdentifier[] = "dbus-test/account/password";
@@ -29,6 +31,17 @@ constexpr char SecretIdentifier[] = "dbus-test/account/password";
 const char IntrospectionXml[] = R"XML(
 <node>
   <interface name="org.freedesktop.Secret.Service">
+    <method name="OpenSession">
+      <arg name="algorithm" type="s" direction="in"/>
+      <arg name="input" type="v" direction="in"/>
+      <arg name="output" type="v" direction="out"/>
+      <arg name="result" type="o" direction="out"/>
+    </method>
+    <method name="GetSecrets">
+      <arg name="items" type="ao" direction="in"/>
+      <arg name="session" type="o" direction="in"/>
+      <arg name="secrets" type="a{o(oayays)}" direction="out"/>
+    </method>
     <method name="SearchItems">
       <arg name="attributes" type="a{ss}" direction="in"/>
       <arg name="unlocked" type="ao" direction="out"/>
@@ -40,6 +53,9 @@ const char IntrospectionXml[] = R"XML(
       <arg name="prompt" type="o" direction="out"/>
     </method>
     <property name="Collections" type="ao" access="read"/>
+  </interface>
+  <interface name="org.freedesktop.Secret.Session">
+    <method name="Close"/>
   </interface>
   <interface name="org.freedesktop.Secret.Item">
     <method name="Delete">
@@ -88,9 +104,11 @@ class SecretServiceDbusMock final
 public:
     explicit SecretServiceDbusMock(const char *busAddress,
                                    bool dropOwnerOnSearch = false,
-                                   bool lockSecondItemDuringFirstDelete = false)
+                                   bool lockSecondItemDuringFirstDelete = false,
+                                   bool lockItemDuringGetSecrets = false)
         : m_dropOwnerOnSearch(dropOwnerOnSearch),
-          m_lockSecondItemDuringFirstDelete(lockSecondItemDuringFirstDelete)
+          m_lockSecondItemDuringFirstDelete(lockSecondItemDuringFirstDelete),
+          m_lockItemDuringGetSecrets(lockItemDuringGetSecrets)
     {
         GError *error = nullptr;
         m_connection = g_dbus_connection_new_for_address_sync(
@@ -142,6 +160,11 @@ public:
             setStartError(error, QStringLiteral("Could not register mock Secret Service object"));
             return;
         }
+        m_sessionRegistration = registerObject(SessionPath, SessionInterface, &error);
+        if (!m_sessionRegistration) {
+            setStartError(error, QStringLiteral("Could not register mock Secret Service session object"));
+            return;
+        }
         m_itemRegistration = registerObject(ItemPath, ItemInterface, &error);
         if (!m_itemRegistration) {
             setStartError(error, QStringLiteral("Could not register mock Secret Item object"));
@@ -168,6 +191,8 @@ public:
         if (m_connection && !g_dbus_connection_is_closed(m_connection)) {
             if (m_serviceRegistration)
                 g_dbus_connection_unregister_object(m_connection, m_serviceRegistration);
+            if (m_sessionRegistration)
+                g_dbus_connection_unregister_object(m_connection, m_sessionRegistration);
             if (m_itemRegistration)
                 g_dbus_connection_unregister_object(m_connection, m_itemRegistration);
             if (m_secondItemRegistration)
@@ -191,6 +216,8 @@ public:
     int unlockCalls() const { return m_unlockCalls; }
     int promptCalls() const { return m_promptCalls; }
     int deleteCalls() const { return m_deleteCalls; }
+    int openSessionCalls() const { return m_openSessionCalls; }
+    int getSecretsCalls() const { return m_getSecretsCalls; }
 
 private:
     static const GDBusInterfaceVTable &interfaceVTable()
@@ -252,6 +279,31 @@ private:
         return G_SOURCE_REMOVE;
     }
 
+    static GVariant *secretReply()
+    {
+        // The fixture stores the Base64 encoding of the byte string "secret".
+        constexpr char EncodedSecret[] = "c2VjcmV0";
+        GVariant *parameters = g_variant_new_fixed_array(
+            G_VARIANT_TYPE_BYTE, nullptr, 0, sizeof(guint8));
+        GVariant *value = g_variant_new_fixed_array(
+            G_VARIANT_TYPE_BYTE, EncodedSecret, sizeof(EncodedSecret) - 1, sizeof(guint8));
+        GVariant *secret = g_variant_new(
+            "(o@ay@ays)", SessionPath, parameters, value, "text/plain");
+
+        GVariantBuilder secrets;
+        g_variant_builder_init(&secrets, G_VARIANT_TYPE("a{o(oayays)}"));
+        g_variant_builder_add(&secrets, "{o@(oayays)}", ItemPath, secret);
+        return g_variant_new("(@a{o(oayays)})", g_variant_builder_end(&secrets));
+    }
+
+    static gboolean completeDeferredGetSecrets(gpointer userData)
+    {
+        auto *invocation = G_DBUS_METHOD_INVOCATION(userData);
+        g_dbus_method_invocation_return_value(invocation, secretReply());
+        g_object_unref(invocation);
+        return G_SOURCE_REMOVE;
+    }
+
     static void methodCall(GDBusConnection *connection,
                            const gchar *,
                            const gchar *objectPath,
@@ -262,6 +314,72 @@ private:
                            gpointer userData)
     {
         auto *self = static_cast<SecretServiceDbusMock *>(userData);
+
+        if (g_str_equal(interfaceName, SessionInterface)
+            && g_str_equal(methodName, "Close")) {
+            g_dbus_method_invocation_return_value(invocation, g_variant_new("()"));
+            return;
+        }
+
+        if (g_str_equal(interfaceName, ServiceInterface)
+            && g_str_equal(methodName, "OpenSession")) {
+            ++self->m_openSessionCalls;
+            // The plain transfer algorithm has empty-string input and output.
+            g_dbus_method_invocation_return_value(
+                invocation, g_variant_new("(vo)", g_variant_new_string(""), SessionPath));
+            return;
+        }
+
+        if (g_str_equal(interfaceName, ServiceInterface)
+            && g_str_equal(methodName, "GetSecrets")) {
+            ++self->m_getSecretsCalls;
+            if (self->m_lockItemDuringGetSecrets && !self->m_itemLockedDuringGetSecrets) {
+                self->m_itemLockedDuringGetSecrets = true;
+
+                GVariantBuilder changedProperties;
+                GVariantBuilder invalidatedProperties;
+                g_variant_builder_init(&changedProperties, G_VARIANT_TYPE("a{sv}"));
+                g_variant_builder_add(&changedProperties, "{sv}", "Locked",
+                                      g_variant_new_boolean(TRUE));
+                g_variant_builder_init(&invalidatedProperties, G_VARIANT_TYPE("as"));
+                GError *signalError = nullptr;
+                const gboolean emitted = g_dbus_connection_emit_signal(
+                    connection,
+                    nullptr,
+                    ItemPath,
+                    "org.freedesktop.DBus.Properties",
+                    "PropertiesChanged",
+                    g_variant_new("(s@a{sv}@as)",
+                                  ItemInterface,
+                                  g_variant_builder_end(&changedProperties),
+                                  g_variant_builder_end(&invalidatedProperties)),
+                    &signalError);
+                if (!emitted) {
+                    g_dbus_method_invocation_return_gerror(invocation, signalError);
+                    g_clear_error(&signalError);
+                    return;
+                }
+                if (!g_dbus_connection_flush_sync(connection, nullptr, &signalError)) {
+                    if (signalError) {
+                        g_dbus_method_invocation_return_gerror(invocation, signalError);
+                        g_clear_error(&signalError);
+                    } else {
+                        g_dbus_method_invocation_return_error(
+                            invocation, G_DBUS_ERROR, G_DBUS_ERROR_FAILED,
+                            "Could not flush the mock retrieval lock transition");
+                    }
+                    return;
+                }
+
+                // Let libsecret's main-context notification handler update the
+                // item's cached Locked property before the secret payload arrives.
+                g_timeout_add(50, &SecretServiceDbusMock::completeDeferredGetSecrets,
+                              g_object_ref(invocation));
+                return;
+            }
+            g_dbus_method_invocation_return_value(invocation, secretReply());
+            return;
+        }
 
         if (g_str_equal(interfaceName, ServiceInterface)
             && g_str_equal(methodName, "SearchItems")) {
@@ -281,6 +399,8 @@ private:
             if (self->m_lockSecondItemDuringFirstDelete) {
                 g_variant_builder_add(&unlocked, "o", ItemPath);
                 g_variant_builder_add(&unlocked, "o", SecondItemPath);
+            } else if (self->m_lockItemDuringGetSecrets) {
+                g_variant_builder_add(&unlocked, "o", ItemPath);
             } else {
                 g_variant_builder_add(&locked, "o", ItemPath);
             }
@@ -414,6 +534,8 @@ private:
             if (g_str_equal(propertyName, "Label"))
                 return g_variant_new_string("Asteria D-Bus integration fixture");
             if (g_str_equal(propertyName, "Locked")) {
+                if (self->m_lockItemDuringGetSecrets)
+                    return g_variant_new_boolean(self->m_itemLockedDuringGetSecrets);
                 if (!self->m_lockSecondItemDuringFirstDelete)
                     return g_variant_new_boolean(TRUE);
                 return g_variant_new_boolean(
@@ -434,6 +556,7 @@ private:
     GDBusConnection *m_connection = nullptr;
     GDBusNodeInfo *m_nodeInfo = nullptr;
     guint m_serviceRegistration = 0;
+    guint m_sessionRegistration = 0;
     guint m_itemRegistration = 0;
     guint m_secondItemRegistration = 0;
     guint m_promptRegistration = 0;
@@ -441,11 +564,15 @@ private:
     QString m_startError;
     bool m_dropOwnerOnSearch = false;
     bool m_lockSecondItemDuringFirstDelete = false;
+    bool m_lockItemDuringGetSecrets = false;
+    bool m_itemLockedDuringGetSecrets = false;
     QByteArray m_lockedItemPath;
     int m_searchCalls = 0;
     int m_unlockCalls = 0;
     int m_promptCalls = 0;
     int m_deleteCalls = 0;
+    int m_openSessionCalls = 0;
+    int m_getSecretsCalls = 0;
 };
 
 } // namespace
@@ -531,6 +658,30 @@ private Q_SLOTS:
         QCOMPARE(service.unlockCalls(), 1);
         QCOMPARE(service.promptCalls(), 1);
         QCOMPARE(service.deleteCalls(), 1);
+    }
+
+    void lockTransitionDuringSecretRetrievalClearsOutput()
+    {
+        SecretServiceDbusMock service(g_test_dbus_get_bus_address(m_bus),
+                                      false, false, true);
+        QVERIFY2(service.isReady(), qPrintable(service.startError()));
+
+        SecretServiceStore store;
+        const QString identifier = QString::fromLatin1(SecretIdentifier);
+        QString error;
+        QByteArray recovered("stale output must be cleared");
+        bool readSucceeded = true;
+
+        runWorkerWhileDispatchingDbus([&] {
+            readSucceeded = store.secret(identifier, {}, &recovered, &error);
+        });
+
+        QVERIFY(!readSucceeded);
+        QVERIFY(recovered.isEmpty());
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(service.searchCalls(), 1);
+        QCOMPARE(service.openSessionCalls(), 1);
+        QCOMPARE(service.getSecretsCalls(), 1);
     }
 
     void serviceOwnerLossDuringSearchIsAProviderError()
