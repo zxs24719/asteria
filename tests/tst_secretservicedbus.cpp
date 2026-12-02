@@ -205,6 +205,25 @@ private:
             g_error_free(error);
     }
 
+    static gboolean emitCancelledPromptCompletion(gpointer userData)
+    {
+        auto *connection = G_DBUS_CONNECTION(userData);
+        GVariantBuilder resultBuilder;
+        g_variant_builder_init(&resultBuilder, G_VARIANT_TYPE("ao"));
+        GVariant *result = g_variant_new_variant(g_variant_builder_end(&resultBuilder));
+        GError *error = nullptr;
+        g_dbus_connection_emit_signal(
+            connection,
+            nullptr,
+            PromptPath,
+            PromptInterface,
+            "Completed",
+            g_variant_new("(b@v)", TRUE, result),
+            &error);
+        g_clear_error(&error);
+        return G_SOURCE_REMOVE;
+    }
+
     static void methodCall(GDBusConnection *connection,
                            const gchar *,
                            const gchar *,
@@ -254,26 +273,13 @@ private:
         if (g_str_equal(interfaceName, PromptInterface)
             && g_str_equal(methodName, "Prompt")) {
             ++self->m_promptCalls;
-
-            GVariantBuilder resultBuilder;
-            g_variant_builder_init(&resultBuilder, G_VARIANT_TYPE("ao"));
-            GVariant *result = g_variant_new_variant(g_variant_builder_end(&resultBuilder));
-            GError *error = nullptr;
-            const gboolean emitted = g_dbus_connection_emit_signal(
-                connection,
-                nullptr,
-                PromptPath,
-                PromptInterface,
-                "Completed",
-                g_variant_new("(b@v)", TRUE, result),
-                &error);
-            if (!emitted) {
-                g_dbus_method_invocation_return_gerror(invocation, error);
-                g_clear_error(&error);
-                return;
-            }
-
             g_dbus_method_invocation_return_value(invocation, g_variant_new("()"));
+            // Complete the prompt after its method reply, matching the
+            // asynchronous Prompt/Completed sequence of a real Secret Service.
+            g_idle_add_full(G_PRIORITY_DEFAULT_IDLE,
+                            &SecretServiceDbusMock::emitCancelledPromptCompletion,
+                            g_object_ref(connection),
+                            g_object_unref);
             return;
         }
 
