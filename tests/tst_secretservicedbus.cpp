@@ -3,7 +3,12 @@
 #include <QByteArray>
 #include <QTest>
 
+// GLib's GDBus introspection structs expose a member named "signals".
+// Qt defines that token as a keyword-like macro, so shield GLib's headers.
+#pragma push_macro("signals")
+#undef signals
 #include <gio/gio.h>
+#pragma pop_macro("signals")
 
 #include <atomic>
 #include <chrono>
