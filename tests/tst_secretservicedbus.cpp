@@ -105,10 +105,12 @@ public:
     explicit SecretServiceDbusMock(const char *busAddress,
                                    bool dropOwnerOnSearch = false,
                                    bool lockSecondItemDuringFirstDelete = false,
-                                   bool lockItemDuringGetSecrets = false)
+                                   bool lockItemDuringGetSecrets = false,
+                                   bool provideUnlockedSecret = false)
         : m_dropOwnerOnSearch(dropOwnerOnSearch),
           m_lockSecondItemDuringFirstDelete(lockSecondItemDuringFirstDelete),
-          m_lockItemDuringGetSecrets(lockItemDuringGetSecrets)
+          m_lockItemDuringGetSecrets(lockItemDuringGetSecrets),
+          m_provideUnlockedSecret(provideUnlockedSecret)
     {
         GError *error = nullptr;
         m_connection = g_dbus_connection_new_for_address_sync(
@@ -399,7 +401,7 @@ private:
             if (self->m_lockSecondItemDuringFirstDelete) {
                 g_variant_builder_add(&unlocked, "o", ItemPath);
                 g_variant_builder_add(&unlocked, "o", SecondItemPath);
-            } else if (self->m_lockItemDuringGetSecrets) {
+            } else if (self->m_lockItemDuringGetSecrets || self->m_provideUnlockedSecret) {
                 g_variant_builder_add(&unlocked, "o", ItemPath);
             } else {
                 g_variant_builder_add(&locked, "o", ItemPath);
@@ -534,7 +536,7 @@ private:
             if (g_str_equal(propertyName, "Label"))
                 return g_variant_new_string("Asteria D-Bus integration fixture");
             if (g_str_equal(propertyName, "Locked")) {
-                if (self->m_lockItemDuringGetSecrets)
+                if (self->m_lockItemDuringGetSecrets || self->m_provideUnlockedSecret)
                     return g_variant_new_boolean(self->m_itemLockedDuringGetSecrets);
                 if (!self->m_lockSecondItemDuringFirstDelete)
                     return g_variant_new_boolean(TRUE);
@@ -565,6 +567,7 @@ private:
     bool m_dropOwnerOnSearch = false;
     bool m_lockSecondItemDuringFirstDelete = false;
     bool m_lockItemDuringGetSecrets = false;
+    bool m_provideUnlockedSecret = false;
     bool m_itemLockedDuringGetSecrets = false;
     QByteArray m_lockedItemPath;
     int m_searchCalls = 0;
@@ -660,6 +663,31 @@ private Q_SLOTS:
         QCOMPARE(service.deleteCalls(), 1);
     }
 
+    void unlockedSecretRetrievalReturnsDecodedSecret()
+    {
+        SecretServiceDbusMock service(g_test_dbus_get_bus_address(m_bus),
+                                      false, false, false, true);
+        QVERIFY2(service.isReady(), qPrintable(service.startError()));
+
+        SecretServiceStore store;
+        const QString identifier = QString::fromLatin1(SecretIdentifier);
+        QString error;
+        QByteArray recovered("stale output must be cleared");
+        bool readSucceeded = false;
+
+        runWorkerWhileDispatchingDbus([&] {
+            readSucceeded = store.secret(identifier, {}, &recovered, &error);
+        });
+
+        QVERIFY2(readSucceeded, qPrintable(error));
+        QVERIFY(error.isEmpty());
+        QCOMPARE(recovered, QByteArray("secret"));
+        QCOMPARE(service.searchCalls(), 1);
+        QCOMPARE(service.openSessionCalls(), 1);
+        QCOMPARE(service.getSecretsCalls(), 1);
+        QCOMPARE(service.deleteCalls(), 0);
+    }
+
     void lockTransitionDuringSecretRetrievalClearsOutput()
     {
         SecretServiceDbusMock service(g_test_dbus_get_bus_address(m_bus),
@@ -678,10 +706,11 @@ private Q_SLOTS:
 
         QVERIFY(!readSucceeded);
         QVERIFY(recovered.isEmpty());
-        QVERIFY(!error.isEmpty());
+        QVERIFY(error.contains(QStringLiteral("still locked")));
         QCOMPARE(service.searchCalls(), 1);
         QCOMPARE(service.openSessionCalls(), 1);
         QCOMPARE(service.getSecretsCalls(), 1);
+        QCOMPARE(service.deleteCalls(), 0);
     }
 
     void serviceOwnerLossDuringSearchIsAProviderError()
