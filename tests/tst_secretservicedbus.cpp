@@ -313,11 +313,15 @@ private:
         if (g_str_equal(interfaceName, ItemInterface)
             && g_str_equal(methodName, "Delete")) {
             ++self->m_deleteCalls;
-            if (self->m_lockSecondItemDuringFirstDelete
-                && g_str_equal(objectPath, ItemPath)) {
-                // Re-lock the second matching item while the first delete
-                // call is in flight. libsecret processes this property
-                // notification before the synchronous Delete call returns.
+            if (self->m_lockSecondItemDuringFirstDelete && self->m_deleteCalls == 1) {
+                // Secret Service does not guarantee search-result ordering.
+                // Re-lock whichever matching item was not selected by the
+                // first Delete call, regardless of which path libsecret visits first.
+                const char *lockedItemPath = g_str_equal(objectPath, ItemPath)
+                                                 ? SecondItemPath
+                                                 : ItemPath;
+                self->m_lockedItemPath = QByteArray(lockedItemPath);
+
                 GVariantBuilder changedProperties;
                 GVariantBuilder invalidatedProperties;
                 g_variant_builder_init(&changedProperties, G_VARIANT_TYPE("a{sv}"));
@@ -328,7 +332,7 @@ private:
                 const gboolean emitted = g_dbus_connection_emit_signal(
                     connection,
                     nullptr,
-                    SecondItemPath,
+                    lockedItemPath,
                     "org.freedesktop.DBus.Properties",
                     "PropertiesChanged",
                     g_variant_new("(s@a{sv}@as)",
@@ -353,7 +357,7 @@ private:
 
     static GVariant *getProperty(GDBusConnection *,
                                  const gchar *,
-                                 const gchar *,
+                                 const gchar *objectPath,
                                  const gchar *interfaceName,
                                  const gchar *propertyName,
                                  GError **error,
@@ -379,7 +383,9 @@ private:
             if (g_str_equal(propertyName, "Label"))
                 return g_variant_new_string("Asteria D-Bus integration fixture");
             if (g_str_equal(propertyName, "Locked"))
-                return g_variant_new_boolean(!self->m_lockSecondItemDuringFirstDelete);
+                return g_variant_new_boolean(
+                    !self->m_lockedItemPath.isEmpty()
+                    && self->m_lockedItemPath == QByteArray(objectPath));
             if (g_str_equal(propertyName, "Created")
                 || g_str_equal(propertyName, "Modified"))
                 return g_variant_new_uint64(1);
@@ -401,6 +407,7 @@ private:
     QString m_startError;
     bool m_dropOwnerOnSearch = false;
     bool m_lockSecondItemDuringFirstDelete = false;
+    QByteArray m_lockedItemPath;
     int m_searchCalls = 0;
     int m_unlockCalls = 0;
     int m_promptCalls = 0;
