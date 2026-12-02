@@ -1,0 +1,60 @@
+#include "SecretStore.h"
+
+#include <QTemporaryDir>
+#include <QTest>
+
+class tst_SecretServiceProviderLoss final : public QObject
+{
+    Q_OBJECT
+
+private:
+    QTemporaryDir m_directory;
+    QByteArray m_previousSessionBusAddress;
+    bool m_hadSessionBusAddress = false;
+
+private Q_SLOTS:
+    void initTestCase()
+    {
+        QVERIFY(m_directory.isValid());
+
+        m_hadSessionBusAddress = qEnvironmentVariableIsSet("DBUS_SESSION_BUS_ADDRESS");
+        m_previousSessionBusAddress = qgetenv("DBUS_SESSION_BUS_ADDRESS");
+
+        const QByteArray unavailableAddress =
+            QByteArrayLiteral("unix:path=")
+            + m_directory.filePath(QStringLiteral("unavailable-session-bus.sock")).toUtf8();
+        QVERIFY(qputenv("DBUS_SESSION_BUS_ADDRESS", unavailableAddress));
+    }
+
+    void cleanupTestCase()
+    {
+        if (m_hadSessionBusAddress)
+            qputenv("DBUS_SESSION_BUS_ADDRESS", m_previousSessionBusAddress);
+        else
+            qunsetenv("DBUS_SESSION_BUS_ADDRESS");
+    }
+
+    void unavailableSessionBusFailsClosedForEveryOperation()
+    {
+        SecretServiceStore store;
+        const QString identifier = QStringLiteral("account/provider-loss-test/password");
+        QString error;
+
+        QByteArray recovered("stale output must be cleared");
+        QVERIFY(!store.secret(identifier, {}, &recovered, &error));
+        QVERIFY(recovered.isEmpty());
+        QVERIFY(!error.isEmpty());
+        QVERIFY(error != QStringLiteral("The secret was not found in the system keyring"));
+
+        error.clear();
+        QVERIFY(!store.setSecret(identifier, QByteArray("test-only credential"), {}, &error));
+        QVERIFY(!error.isEmpty());
+
+        error.clear();
+        QVERIFY(!store.removeSecret(identifier, {}, &error));
+        QVERIFY(!error.isEmpty());
+    }
+};
+
+QTEST_GUILESS_MAIN(tst_SecretServiceProviderLoss)
+#include "tst_secretserviceproviderloss.moc"

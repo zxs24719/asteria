@@ -227,3 +227,11 @@ This file records verified repository work so a later development session can re
 - Verified the marker proves the child reached the partial-write/flush point, while the original vault file remains byte-for-byte unchanged and its stored secret remains readable.
 - Verified a normal subsequent secret update still commits and reads back successfully after the simulated interruption. The test does not assume that Qt retains its temporary staging file after process exit.
 - Updated the Roadmap, feature ledger and secret-storage design. This tests process termination before atomic commit; it does not claim durability against hardware failure or sudden power loss.
+
+
+### P1: GNU/Linux Secret Service provider-loss regression
+
+- Added a dedicated integration test that points the test process at a deliberately unavailable D-Bus session-bus socket.
+- Verified that Secret Service lookup, storage and removal all fail with explicit provider errors; failed lookup clears pre-existing output and is not collapsed into the "secret not found" condition used for a normal absent credential.
+- Registered the test only on GNU/Linux and linked it to the real libsecret adapter, libsodium and Qt Test. No live keyring service or user desktop session is required.
+- Updated the Roadmap, feature ledger and secret-storage design. Locked collections, cancelled unlock prompts and service-owner loss during an in-flight operation remain separate coverage gaps.

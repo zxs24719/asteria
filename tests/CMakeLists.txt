@@ -72,6 +72,22 @@ target_include_directories(tst_secretstoremigration PRIVATE ../src)
 target_link_libraries(tst_secretstoremigration PRIVATE Qt6::Core Qt6::Test PkgConfig::SODIUM)
 add_test(NAME secret-store-migration COMMAND tst_secretstoremigration)
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    qt_add_executable(tst_secretserviceproviderloss
+        tst_secretserviceproviderloss.cpp
+        ../src/SecretServiceStore.cpp
+        ../src/SecretStore.h
+    )
+    target_include_directories(tst_secretserviceproviderloss PRIVATE ../src)
+    target_link_libraries(tst_secretserviceproviderloss PRIVATE
+        Qt6::Core
+        Qt6::Test
+        PkgConfig::LIBSECRET
+        PkgConfig::SODIUM
+    )
+    add_test(NAME secret-service-provider-loss COMMAND tst_secretserviceproviderloss)
+endif()
+
 
 qt_add_executable(tst_connectionpreferences
     tst_connectionpreferences.cpp
