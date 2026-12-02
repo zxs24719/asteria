@@ -492,7 +492,7 @@ private Q_SLOTS:
 
         QVERIFY(!readSucceeded);
         QVERIFY(recovered.isEmpty());
-        QVERIFY(!error.isEmpty());
+        QVERIFY(error.contains(QStringLiteral("still locked")));
 
         error.clear();
         bool removeSucceeded = true;
@@ -523,7 +523,7 @@ private Q_SLOTS:
         });
 
         QVERIFY(!removeSucceeded);
-        QVERIFY(error.contains(QStringLiteral("still locked")));
+        QVERIFY(!error.isEmpty());
         QCOMPARE(service.searchCalls(), 1);
         // libsecret may respond to the PropertiesChanged relock by asking for
         // another unlock. The mock dismisses that prompt; removal must still

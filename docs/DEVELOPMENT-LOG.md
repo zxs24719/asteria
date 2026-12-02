@@ -328,3 +328,6 @@ This file records verified repository work so a later development session can re
 - The third CI run built successfully and passed 12 of 13 tests. The relock scenario reached one post-transition unlock/prompt request and no second delete, but the returned cancellation error did not contain the adapter's literal `still locked` phrase.
 - Relaxed only the message wording assertion: the test now requires a non-empty error, one unlock request, one dismissed prompt and exactly one delete call. It continues to require the overall removal operation to fail.
 - Updated the Roadmap, feature ledger and secret-storage design to make clear that this assertion is not yet CI-verified and does not change the fail-closed requirement.
+
+
+- Follow-up review caught that the first wording-only edit had changed the earlier single-item lookup assertion instead of the multi-item removal assertion. Restored the stricter lookup assertion and applied the non-empty-error check specifically to the relock-during-removal test; the test still asserts one unlock prompt, one delete and overall failure.
