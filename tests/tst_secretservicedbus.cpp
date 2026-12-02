@@ -1,0 +1,446 @@
+#include "SecretStore.h"
+
+#include <QByteArray>
+#include <QTest>
+
+#include <gio/gio.h>
+
+#include <atomic>
+#include <chrono>
+#include <thread>
+
+namespace {
+
+constexpr char ServicePath[] = "/org/freedesktop/secrets";
+constexpr char ItemPath[] = "/org/freedesktop/secrets/collection/test/1";
+constexpr char PromptPath[] = "/org/freedesktop/secrets/prompt/test";
+constexpr char ServiceInterface[] = "org.freedesktop.Secret.Service";
+constexpr char ItemInterface[] = "org.freedesktop.Secret.Item";
+constexpr char PromptInterface[] = "org.freedesktop.Secret.Prompt";
+constexpr char SecretIdentifier[] = "dbus-test/account/password";
+
+const char IntrospectionXml[] = R"XML(
+<node>
+  <interface name="org.freedesktop.Secret.Service">
+    <method name="SearchItems">
+      <arg name="attributes" type="a{ss}" direction="in"/>
+      <arg name="unlocked" type="ao" direction="out"/>
+      <arg name="locked" type="ao" direction="out"/>
+    </method>
+    <method name="Unlock">
+      <arg name="objects" type="ao" direction="in"/>
+      <arg name="unlocked" type="ao" direction="out"/>
+      <arg name="prompt" type="o" direction="out"/>
+    </method>
+    <property name="Collections" type="ao" access="read"/>
+  </interface>
+  <interface name="org.freedesktop.Secret.Item">
+    <method name="Delete">
+      <arg name="prompt" type="o" direction="out"/>
+    </method>
+    <property name="Attributes" type="a{ss}" access="read"/>
+    <property name="Label" type="s" access="read"/>
+    <property name="Locked" type="b" access="read"/>
+    <property name="Created" type="t" access="read"/>
+    <property name="Modified" type="t" access="read"/>
+  </interface>
+  <interface name="org.freedesktop.Secret.Prompt">
+    <method name="Prompt">
+      <arg name="window-id" type="s" direction="in"/>
+    </method>
+    <method name="Dismiss"/>
+    <signal name="Completed">
+      <arg name="dismissed" type="b"/>
+      <arg name="result" type="v"/>
+    </signal>
+  </interface>
+</node>
+)XML";
+
+void runWorkerWhileDispatchingDbus(const std::function<void()> &operation)
+{
+    std::atomic_bool finished = false;
+    std::thread worker([&operation, &finished] {
+        operation();
+        finished.store(true, std::memory_order_release);
+    });
+
+    // The mock service is registered on this thread's default GLib context.
+    // The blocking libsecret operation runs on a worker, while this loop
+    // dispatches the mock service's D-Bus method/property callbacks.
+    while (!finished.load(std::memory_order_acquire)) {
+        g_main_context_iteration(nullptr, FALSE);
+        if (!finished.load(std::memory_order_acquire))
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    worker.join();
+}
+
+class SecretServiceDbusMock final
+{
+public:
+    explicit SecretServiceDbusMock(const char *busAddress, bool dropOwnerOnSearch = false)
+        : m_dropOwnerOnSearch(dropOwnerOnSearch)
+    {
+        GError *error = nullptr;
+        m_connection = g_dbus_connection_new_for_address_sync(
+            busAddress,
+            static_cast<GDBusConnectionFlags>(
+                G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_CLIENT
+                | G_DBUS_CONNECTION_FLAGS_MESSAGE_BUS_CONNECTION),
+            nullptr,
+            nullptr,
+            &error);
+        if (!m_connection) {
+            setStartError(error, QStringLiteral("Could not connect mock Secret Service to test bus"));
+            return;
+        }
+        g_dbus_connection_set_exit_on_close(m_connection, FALSE);
+
+        GVariant *nameReply = g_dbus_connection_call_sync(
+            m_connection,
+            "org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "RequestName",
+            g_variant_new("(su)", "org.freedesktop.secrets", 0u),
+            G_VARIANT_TYPE("(u)"),
+            G_DBUS_CALL_FLAGS_NONE,
+            -1,
+            nullptr,
+            &error);
+        if (!nameReply) {
+            setStartError(error, QStringLiteral("Could not own the Secret Service bus name"));
+            return;
+        }
+        guint32 nameResult = 0;
+        g_variant_get(nameReply, "(u)", &nameResult);
+        g_variant_unref(nameReply);
+        if (nameResult != 1u && nameResult != 4u) {
+            m_startError = QStringLiteral("The test bus did not grant the Secret Service name");
+            return;
+        }
+
+        m_nodeInfo = g_dbus_node_info_new_for_xml(IntrospectionXml, &error);
+        if (!m_nodeInfo) {
+            setStartError(error, QStringLiteral("Could not parse mock Secret Service introspection"));
+            return;
+        }
+
+        m_serviceRegistration = registerObject(ServicePath, ServiceInterface, &error);
+        if (!m_serviceRegistration) {
+            setStartError(error, QStringLiteral("Could not register mock Secret Service object"));
+            return;
+        }
+        m_itemRegistration = registerObject(ItemPath, ItemInterface, &error);
+        if (!m_itemRegistration) {
+            setStartError(error, QStringLiteral("Could not register mock Secret Item object"));
+            return;
+        }
+        m_promptRegistration = registerObject(PromptPath, PromptInterface, &error);
+        if (!m_promptRegistration) {
+            setStartError(error, QStringLiteral("Could not register mock Secret Prompt object"));
+            return;
+        }
+    }
+
+    ~SecretServiceDbusMock()
+    {
+        if (m_connection && !g_dbus_connection_is_closed(m_connection)) {
+            if (m_serviceRegistration)
+                g_dbus_connection_unregister_object(m_connection, m_serviceRegistration);
+            if (m_itemRegistration)
+                g_dbus_connection_unregister_object(m_connection, m_itemRegistration);
+            if (m_promptRegistration)
+                g_dbus_connection_unregister_object(m_connection, m_promptRegistration);
+
+            GError *error = nullptr;
+            g_dbus_connection_close_sync(m_connection, nullptr, &error);
+            g_clear_error(&error);
+        }
+        if (m_connection)
+            g_object_unref(m_connection);
+        if (m_nodeInfo)
+            g_dbus_node_info_unref(m_nodeInfo);
+    }
+
+    bool isReady() const { return m_startError.isEmpty() && m_connection != nullptr; }
+    QString startError() const { return m_startError; }
+    int searchCalls() const { return m_searchCalls; }
+    int unlockCalls() const { return m_unlockCalls; }
+    int promptCalls() const { return m_promptCalls; }
+    int deleteCalls() const { return m_deleteCalls; }
+
+private:
+    static const GDBusInterfaceVTable &interfaceVTable()
+    {
+        static const GDBusInterfaceVTable table = {
+            &SecretServiceDbusMock::methodCall,
+            &SecretServiceDbusMock::getProperty,
+            nullptr,
+            {nullptr}
+        };
+        return table;
+    }
+
+    guint registerObject(const char *path, const char *interfaceName, GError **error)
+    {
+        GDBusInterfaceInfo *interfaceInfo =
+            g_dbus_node_info_lookup_interface(m_nodeInfo, interfaceName);
+        if (!interfaceInfo) {
+            g_set_error(error, G_DBUS_ERROR, G_DBUS_ERROR_UNKNOWN_INTERFACE,
+                        "The mock interface %s is missing", interfaceName);
+            return 0;
+        }
+
+        return g_dbus_connection_register_object(
+            m_connection, path, interfaceInfo, &interfaceVTable(), this, nullptr, error);
+    }
+
+    void setStartError(GError *error, const QString &fallback)
+    {
+        m_startError = error ? QString::fromUtf8(error->message) : fallback;
+        if (error)
+            g_error_free(error);
+    }
+
+    static void methodCall(GDBusConnection *connection,
+                           const gchar *,
+                           const gchar *,
+                           const gchar *interfaceName,
+                           const gchar *methodName,
+                           GVariant *,
+                           GDBusMethodInvocation *invocation,
+                           gpointer userData)
+    {
+        auto *self = static_cast<SecretServiceDbusMock *>(userData);
+
+        if (g_str_equal(interfaceName, ServiceInterface)
+            && g_str_equal(methodName, "SearchItems")) {
+            ++self->m_searchCalls;
+            if (self->m_dropOwnerOnSearch) {
+                self->m_dropOwnerOnSearch = false;
+                // Deliberately do not answer this in-flight call. Closing the
+                // service connection makes the well-known name disappear.
+                g_dbus_connection_close(connection, nullptr, nullptr, nullptr);
+                return;
+            }
+
+            GVariantBuilder unlocked;
+            GVariantBuilder locked;
+            g_variant_builder_init(&unlocked, G_VARIANT_TYPE("ao"));
+            g_variant_builder_init(&locked, G_VARIANT_TYPE("ao"));
+            g_variant_builder_add(&locked, "o", ItemPath);
+            g_dbus_method_invocation_return_value(
+                invocation,
+                g_variant_new("(@ao@ao)",
+                              g_variant_builder_end(&unlocked),
+                              g_variant_builder_end(&locked)));
+            return;
+        }
+
+        if (g_str_equal(interfaceName, ServiceInterface)
+            && g_str_equal(methodName, "Unlock")) {
+            ++self->m_unlockCalls;
+            GVariantBuilder unlocked;
+            g_variant_builder_init(&unlocked, G_VARIANT_TYPE("ao"));
+            g_dbus_method_invocation_return_value(
+                invocation,
+                g_variant_new("(@aoo)", g_variant_builder_end(&unlocked), PromptPath));
+            return;
+        }
+
+        if (g_str_equal(interfaceName, PromptInterface)
+            && g_str_equal(methodName, "Prompt")) {
+            ++self->m_promptCalls;
+
+            GVariantBuilder resultBuilder;
+            g_variant_builder_init(&resultBuilder, G_VARIANT_TYPE("ao"));
+            GVariant *result = g_variant_new_variant(g_variant_builder_end(&resultBuilder));
+            GError *error = nullptr;
+            const gboolean emitted = g_dbus_connection_emit_signal(
+                connection,
+                nullptr,
+                PromptPath,
+                PromptInterface,
+                "Completed",
+                g_variant_new("(b@v)", TRUE, result),
+                &error);
+            if (!emitted) {
+                g_dbus_method_invocation_return_gerror(invocation, error);
+                g_clear_error(&error);
+                return;
+            }
+
+            g_dbus_method_invocation_return_value(invocation, g_variant_new("()"));
+            return;
+        }
+
+        if (g_str_equal(interfaceName, PromptInterface)
+            && g_str_equal(methodName, "Dismiss")) {
+            g_dbus_method_invocation_return_value(invocation, g_variant_new("()"));
+            return;
+        }
+
+        if (g_str_equal(interfaceName, ItemInterface)
+            && g_str_equal(methodName, "Delete")) {
+            ++self->m_deleteCalls;
+            g_dbus_method_invocation_return_value(invocation, g_variant_new("(o)", "/"));
+            return;
+        }
+
+        g_dbus_method_invocation_return_error(
+            invocation, G_DBUS_ERROR, G_DBUS_ERROR_UNKNOWN_METHOD,
+            "Unexpected mock Secret Service method: %s.%s", interfaceName, methodName);
+    }
+
+    static GVariant *getProperty(GDBusConnection *,
+                                 const gchar *,
+                                 const gchar *,
+                                 const gchar *interfaceName,
+                                 const gchar *propertyName,
+                                 GError **error,
+                                 gpointer userData)
+    {
+        auto *self = static_cast<SecretServiceDbusMock *>(userData);
+
+        if (g_str_equal(interfaceName, ServiceInterface)
+            && g_str_equal(propertyName, "Collections")) {
+            GVariantBuilder collections;
+            g_variant_builder_init(&collections, G_VARIANT_TYPE("ao"));
+            return g_variant_builder_end(&collections);
+        }
+
+        if (g_str_equal(interfaceName, ItemInterface)) {
+            if (g_str_equal(propertyName, "Attributes")) {
+                GVariantBuilder attributes;
+                g_variant_builder_init(&attributes, G_VARIANT_TYPE("a{ss}"));
+                g_variant_builder_add(&attributes, "{ss}", "identifier",
+                                      self->m_identifier.constData());
+                return g_variant_builder_end(&attributes);
+            }
+            if (g_str_equal(propertyName, "Label"))
+                return g_variant_new_string("Asteria D-Bus integration fixture");
+            if (g_str_equal(propertyName, "Locked"))
+                return g_variant_new_boolean(TRUE);
+            if (g_str_equal(propertyName, "Created")
+                || g_str_equal(propertyName, "Modified"))
+                return g_variant_new_uint64(1);
+        }
+
+        g_set_error(error, G_DBUS_ERROR, G_DBUS_ERROR_UNKNOWN_PROPERTY,
+                    "Unexpected mock Secret Service property: %s.%s",
+                    interfaceName, propertyName);
+        return nullptr;
+    }
+
+    GDBusConnection *m_connection = nullptr;
+    GDBusNodeInfo *m_nodeInfo = nullptr;
+    guint m_serviceRegistration = 0;
+    guint m_itemRegistration = 0;
+    guint m_promptRegistration = 0;
+    QByteArray m_identifier = QByteArray(SecretIdentifier);
+    QString m_startError;
+    bool m_dropOwnerOnSearch = false;
+    int m_searchCalls = 0;
+    int m_unlockCalls = 0;
+    int m_promptCalls = 0;
+    int m_deleteCalls = 0;
+};
+
+} // namespace
+
+class tst_SecretServiceDbus final : public QObject
+{
+    Q_OBJECT
+
+private:
+    GTestDBus *m_bus = nullptr;
+
+private Q_SLOTS:
+    void initTestCase()
+    {
+        m_bus = g_test_dbus_new(G_TEST_DBUS_NONE);
+        QVERIFY(m_bus);
+        g_test_dbus_up(m_bus);
+        QVERIFY(g_test_dbus_get_bus_address(m_bus));
+    }
+
+    void cleanupTestCase()
+    {
+        if (m_bus) {
+            g_test_dbus_down(m_bus);
+            g_object_unref(m_bus);
+            m_bus = nullptr;
+        }
+    }
+
+    void cancelledUnlockPromptKeepsLookupAndRemovalFailClosed()
+    {
+        SecretServiceDbusMock service(g_test_dbus_get_bus_address(m_bus));
+        QVERIFY2(service.isReady(), qPrintable(service.startError()));
+
+        SecretServiceStore store;
+        const QString identifier = QString::fromLatin1(SecretIdentifier);
+        QString error;
+        QByteArray recovered("stale output must be cleared");
+        bool readSucceeded = true;
+
+        runWorkerWhileDispatchingDbus([&] {
+            readSucceeded = store.secret(identifier, {}, &recovered, &error);
+        });
+
+        QVERIFY(!readSucceeded);
+        QVERIFY(recovered.isEmpty());
+        QVERIFY(error.contains(QStringLiteral("still locked")));
+
+        error.clear();
+        bool removeSucceeded = true;
+        runWorkerWhileDispatchingDbus([&] {
+            removeSucceeded = store.removeSecret(identifier, {}, &error);
+        });
+
+        QVERIFY(!removeSucceeded);
+        QVERIFY(error.contains(QStringLiteral("still locked")));
+        QCOMPARE(service.searchCalls(), 2);
+        QCOMPARE(service.unlockCalls(), 2);
+        QCOMPARE(service.promptCalls(), 2);
+        QCOMPARE(service.deleteCalls(), 0);
+    }
+
+    void serviceOwnerLossDuringSearchIsAProviderError()
+    {
+        SecretServiceDbusMock service(g_test_dbus_get_bus_address(m_bus), true);
+        QVERIFY2(service.isReady(), qPrintable(service.startError()));
+
+        SecretServiceStore store;
+        const QString identifier = QString::fromLatin1(SecretIdentifier);
+        QString error;
+        QByteArray recovered("stale output must be cleared");
+        bool readSucceeded = true;
+
+        runWorkerWhileDispatchingDbus([&] {
+            readSucceeded = store.secret(identifier, {}, &recovered, &error);
+        });
+
+        QVERIFY(!readSucceeded);
+        QVERIFY(recovered.isEmpty());
+        QVERIFY(!error.isEmpty());
+        QVERIFY(error != QStringLiteral("The secret was not found in the system keyring"));
+
+        error.clear();
+        bool removeSucceeded = true;
+        runWorkerWhileDispatchingDbus([&] {
+            removeSucceeded = store.removeSecret(identifier, {}, &error);
+        });
+
+        QVERIFY(!removeSucceeded);
+        QVERIFY(!error.isEmpty());
+        QVERIFY(error != QStringLiteral("The secret was not found in the system keyring"));
+        QCOMPARE(service.searchCalls(), 1);
+        QCOMPARE(service.deleteCalls(), 0);
+    }
+};
+
+QTEST_GUILESS_MAIN(tst_SecretServiceDbus)
+#include "tst_secretservicedbus.moc"

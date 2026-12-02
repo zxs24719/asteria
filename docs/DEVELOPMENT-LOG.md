@@ -2,6 +2,16 @@
 
 This file records verified repository work so a later development session can resume from the actual implementation state.
 
+## 2026-12-02
+
+### P1: Secret Service D-Bus prompt cancellation and provider owner-loss regressions
+
+- Added a private `GTestDBus`-backed Secret Service fixture and exercised the real libsecret search/unlock/prompt call path.
+- Simulated a dismissed unlock prompt with the Secret Service `Completed(dismissed=true)` signal. Verified lookup reports a still-locked item, clears stale output, and forgetting the credential does not invoke the item's `Delete` method.
+- Added an in-flight provider-loss case: the mock service drops its D-Bus connection while handling `SearchItems`. Lookup and subsequent removal both return explicit provider errors rather than a missing-credential result.
+- Registered the test only on GNU/Linux and added `dbus-daemon` to the CI environment for the isolated bus fixture. No live desktop keyring or user prompt is required.
+- Updated the Roadmap, feature ledger and secret-storage design. Live GNOME Keyring/KWallet/KeePassXC prompt behaviour and lock-state changes during retrieval/removal remain outstanding.
+
 ## 2026-12-01
 
 ### P1: GNU/Linux Secret Service account-password integration
