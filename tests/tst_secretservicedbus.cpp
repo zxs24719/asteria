@@ -244,6 +244,14 @@ private:
         return G_SOURCE_REMOVE;
     }
 
+    static gboolean completeDeferredDelete(gpointer userData)
+    {
+        auto *invocation = G_DBUS_METHOD_INVOCATION(userData);
+        g_dbus_method_invocation_return_value(invocation, g_variant_new("(o)", "/"));
+        g_object_unref(invocation);
+        return G_SOURCE_REMOVE;
+    }
+
     static void methodCall(GDBusConnection *connection,
                            const gchar *,
                            const gchar *objectPath,
@@ -349,6 +357,25 @@ private:
                     g_clear_error(&signalError);
                     return;
                 }
+
+                // Ensure the transition signal reaches the bus before the Delete
+                // reply. Defer that reply so the test's main context can dispatch
+                // PropertiesChanged and update libsecret's cached Locked property.
+                if (!g_dbus_connection_flush_sync(connection, nullptr, &signalError)) {
+                    if (signalError) {
+                        g_dbus_method_invocation_return_gerror(invocation, signalError);
+                        g_clear_error(&signalError);
+                    } else {
+                        g_dbus_method_invocation_return_error(
+                            invocation, G_DBUS_ERROR, G_DBUS_ERROR_FAILED,
+                            "Could not flush the mock lock transition");
+                    }
+                    return;
+                }
+
+                g_timeout_add(50, &SecretServiceDbusMock::completeDeferredDelete,
+                             g_object_ref(invocation));
+                return;
             }
             g_dbus_method_invocation_return_value(invocation, g_variant_new("(o)", "/"));
             return;

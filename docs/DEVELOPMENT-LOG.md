@@ -305,3 +305,11 @@ This file records verified repository work so a later development session can re
 - Checks lock state immediately before deleting each item and reports individual delete failures rather than collapsing them into "not found".
 - Added regression coverage for the shared missing/locked/unlocked state classifier and updated the Roadmap, feature ledger and secret-storage design.
 - This policy test does not simulate a real desktop prompt being dismissed or a service-owner loss during deletion; those D-Bus integration cases remain outstanding.
+
+
+### P1: Make the Secret Service re-lock D-Bus regression deterministic
+
+- The first full CI run for the multi-item re-lock regression built successfully but failed that new test; the other 12 of 13 tests passed.
+- The failure showed the mock could return the first `Delete` reply before the test context dispatched `PropertiesChanged`, allowing the worker to inspect libsecret's still-cached unlocked state.
+- Updated the mock to flush the lock-transition signal and defer the first `Delete` reply, giving the main context time to apply the D-Bus property update before removal continues.
+- This is a test-fixture timing correction, not proof of the regression; CI must pass before the item is marked verified or merged.
