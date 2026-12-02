@@ -382,10 +382,13 @@ private:
             }
             if (g_str_equal(propertyName, "Label"))
                 return g_variant_new_string("Asteria D-Bus integration fixture");
-            if (g_str_equal(propertyName, "Locked"))
+            if (g_str_equal(propertyName, "Locked")) {
+                if (!self->m_lockSecondItemDuringFirstDelete)
+                    return g_variant_new_boolean(TRUE);
                 return g_variant_new_boolean(
                     !self->m_lockedItemPath.isEmpty()
                     && self->m_lockedItemPath == QByteArray(objectPath));
+            }
             if (g_str_equal(propertyName, "Created")
                 || g_str_equal(propertyName, "Modified"))
                 return g_variant_new_uint64(1);
