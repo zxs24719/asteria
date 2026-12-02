@@ -20,6 +20,13 @@ This file records verified repository work so a later development session can re
 - The test explicitly records the race boundary: the first deletion may already have succeeded, so the operation is not an all-or-nothing transaction if a collection becomes locked mid-removal.
 - Updated the Roadmap, feature ledger and secret-storage design. Lock transitions during secret retrieval and live desktop prompt behaviour remain outstanding.
 
+### P1: Keep the libsecret service alive while using searched items
+
+- The new multi-item removal D-Bus scenario exposed a libsecret critical assertion: after `secret_service_search_sync(nullptr, ...)` returned, a searched `SecretItem` could outlive the `SecretService` because the item retains only a weak service reference.
+- Both Secret Service lookup and removal now acquire an explicit service object and keep a `std::unique_ptr` owning reference until all returned items have been loaded, inspected and released.
+- This protects the normal unlocked delete path and the fallback per-item secret-load path from using an expired service object.
+- CI exposed this issue during the real Delete test; the updated service-lifetime fix is awaiting a fresh full build and Qt Test run.
+
 ## 2026-12-01
 
 ### P1: GNU/Linux Secret Service account-password integration
