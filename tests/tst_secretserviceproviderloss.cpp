@@ -52,6 +52,33 @@ private Q_SLOTS:
         QVERIFY(decoded.isEmpty());
     }
 
+    void base64EncoderWipesInputCopy()
+    {
+        const QByteArray original = QByteArray::fromHex("0062696e617279ff");
+        QByteArray plaintextCopy(original.constData(), original.size());
+        QByteArray encoded("previous encoded output");
+
+        QVERIFY(SecretServiceValue::encodeBase64AndWipeInput(plaintextCopy, &encoded));
+        QCOMPARE(encoded, original.toBase64());
+        QVERIFY(plaintextCopy.isEmpty());
+    }
+
+    void base64EncoderWipesInputWhenOutputIsUnavailable()
+    {
+        QByteArray plaintextCopy("temporary credential copy");
+
+        QVERIFY(!SecretServiceValue::encodeBase64AndWipeInput(plaintextCopy, nullptr));
+        QVERIFY(plaintextCopy.isEmpty());
+    }
+
+    void base64EncoderRejectsAliasedBuffersAndWipesInput()
+    {
+        QByteArray plaintextCopy("temporary credential copy");
+
+        QVERIFY(!SecretServiceValue::encodeBase64AndWipeInput(plaintextCopy, &plaintextCopy));
+        QVERIFY(plaintextCopy.isEmpty());
+    }
+
     void unavailableSessionBusFailsClosedForEveryOperation()
     {
         SecretServiceStore store;
