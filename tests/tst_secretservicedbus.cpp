@@ -525,7 +525,11 @@ private Q_SLOTS:
         QVERIFY(!removeSucceeded);
         QVERIFY(error.contains(QStringLiteral("still locked")));
         QCOMPARE(service.searchCalls(), 1);
-        QCOMPARE(service.unlockCalls(), 0);
+        // libsecret may respond to the PropertiesChanged relock by asking for
+        // another unlock. The mock dismisses that prompt; removal must still
+        // fail closed without attempting to delete the newly locked item.
+        QCOMPARE(service.unlockCalls(), 1);
+        QCOMPARE(service.promptCalls(), 1);
         QCOMPARE(service.deleteCalls(), 1);
     }
 

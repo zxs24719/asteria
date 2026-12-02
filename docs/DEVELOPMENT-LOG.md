@@ -313,3 +313,11 @@ This file records verified repository work so a later development session can re
 - The failure showed the mock could return the first `Delete` reply before the test context dispatched `PropertiesChanged`, allowing the worker to inspect libsecret's still-cached unlocked state.
 - Updated the mock to flush the lock-transition signal and defer the first `Delete` reply, giving the main context time to apply the D-Bus property update before removal continues.
 - This is a test-fixture timing correction, not proof of the regression; CI must pass before the item is marked verified or merged.
+
+
+### P1: Assert the observed Secret Service relock cancellation path
+
+- The second full CI run compiled successfully and passed 12 of 13 tests. The multi-item D-Bus case correctly failed closed after one deletion, but the assertion expected zero unlock requests and observed one.
+- libsecret may issue one additional `Unlock`/ `Prompt` exchange after it receives the relock notification. The mock's prompt is dismissed, and the removal operation returns the locked-item error without attempting a second `Delete`.
+- Updated the regression to assert exactly one unlock request, one cancelled prompt and one deletion, while retaining the critical no-second-delete and fail-closed assertions.
+- Updated the Roadmap, feature ledger and secret-storage design to record both CI outcomes and the revised expected protocol path. This latest assertion change is not yet CI-verified.
