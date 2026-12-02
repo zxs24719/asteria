@@ -251,3 +251,10 @@ This file records verified repository work so a later development session can re
 - Updated the GNU/Linux Secret Service write path to use the helper and wipe its Base64-encoded buffer immediately after the synchronous libsecret store call.
 - Added regression coverage for binary data, successful encoded output, wiped input copies, unavailable output and aliased buffers.
 - Updated the Roadmap, feature ledger and secret-storage design. This covers Asteria-owned temporary buffers only; it does not erase caller-owned data or make claims about libsecret/service-internal copies.
+
+
+### P1: Secret Service Base64 decode alias rejection
+
+- Hardened the internal decoder to reject an output pointer that aliases its encoded input, preventing the input from being cleared and then misinterpreted as a valid empty value.
+- The decoder continues to clear encoded input when no output buffer is supplied, and now has dedicated regression tests for both edge cases.
+- Updated the Roadmap, feature ledger and secret-storage design. This is a defensive helper-contract fix, not a claim that provider-side or caller-owned memory is erased.
