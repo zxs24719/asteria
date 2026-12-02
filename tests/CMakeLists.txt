@@ -86,6 +86,21 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         PkgConfig::SODIUM
     )
     add_test(NAME secret-service-provider-loss COMMAND tst_secretserviceproviderloss)
+
+    qt_add_executable(tst_secretservicedbus
+        tst_secretservicedbus.cpp
+        ../src/SecretServiceStore.cpp
+        ../src/SecretStore.h
+    )
+    target_include_directories(tst_secretservicedbus PRIVATE ../src)
+    target_link_libraries(tst_secretservicedbus PRIVATE
+        Qt6::Core
+        Qt6::Test
+        PkgConfig::LIBSECRET
+        PkgConfig::SODIUM
+    )
+    add_test(NAME secret-service-dbus COMMAND tst_secretservicedbus)
+    set_tests_properties(secret-service-dbus PROPERTIES TIMEOUT 30)
 endif()
 
 

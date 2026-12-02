@@ -8,6 +8,7 @@
 - A working TLS backend provided by the Qt/QXmpp build.
 - libsodium (development headers and library), used by the file-backed encrypted secret vault.
 - On GNU/Linux, libsecret development files (Freedesktop Secret Service adapter).
+- To run the GNU/Linux Secret Service D-Bus integration test, install `dbus-daemon`; CI installs it automatically. This is a test runtime dependency, not an application runtime dependency.
 
 QXmpp is a separate library dependency. Its source is at https://invent.kde.org/libraries/qxmpp/ and its API documentation is at https://doc.qxmpp.org/qxmpp-dev/.
 
