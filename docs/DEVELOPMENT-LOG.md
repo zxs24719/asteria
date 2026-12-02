@@ -4,6 +4,19 @@ This file records verified repository work so a later development session can re
 
 ## 2026-12-02
 
+### P1: Verify Secret Service re-locking during multi-item removal
+
+- PR #32 final revision `32883cbe341e2513fdadbc5e92b4a083058cdfe4` passed GitHub Actions run #46895322668 on Debian unstable with QXmpp 1.17.2. Dependency installation, configuration, full build and the complete Qt Test suite all succeeded.
+- The D-Bus regression proves that a lock transition signalled while the first of two matching items is being deleted is observed before a second `Delete` call. libsecret may request one further unlock/prompt exchange; the fixture dismisses it and removal fails closed.
+- PR #32 was squash-merged to `main` as `75a9d6a5da4261127a37a12793bc68baf82557a6`.
+- The race is not transactional: the first deletion may already have completed. Live desktop keyring prompt behaviour remains unverified.
+
+### P1: Add D-Bus coverage for a lock transition during secret retrieval
+
+- Extended the mock Secret Service with plain `OpenSession` and `GetSecrets` methods and a session `Close` endpoint so libsecret can perform a real secret-transfer exchange within the isolated test bus.
+- The new scenario starts with an unlocked item, emits `PropertiesChanged(Locked=true)` while `GetSecrets` is in flight, then returns a valid Base64 secret payload only after the signal has been flushed and dispatched.
+- The regression asserts lookup fails, caller output is cleared and the expected session/secret-transfer methods were exercised. Full CI validation is pending.
+
 ### P1: Secret Service D-Bus prompt cancellation and provider owner-loss regressions
 
 - Added a private `GTestDBus`-backed Secret Service fixture and exercised the real libsecret search/unlock/prompt call path.
