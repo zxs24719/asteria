@@ -55,7 +55,7 @@ private Q_SLOTS:
     void base64EncoderWipesInputCopy()
     {
         const QByteArray original = QByteArray::fromHex("0062696e617279ff");
-        QByteArray plaintextCopy = original;
+        QByteArray plaintextCopy(original.constData(), original.size());
         QByteArray encoded("previous encoded output");
 
         QVERIFY(SecretServiceValue::encodeBase64AndWipeInput(plaintextCopy, &encoded));
