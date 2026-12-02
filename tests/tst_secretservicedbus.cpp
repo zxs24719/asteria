@@ -23,6 +23,7 @@ constexpr char ItemPath[] = "/org/freedesktop/secrets/collection/test/1";
 constexpr char SecondItemPath[] = "/org/freedesktop/secrets/collection/test/2";
 constexpr char PromptPath[] = "/org/freedesktop/secrets/prompt/test";
 constexpr char ServiceInterface[] = "org.freedesktop.Secret.Service";
+constexpr char SessionInterface[] = "org.freedesktop.Secret.Session";
 constexpr char ItemInterface[] = "org.freedesktop.Secret.Item";
 constexpr char PromptInterface[] = "org.freedesktop.Secret.Prompt";
 constexpr char SecretIdentifier[] = "dbus-test/account/password";
@@ -52,6 +53,9 @@ const char IntrospectionXml[] = R"XML(
       <arg name="prompt" type="o" direction="out"/>
     </method>
     <property name="Collections" type="ao" access="read"/>
+  </interface>
+  <interface name="org.freedesktop.Secret.Session">
+    <method name="Close"/>
   </interface>
   <interface name="org.freedesktop.Secret.Item">
     <method name="Delete">
@@ -156,6 +160,11 @@ public:
             setStartError(error, QStringLiteral("Could not register mock Secret Service object"));
             return;
         }
+        m_sessionRegistration = registerObject(SessionPath, SessionInterface, &error);
+        if (!m_sessionRegistration) {
+            setStartError(error, QStringLiteral("Could not register mock Secret Service session object"));
+            return;
+        }
         m_itemRegistration = registerObject(ItemPath, ItemInterface, &error);
         if (!m_itemRegistration) {
             setStartError(error, QStringLiteral("Could not register mock Secret Item object"));
@@ -182,6 +191,8 @@ public:
         if (m_connection && !g_dbus_connection_is_closed(m_connection)) {
             if (m_serviceRegistration)
                 g_dbus_connection_unregister_object(m_connection, m_serviceRegistration);
+            if (m_sessionRegistration)
+                g_dbus_connection_unregister_object(m_connection, m_sessionRegistration);
             if (m_itemRegistration)
                 g_dbus_connection_unregister_object(m_connection, m_itemRegistration);
             if (m_secondItemRegistration)
@@ -303,6 +314,12 @@ private:
                            gpointer userData)
     {
         auto *self = static_cast<SecretServiceDbusMock *>(userData);
+
+        if (g_str_equal(interfaceName, SessionInterface)
+            && g_str_equal(methodName, "Close")) {
+            g_dbus_method_invocation_return_value(invocation, g_variant_new("()"));
+            return;
+        }
 
         if (g_str_equal(interfaceName, ServiceInterface)
             && g_str_equal(methodName, "OpenSession")) {
@@ -539,6 +556,7 @@ private:
     GDBusConnection *m_connection = nullptr;
     GDBusNodeInfo *m_nodeInfo = nullptr;
     guint m_serviceRegistration = 0;
+    guint m_sessionRegistration = 0;
     guint m_itemRegistration = 0;
     guint m_secondItemRegistration = 0;
     guint m_promptRegistration = 0;
