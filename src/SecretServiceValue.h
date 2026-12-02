@@ -1,0 +1,44 @@
+#pragma once
+
+#include <QByteArray>
+
+#include <sodium.h>
+
+#include <cstddef>
+
+namespace SecretServiceValue {
+
+inline void wipe(QByteArray *buffer) noexcept
+{
+    if (!buffer)
+        return;
+
+    if (!buffer->isEmpty())
+        sodium_memzero(buffer->data(), static_cast<std::size_t>(buffer->size()));
+    buffer->clear();
+}
+
+// The encoded temporary and any partially decoded bytes are wiped before
+// their QByteArray storage is released. A failed decode leaves no output.
+inline bool decodeBase64AndWipeInput(QByteArray &encoded, QByteArray *decoded)
+{
+    if (!decoded) {
+        wipe(&encoded);
+        return false;
+    }
+
+    wipe(decoded);
+    *decoded = QByteArray::fromBase64(
+        encoded, QByteArray::AbortOnBase64DecodingErrors);
+    QByteArray canonicalEncoding = decoded->toBase64();
+    const bool valid = canonicalEncoding == encoded;
+
+    wipe(&canonicalEncoding);
+    wipe(&encoded);
+    if (!valid)
+        wipe(decoded);
+
+    return valid;
+}
+
+} // namespace SecretServiceValue

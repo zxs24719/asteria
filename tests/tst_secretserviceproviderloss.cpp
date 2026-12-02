@@ -1,4 +1,5 @@
 #include "SecretStore.h"
+#include "SecretServiceValue.h"
 
 #include <QTemporaryDir>
 #include <QTest>
@@ -32,6 +33,23 @@ private Q_SLOTS:
             qputenv("DBUS_SESSION_BUS_ADDRESS", m_previousSessionBusAddress);
         else
             qunsetenv("DBUS_SESSION_BUS_ADDRESS");
+    }
+
+    void base64DecoderWipesEncodedAndRejectedBuffers()
+    {
+        const QByteArray original = QByteArray::fromHex("0062696e617279ff");
+        QByteArray encoded = original.toBase64();
+        QByteArray decoded("previous output must be wiped");
+
+        QVERIFY(SecretServiceValue::decodeBase64AndWipeInput(encoded, &decoded));
+        QCOMPARE(decoded, original);
+        QVERIFY(encoded.isEmpty());
+
+        QByteArray malformed("c2VjcmV0!");
+        decoded = QByteArray("stale decoded content");
+        QVERIFY(!SecretServiceValue::decodeBase64AndWipeInput(malformed, &decoded));
+        QVERIFY(malformed.isEmpty());
+        QVERIFY(decoded.isEmpty());
     }
 
     void unavailableSessionBusFailsClosedForEveryOperation()

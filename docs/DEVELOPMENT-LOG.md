@@ -235,3 +235,11 @@ This file records verified repository work so a later development session can re
 - Verified that Secret Service lookup, storage and removal all fail with explicit provider errors; failed lookup clears pre-existing output and is not collapsed into the "secret not found" condition used for a normal absent credential.
 - Registered the test only on GNU/Linux and linked it to the real libsecret adapter, libsodium and Qt Test. No live keyring service or user desktop session is required.
 - Updated the Roadmap, feature ledger and secret-storage design. Locked collections, cancelled unlock prompts and service-owner loss during an in-flight operation remain separate coverage gaps.
+
+
+### P1: Secret Service decoded-buffer zeroisation
+
+- Extracted the GNU/Linux Secret Service Base64 decoder into a small internal helper that wipes both its encoded input copy and canonical re-encoding temporary with `sodium_memzero()` before release.
+- The helper clears any prior caller output before decoding and wipes partially decoded bytes when the serialized value is malformed; malformed keyring data still returns an explicit error.
+- Added regression coverage for binary secret round-tripping, encoded-buffer clearing and rejected-input output clearing.
+- Updated the Roadmap, feature ledger and secret-storage design. This closes the decoded-buffer cleanup gap only; the broader secret-buffer lifetime audit remains ongoing.

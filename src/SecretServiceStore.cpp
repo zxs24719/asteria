@@ -6,6 +6,7 @@
 #include "SecretStore.h"
 
 #if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+#include "SecretServiceValue.h"
 
 #include <utility>
 
@@ -47,13 +48,7 @@ bool decodePassword(const gchar *stored, QByteArray *decoded, QString *error)
     }
 
     QByteArray encoded(stored);
-    *decoded = QByteArray::fromBase64(
-        encoded, QByteArray::AbortOnBase64DecodingErrors);
-    const bool valid = decoded->toBase64() == encoded;
-    if (!encoded.isEmpty())
-        sodium_memzero(encoded.data(), static_cast<size_t>(encoded.size()));
-    if (!valid) {
-        decoded->clear();
+    if (!SecretServiceValue::decodeBase64AndWipeInput(encoded, decoded)) {
         setError(error, QStringLiteral("The system keyring entry has an invalid encoding"));
         return false;
     }
