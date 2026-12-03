@@ -23,12 +23,12 @@ This file records verified repository work so a later development session can re
 ### P1: Verify Secret Service lock transition during secret retrieval
 
 - PR #33 commit `f333ce4d9c4c2fd11b9ffae19eb8a116c8855eb5` passed GitHub Actions run #46898219878 on Debian unstable with QXmpp 1.17.2; dependency installation, configuration, full build and the complete Qt Test suite succeeded.
-- The mock implements `OpenSession`, `GetSecrets` and session `Close`, sends `PropertiesChanged(Locked=true)` during the secret transfer and returns a valid Base64 secret payload only after the notification is flushed and dispatched.
+- The mock implements `OpenSession`, `Service.GetSecrets`, `Item.GetSecret` and session `Close`, sends `PropertiesChanged(Locked=true)` during the secret transfer and returns a valid Base64 secret payload only after the notification is flushed and dispatched.
 - The test verified lookup failure and cleared caller output. PR #33 was squash-merged to `main` as `26253fc1f11dde95cd581df89d13690ecff83ad1`.
 
 ### P1: Strengthen Secret Service retrieval regression assertions
 
-- Added a positive-path D-Bus control that exercises the same plain session and `GetSecrets` exchange and checks the decoded credential value.
+- Added a positive-path D-Bus control that exercises the same plain session and `Service.GetSecrets` bulk exchange and checks the decoded credential value.
 - Tightened the lock-transition test to require the adapter's specific still-locked classification, so a malformed D-Bus reply or unrelated provider failure cannot satisfy the regression.
 - Full CI validation is pending.
 
@@ -365,3 +365,10 @@ This file records verified repository work so a later development session can re
 
 
 - Follow-up review caught that the first wording-only edit had changed the earlier single-item lookup assertion instead of the multi-item removal assertion. Restored the stricter lookup assertion and applied the non-empty-error check specifically to the relock-during-removal test; the test still asserts one unlock prompt, one delete and overall failure.
+
+
+### P1: Correct the Secret Service single-item retrieval fixture
+
+- The first full PR #35 CI run built Asteria and QXmpp successfully but failed the new positive read control with `No such method GetSecret`; 12 of 13 tests passed.
+- The D-Bus fixture already modelled the bulk `Service.GetSecrets` method used by libsecret's search/load path, but omitted the distinct `Item.GetSecret` method used by libsecret's single-item fallback when a cached secret is unavailable.
+- Added the specified `Item.GetSecret` introspection and a response that echoes the requested session path, while retaining the existing bulk response and lock-transition timing. The corrected D-Bus fixture and documentation are awaiting a fresh full CI run; no result is claimed yet.

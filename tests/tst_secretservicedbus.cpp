@@ -58,6 +58,10 @@ const char IntrospectionXml[] = R"XML(
     <method name="Close"/>
   </interface>
   <interface name="org.freedesktop.Secret.Item">
+    <method name="GetSecret">
+      <arg name="session" type="o" direction="in"/>
+      <arg name="secret" type="(oayays)" direction="out"/>
+    </method>
     <method name="Delete">
       <arg name="prompt" type="o" direction="out"/>
     </method>
@@ -220,6 +224,7 @@ public:
     int deleteCalls() const { return m_deleteCalls; }
     int openSessionCalls() const { return m_openSessionCalls; }
     int getSecretsCalls() const { return m_getSecretsCalls; }
+    int getSecretCalls() const { return m_getSecretCalls; }
 
 private:
     static const GDBusInterfaceVTable &interfaceVTable()
@@ -298,10 +303,36 @@ private:
         return g_variant_new("(@a{o(oayays)})", g_variant_builder_end(&secrets));
     }
 
+    static GVariant *secretItemReply(GVariant *parameters)
+    {
+        const gchar *sessionPath = nullptr;
+        g_variant_get(parameters, "(&o)", &sessionPath);
+
+        // Item.GetSecret returns one Secret struct, wrapped in the D-Bus
+        // method's single out-argument tuple.
+        constexpr char EncodedSecret[] = "c2VjcmV0";
+        GVariant *secretParameters = g_variant_new_fixed_array(
+            G_VARIANT_TYPE_BYTE, nullptr, 0, sizeof(guint8));
+        GVariant *value = g_variant_new_fixed_array(
+            G_VARIANT_TYPE_BYTE, EncodedSecret, sizeof(EncodedSecret) - 1, sizeof(guint8));
+        GVariant *secret = g_variant_new(
+            "(o@ay@ays)", sessionPath, secretParameters, value, "text/plain");
+        return g_variant_new("(@(oayays))", secret);
+    }
+
     static gboolean completeDeferredGetSecrets(gpointer userData)
     {
         auto *invocation = G_DBUS_METHOD_INVOCATION(userData);
         g_dbus_method_invocation_return_value(invocation, secretReply());
+        g_object_unref(invocation);
+        return G_SOURCE_REMOVE;
+    }
+
+    static gboolean completeDeferredGetSecret(gpointer userData)
+    {
+        auto *invocation = G_DBUS_METHOD_INVOCATION(userData);
+        g_dbus_method_invocation_return_value(
+            invocation, secretItemReply(g_dbus_method_invocation_get_parameters(invocation)));
         g_object_unref(invocation);
         return G_SOURCE_REMOVE;
     }
@@ -311,7 +342,7 @@ private:
                            const gchar *objectPath,
                            const gchar *interfaceName,
                            const gchar *methodName,
-                           GVariant *,
+                           GVariant *methodParameters,
                            GDBusMethodInvocation *invocation,
                            gpointer userData)
     {
@@ -380,6 +411,14 @@ private:
                 return;
             }
             g_dbus_method_invocation_return_value(invocation, secretReply());
+            return;
+        }
+
+        if (g_str_equal(interfaceName, ItemInterface)
+            && g_str_equal(methodName, "GetSecret")) {
+            ++self->m_getSecretCalls;
+            g_dbus_method_invocation_return_value(
+                invocation, secretItemReply(methodParameters));
             return;
         }
 
@@ -576,6 +615,7 @@ private:
     int m_deleteCalls = 0;
     int m_openSessionCalls = 0;
     int m_getSecretsCalls = 0;
+    int m_getSecretCalls = 0;
 };
 
 } // namespace
