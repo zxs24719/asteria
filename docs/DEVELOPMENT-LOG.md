@@ -2,6 +2,15 @@
 
 This file records verified repository work so a later development session can resume from the actual implementation state.
 
+## 2026-12-03
+
+### P1: Add provider-neutral batch secret migration
+
+- Added `migrateSecrets()` for multiple account-scoped identifiers and secret purposes while preserving the existing single-secret wrapper.
+- Migration now has a prepare phase that reads every source, creates or verifies every destination copy, and performs no source deletion until every target has been checked. Conflicting destination data is never overwritten.
+- The cleanup phase stops on the first source-removal error and returns the remaining failed/not-yet-attempted identifier suffix for a targeted retry. Previously staged destination copies remain available for read-back verification. The API uses scoped zeroising buffers for each source value.
+- Added tests for two accounts, multiple purposes, destination conflict, mid-batch cleanup failure, selective retry and duplicate-identifier rejection. Full CI validation is pending.
+
 ## 2026-12-02
 
 ### P1: Verify Secret Service re-locking during multi-item removal
