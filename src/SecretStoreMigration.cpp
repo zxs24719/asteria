@@ -155,7 +155,7 @@ SecretMigrationOutcome migrateSecrets(
         if (!destination.setSecret(identifier, QByteArrayView(item.sourceValue),
                                    destinationUnlockCredential, &writeError)) {
             setMigrationError(error, QStringLiteral(
-                "Could not write the destination credential '%1': %2")
+                "Could not complete the destination write for credential '%1': %2")
                                       .arg(identifier, writeError));
             return SecretMigrationOutcome::Failed;
         }
@@ -194,8 +194,9 @@ SecretMigrationOutcome migrateSecrets(
 
             setMigrationError(error, QStringLiteral(
                 "All destination copies are verified, but source cleanup stopped at '%1': %2. "
-                "Earlier source entries may already have been removed. The failed and "
-                "not-yet-attempted entries retain their source copies; retry cleanup with "
+                "Earlier source entries may already have been removed. Both copies remain "
+                "for the failed entry, and the failed and not-yet-attempted entries retain "
+                "their source copies; retry cleanup with "
                 "the returned pending identifier list")
                                       .arg(pending[index].identifier, removalError));
             return SecretMigrationOutcome::DestinationVerifiedSourceRetained;
