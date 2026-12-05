@@ -2,6 +2,14 @@
 
 This file records verified repository work so a later development session can resume from the actual implementation state.
 
+## 2026-12-05
+
+### P1: Isolate Secret Service D-Bus integration fixtures
+
+- PR #35 run #47023014065 installed dependencies, built QXmpp 1.17.2, configured and built Asteria successfully. Twelve of thirteen CTest targets passed; the secret-service-dbus target exposed three fixture failures after earlier tests had already used the shared GTestDBus instance.
+- The failing cases observed no corresponding calls on the newly constructed mock service, consistent with libsecret/GIO retaining session-bus connection or service-proxy state between test cases. The test fixture now creates and tears down a fresh GTestDBus for every Qt test, giving each case an isolated bus address.
+- The fixture also models both the bulk Service.GetSecrets exchange and the Item.GetSecret fallback. The per-test bus isolation change is committed on PR #35; a fresh full CI run is pending. No successful validation is claimed yet.
+
 ## 2026-12-03
 
 ### P1: Add provider-neutral batch secret migration
