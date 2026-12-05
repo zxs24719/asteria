@@ -628,7 +628,10 @@ private:
     GTestDBus *m_bus = nullptr;
 
 private Q_SLOTS:
-    void initTestCase()
+    // Each test receives its own bus address. libsecret/GIO may retain
+    // session-bus connections and service proxies between operations; reusing
+    // one GTestDBus instance lets a later fixture inherit stale proxy state.
+    void init()
     {
         m_bus = g_test_dbus_new(G_TEST_DBUS_NONE);
         QVERIFY(m_bus);
@@ -636,7 +639,7 @@ private Q_SLOTS:
         QVERIFY(g_test_dbus_get_bus_address(m_bus));
     }
 
-    void cleanupTestCase()
+    void cleanup()
     {
         if (m_bus) {
             g_test_dbus_down(m_bus);
