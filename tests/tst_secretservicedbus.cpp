@@ -13,6 +13,7 @@
 #include <atomic>
 #include <chrono>
 #include <functional>
+#include <memory>
 #include <thread>
 
 namespace {
@@ -176,14 +177,13 @@ public:
             setStartError(error, QStringLiteral("Could not register mock Secret Item object"));
             return;
         }
-        // Keep the existing single-item prompt and owner-loss fixtures isolated.
-        // The second object is needed only by the multi-item relock scenario.
-        if (m_lockSecondItemDuringFirstDelete) {
-            m_secondItemRegistration = registerObject(SecondItemPath, ItemInterface, &error);
-            if (!m_secondItemRegistration) {
-                setStartError(error, QStringLiteral("Could not register second mock Secret Item object"));
-                return;
-            }
+        // Keep both item paths available while the same service owner remains
+        // alive for the complete test process. Individual tests select one or
+        // both paths by resetting the mock scenario.
+        m_secondItemRegistration = registerObject(SecondItemPath, ItemInterface, &error);
+        if (!m_secondItemRegistration) {
+            setStartError(error, QStringLiteral("Could not register second mock Secret Item object"));
+            return;
         }
         m_promptRegistration = registerObject(PromptPath, PromptInterface, &error);
         if (!m_promptRegistration) {
@@ -225,6 +225,26 @@ public:
     int openSessionCalls() const { return m_openSessionCalls; }
     int getSecretsCalls() const { return m_getSecretsCalls; }
     int getSecretCalls() const { return m_getSecretCalls; }
+
+    void reset(bool dropOwnerOnSearch = false,
+               bool lockSecondItemDuringFirstDelete = false,
+               bool lockItemDuringGetSecrets = false,
+               bool provideUnlockedSecret = false)
+    {
+        m_dropOwnerOnSearch = dropOwnerOnSearch;
+        m_lockSecondItemDuringFirstDelete = lockSecondItemDuringFirstDelete;
+        m_lockItemDuringGetSecrets = lockItemDuringGetSecrets;
+        m_provideUnlockedSecret = provideUnlockedSecret;
+        m_itemLockedDuringGetSecrets = false;
+        m_lockedItemPath.clear();
+        m_searchCalls = 0;
+        m_unlockCalls = 0;
+        m_promptCalls = 0;
+        m_deleteCalls = 0;
+        m_openSessionCalls = 0;
+        m_getSecretsCalls = 0;
+        m_getSecretCalls = 0;
+    }
 
 private:
     static const GDBusInterfaceVTable &interfaceVTable()
@@ -626,21 +646,27 @@ class tst_SecretServiceDbus final : public QObject
 
 private:
     GTestDBus *m_bus = nullptr;
+    std::unique_ptr<SecretServiceDbusMock> m_service;
 
 private Q_SLOTS:
-    // Each test receives its own bus address. libsecret/GIO may retain
-    // session-bus connections and service proxies between operations; reusing
-    // one GTestDBus instance lets a later fixture inherit stale proxy state.
-    void init()
+    void initTestCase()
     {
         m_bus = g_test_dbus_new(G_TEST_DBUS_NONE);
         QVERIFY(m_bus);
         g_test_dbus_up(m_bus);
-        QVERIFY(g_test_dbus_get_bus_address(m_bus));
+        const char *address = g_test_dbus_get_bus_address(m_bus);
+        QVERIFY(address);
+
+        // libsecret/GIO share a process-wide session-bus connection. Keep its
+        // mock service owner stable between test cases and reset only the
+        // scenario state, rather than closing/re-registering the service.
+        m_service = std::make_unique<SecretServiceDbusMock>(address);
+        QVERIFY2(m_service->isReady(), qPrintable(m_service->startError()));
     }
 
-    void cleanup()
+    void cleanupTestCase()
     {
+        m_service.reset();
         if (m_bus) {
             g_test_dbus_down(m_bus);
             g_object_unref(m_bus);
@@ -650,8 +676,7 @@ private Q_SLOTS:
 
     void cancelledUnlockPromptKeepsLookupAndRemovalFailClosed()
     {
-        SecretServiceDbusMock service(g_test_dbus_get_bus_address(m_bus));
-        QVERIFY2(service.isReady(), qPrintable(service.startError()));
+        m_service->reset();
 
         SecretServiceStore store;
         const QString identifier = QString::fromLatin1(SecretIdentifier);
@@ -675,16 +700,15 @@ private Q_SLOTS:
 
         QVERIFY(!removeSucceeded);
         QVERIFY(error.contains(QStringLiteral("still locked")));
-        QCOMPARE(service.searchCalls(), 2);
-        QCOMPARE(service.unlockCalls(), 2);
-        QCOMPARE(service.promptCalls(), 2);
-        QCOMPARE(service.deleteCalls(), 0);
+        QCOMPARE(m_service->searchCalls(), 2);
+        QCOMPARE(m_service->unlockCalls(), 2);
+        QCOMPARE(m_service->promptCalls(), 2);
+        QCOMPARE(m_service->deleteCalls(), 0);
     }
 
     void lockTransitionDuringRemovalStopsBeforeDeletingTheNewlyLockedItem()
     {
-        SecretServiceDbusMock service(g_test_dbus_get_bus_address(m_bus), false, true);
-        QVERIFY2(service.isReady(), qPrintable(service.startError()));
+        m_service->reset(false, true);
 
         SecretServiceStore store;
         const QString identifier = QString::fromLatin1(SecretIdentifier);
@@ -697,20 +721,18 @@ private Q_SLOTS:
 
         QVERIFY(!removeSucceeded);
         QVERIFY(!error.isEmpty());
-        QCOMPARE(service.searchCalls(), 1);
+        QCOMPARE(m_service->searchCalls(), 1);
         // libsecret may respond to the PropertiesChanged relock by asking for
         // another unlock. The mock dismisses that prompt; removal must still
         // fail closed without attempting to delete the newly locked item.
-        QCOMPARE(service.unlockCalls(), 1);
-        QCOMPARE(service.promptCalls(), 1);
-        QCOMPARE(service.deleteCalls(), 1);
+        QCOMPARE(m_service->unlockCalls(), 1);
+        QCOMPARE(m_service->promptCalls(), 1);
+        QCOMPARE(m_service->deleteCalls(), 1);
     }
 
     void unlockedSecretRetrievalReturnsDecodedSecret()
     {
-        SecretServiceDbusMock service(g_test_dbus_get_bus_address(m_bus),
-                                      false, false, false, true);
-        QVERIFY2(service.isReady(), qPrintable(service.startError()));
+        m_service->reset(false, false, false, true);
 
         SecretServiceStore store;
         const QString identifier = QString::fromLatin1(SecretIdentifier);
@@ -725,17 +747,15 @@ private Q_SLOTS:
         QVERIFY2(readSucceeded, qPrintable(error));
         QVERIFY(error.isEmpty());
         QCOMPARE(recovered, QByteArray("secret"));
-        QCOMPARE(service.searchCalls(), 1);
-        QCOMPARE(service.openSessionCalls(), 1);
-        QCOMPARE(service.getSecretsCalls(), 1);
-        QCOMPARE(service.deleteCalls(), 0);
+        QCOMPARE(m_service->searchCalls(), 1);
+        QCOMPARE(m_service->openSessionCalls(), 1);
+        QCOMPARE(m_service->getSecretsCalls(), 1);
+        QCOMPARE(m_service->deleteCalls(), 0);
     }
 
     void lockTransitionDuringSecretRetrievalClearsOutput()
     {
-        SecretServiceDbusMock service(g_test_dbus_get_bus_address(m_bus),
-                                      false, false, true);
-        QVERIFY2(service.isReady(), qPrintable(service.startError()));
+        m_service->reset(false, false, true);
 
         SecretServiceStore store;
         const QString identifier = QString::fromLatin1(SecretIdentifier);
@@ -750,16 +770,16 @@ private Q_SLOTS:
         QVERIFY(!readSucceeded);
         QVERIFY(recovered.isEmpty());
         QVERIFY(error.contains(QStringLiteral("still locked")));
-        QCOMPARE(service.searchCalls(), 1);
-        QCOMPARE(service.openSessionCalls(), 1);
-        QCOMPARE(service.getSecretsCalls(), 1);
-        QCOMPARE(service.deleteCalls(), 0);
+        QCOMPARE(m_service->searchCalls(), 1);
+        QCOMPARE(m_service->openSessionCalls(), 1);
+        QCOMPARE(m_service->getSecretsCalls(), 1);
+        QCOMPARE(m_service->deleteCalls(), 0);
     }
 
     void serviceOwnerLossDuringSearchIsAProviderError()
     {
-        SecretServiceDbusMock service(g_test_dbus_get_bus_address(m_bus), true);
-        QVERIFY2(service.isReady(), qPrintable(service.startError()));
+        // Keep this last: it intentionally drops the suite's service owner.
+        m_service->reset(true);
 
         SecretServiceStore store;
         const QString identifier = QString::fromLatin1(SecretIdentifier);
@@ -785,8 +805,8 @@ private Q_SLOTS:
         QVERIFY(!removeSucceeded);
         QVERIFY(!error.isEmpty());
         QVERIFY(error != QStringLiteral("The secret was not found in the system keyring"));
-        QCOMPARE(service.searchCalls(), 1);
-        QCOMPARE(service.deleteCalls(), 0);
+        QCOMPARE(m_service->searchCalls(), 1);
+        QCOMPARE(m_service->deleteCalls(), 0);
     }
 };
 
