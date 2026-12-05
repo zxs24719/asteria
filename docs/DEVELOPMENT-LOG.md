@@ -2,6 +2,23 @@
 
 This file records verified repository work so a later development session can resume from the actual implementation state.
 
+## 2026-12-05
+
+### P1: Isolate Secret Service D-Bus integration fixtures
+
+- PR #35 run #47023014065 installed dependencies, built QXmpp 1.17.2, configured and built Asteria successfully. Twelve of thirteen CTest targets passed; the secret-service-dbus target exposed three fixture failures after earlier tests had already used the shared GTestDBus instance.
+- The failing cases observed no corresponding calls on the newly constructed mock service, consistent with libsecret/GIO retaining session-bus connection or service-proxy state between test cases. GIO documents g_bus_get_sync() as returning a process-wide shared singleton for the bus type, so replacing the bus between test cases is not a reliable isolation boundary. The test fixture now keeps one mock service owner alive for the full test target and resets only scenario flags and counters between cases.
+- The fixture models both the bulk Service.GetSecrets exchange and the Item.GetSecret fallback. The stable-owner fixture change is committed on PR #35; the owner-loss scenario remains the final test because it intentionally drops the service connection. A fresh full CI run is pending. No successful validation is claimed yet.
+
+## 2026-12-03
+
+### P1: Add provider-neutral batch secret migration
+
+- Added `migrateSecrets()` for multiple account-scoped identifiers and secret purposes while preserving the existing single-secret wrapper.
+- Migration now has a prepare phase that reads every source, creates or verifies every destination copy, and performs no source deletion until every target has been checked. Conflicting destination data is never overwritten.
+- The cleanup phase stops on the first source-removal error and returns the remaining failed/not-yet-attempted identifier suffix for a targeted retry. Previously staged destination copies remain available for read-back verification. The API uses scoped zeroising buffers for each source value.
+- Added tests for two accounts, multiple purposes, destination conflict, mid-batch cleanup failure, selective retry and duplicate-identifier rejection. Full CI validation is pending.
+
 ## 2026-12-02
 
 ### P1: Verify Secret Service re-locking during multi-item removal
@@ -11,11 +28,23 @@ This file records verified repository work so a later development session can re
 - PR #32 was squash-merged to `main` as `75a9d6a5da4261127a37a12793bc68baf82557a6`.
 - The race is not transactional: the first deletion may already have completed. Live desktop keyring prompt behaviour remains unverified.
 
-### P1: Add D-Bus coverage for a lock transition during secret retrieval
+### P1: Verify Secret Service lock transition during secret retrieval
 
-- Extended the mock Secret Service with plain `OpenSession` and `GetSecrets` methods and a session `Close` endpoint so libsecret can perform a real secret-transfer exchange within the isolated test bus.
-- The new scenario starts with an unlocked item, emits `PropertiesChanged(Locked=true)` while `GetSecrets` is in flight, then returns a valid Base64 secret payload only after the signal has been flushed and dispatched.
-- The regression asserts lookup fails, caller output is cleared and the expected session/secret-transfer methods were exercised. Full CI validation is pending.
+- PR #33 commit `f333ce4d9c4c2fd11b9ffae19eb8a116c8855eb5` passed GitHub Actions run #46898219878 on Debian unstable with QXmpp 1.17.2; dependency installation, configuration, full build and the complete Qt Test suite succeeded.
+- The mock implements `OpenSession`, `Service.GetSecrets`, `Item.GetSecret` and session `Close`, sends `PropertiesChanged(Locked=true)` during the secret transfer and returns a valid Base64 secret payload only after the notification is flushed and dispatched.
+- The test verified lookup failure and cleared caller output. PR #33 was squash-merged to `main` as `26253fc1f11dde95cd581df89d13690ecff83ad1`.
+
+### P1: Strengthen Secret Service retrieval regression assertions
+
+- Added a positive-path D-Bus control that exercises the same plain session and `Service.GetSecrets` bulk exchange and checks the decoded credential value.
+- Tightened the lock-transition test to require the adapter's specific still-locked classification, so a malformed D-Bus reply or unrelated provider failure cannot satisfy the regression.
+- Full CI validation is pending.
+
+### P1: Baseline credential lock and idle policy
+
+- Documented that the passphrase vault requests the passphrase for each operation and retains no application-managed unlocked session or idle timer.
+- Documented that Secret Service collection locking remains controlled by the desktop keyring; Asteria does not force-lock a shared collection when its own window is idle or hidden.
+- Asteria continues to fail closed on cancellation/provider errors and to re-check item lock state around secret use. Live GNOME Keyring/KWallet/KeePassXC prompt behaviour remains unverified.
 
 ### P1: Secret Service D-Bus prompt cancellation and provider owner-loss regressions
 
@@ -344,3 +373,10 @@ This file records verified repository work so a later development session can re
 
 
 - Follow-up review caught that the first wording-only edit had changed the earlier single-item lookup assertion instead of the multi-item removal assertion. Restored the stricter lookup assertion and applied the non-empty-error check specifically to the relock-during-removal test; the test still asserts one unlock prompt, one delete and overall failure.
+
+
+### P1: Correct the Secret Service single-item retrieval fixture
+
+- The first full PR #35 CI run built Asteria and QXmpp successfully but failed the new positive read control with `No such method GetSecret`; 12 of 13 tests passed.
+- The D-Bus fixture already modelled the bulk `Service.GetSecrets` method used by libsecret's search/load path, but omitted the distinct `Item.GetSecret` method used by libsecret's single-item fallback when a cached secret is unavailable.
+- Added the specified `Item.GetSecret` introspection and a response that echoes the requested session path, while retaining the existing bulk response and lock-transition timing. The corrected D-Bus fixture and documentation are awaiting a fresh full CI run; no result is claimed yet.
