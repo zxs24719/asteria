@@ -2,6 +2,15 @@
 
 This file records verified repository work so a later development session can resume from the actual implementation state.
 
+## 2026-12-07
+
+### P1: Correct Secret Service D-Bus session and item identity in the fixture
+
+- PR #35 run #47517922076 compiled QXmpp and Asteria successfully but two `secret-service-dbus` cases failed; the other twelve CTest targets passed.
+- The stable service owner fixed the earlier lost-owner/cross-test issue, but libsecret reuses its session and caches item proxies. Resetting the `OpenSession` counter per case made a per-case expectation invalid, and returning a hard-coded session path/item key from `GetSecrets` did not reflect the actual request.
+- The mock now returns one secret entry for each requested item path and echoes the exact session path supplied to `GetSecrets`. Each test scenario gets unique item object paths to avoid reusing cached SecretItem proxies. Assertions no longer require a new `OpenSession` for every read, because sessions are intentionally reusable. The owner-loss case remains last.
+- This correction and the per-scenario registration checks are committed on PR #35. Full CI is pending; no test result is claimed yet.
+
 ## 2026-12-05
 
 ### P1: Isolate Secret Service D-Bus integration fixtures
