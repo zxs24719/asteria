@@ -4,6 +4,7 @@
 #include <QByteArrayView>
 #include <QString>
 #include <QMap>
+#include <QList>
 
 // Produces a stable, account-scoped identifier without embedding the bare JID.
 QString secretIdentifierForAccount(const QString &bareJid, const QString &purpose);
@@ -27,9 +28,19 @@ public:
 };
 
 #if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+struct SecretServiceCollectionInfo
+{
+    QString objectPath;
+    QString label;
+    bool locked = true;
+};
+
 class SecretServiceStore final : public SecretStore
 {
 public:
+    // This performs synchronous D-Bus I/O. Call it from a worker thread,
+    // never directly from the Qt Quick UI thread.
+    static QList<SecretServiceCollectionInfo> availableCollections(QString *error = nullptr);
     bool setSecret(const QString &identifier,
                    QByteArrayView secret,
                    QByteArrayView unlockCredential,

@@ -7,6 +7,7 @@
 #if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
 #include "SecretServiceValue.h"
 
+#include <algorithm>
 #include <memory>
 #include <utility>
 
@@ -41,6 +42,65 @@ bool validIdentifier(const QString &identifier)
 }
 
 } // namespace
+
+QList<SecretServiceCollectionInfo> SecretServiceStore::availableCollections(QString *error)
+{
+    if (error)
+        error->clear();
+
+    GError *serviceError = nullptr;
+    SecretService *rawService = secret_service_get_sync(
+        SECRET_SERVICE_NONE, nullptr, &serviceError);
+    if (!rawService) {
+        setError(error, errorMessage(
+            serviceError, QStringLiteral("The system keyring service is unavailable")));
+        if (serviceError)
+            g_error_free(serviceError);
+        return {};
+    }
+
+    // SecretCollection objects keep only a weak reference to their owning
+    // SecretService. Keep the service alive until all collection proxies have
+    // been inspected and released.
+    std::unique_ptr<SecretService, decltype(&g_object_unref)> service(
+        rawService, &g_object_unref);
+
+    if (!secret_service_load_collections_sync(service.get(), nullptr, &serviceError)) {
+        setError(error, errorMessage(
+            serviceError, QStringLiteral("The system keyring collections could not be loaded")));
+        if (serviceError)
+            g_error_free(serviceError);
+        return {};
+    }
+    if (serviceError)
+        g_error_free(serviceError);
+
+    GList *collections = secret_service_get_collections(service.get());
+    QList<SecretServiceCollectionInfo> result;
+    for (GList *entry = collections; entry; entry = entry->next) {
+        auto *collection = SECRET_COLLECTION(entry->data);
+        const char *objectPath = g_dbus_proxy_get_object_path(G_DBUS_PROXY(collection));
+        gchar *label = secret_collection_get_label(collection);
+        if (objectPath && *objectPath) {
+            result.append({
+                QString::fromUtf8(objectPath),
+                QString::fromUtf8(label ? label : ""),
+                secret_collection_get_locked(collection)
+            });
+        }
+        g_free(label);
+    }
+    g_list_free_full(collections, g_object_unref);
+
+    std::sort(result.begin(), result.end(),
+              [](const SecretServiceCollectionInfo &left,
+                 const SecretServiceCollectionInfo &right) {
+                  if (left.label != right.label)
+                      return left.label < right.label;
+                  return left.objectPath < right.objectPath;
+              });
+    return result;
+}
 
 bool SecretServiceStore::setSecret(const QString &identifier,
                                    QByteArrayView secretValue,
