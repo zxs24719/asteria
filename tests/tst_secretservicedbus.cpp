@@ -15,6 +15,7 @@
 #include <functional>
 #include <memory>
 #include <thread>
+#include <vector>
 
 namespace {
 
@@ -203,6 +204,8 @@ public:
                 g_dbus_connection_unregister_object(m_connection, m_itemRegistration);
             if (m_secondItemRegistration)
                 g_dbus_connection_unregister_object(m_connection, m_secondItemRegistration);
+            for (const guint registration : m_additionalItemRegistrations)
+                g_dbus_connection_unregister_object(m_connection, registration);
             if (m_promptRegistration)
                 g_dbus_connection_unregister_object(m_connection, m_promptRegistration);
 
@@ -231,6 +234,31 @@ public:
                bool lockItemDuringGetSecrets = false,
                bool provideUnlockedSecret = false)
     {
+        ++m_scenarioNumber;
+        m_itemPath = QByteArray("/org/freedesktop/secrets/collection/test/item_")
+            + QByteArray::number(m_scenarioNumber);
+        m_secondItemPath = QByteArray("/org/freedesktop/secrets/collection/test/second_")
+            + QByteArray::number(m_scenarioNumber);
+
+        GError *registrationError = nullptr;
+        const guint itemRegistration =
+            registerObject(m_itemPath.constData(), ItemInterface, &registrationError);
+        if (!itemRegistration) {
+            setStartError(registrationError,
+                          QStringLiteral("Could not register scenario Secret Item object"));
+            return;
+        }
+        m_additionalItemRegistrations.push_back(itemRegistration);
+
+        const guint secondItemRegistration =
+            registerObject(m_secondItemPath.constData(), ItemInterface, &registrationError);
+        if (!secondItemRegistration) {
+            setStartError(registrationError,
+                          QStringLiteral("Could not register second scenario Secret Item object"));
+            return;
+        }
+        m_additionalItemRegistrations.push_back(secondItemRegistration);
+
         m_dropOwnerOnSearch = dropOwnerOnSearch;
         m_lockSecondItemDuringFirstDelete = lockSecondItemDuringFirstDelete;
         m_lockItemDuringGetSecrets = lockItemDuringGetSecrets;
@@ -306,20 +334,33 @@ private:
         return G_SOURCE_REMOVE;
     }
 
-    static GVariant *secretReply()
+    static GVariant *secretReply(GVariant *methodParameters)
     {
-        // The fixture stores the Base64 encoding of the byte string "secret".
-        constexpr char EncodedSecret[] = "c2VjcmV0";
-        GVariant *parameters = g_variant_new_fixed_array(
-            G_VARIANT_TYPE_BYTE, nullptr, 0, sizeof(guint8));
-        GVariant *value = g_variant_new_fixed_array(
-            G_VARIANT_TYPE_BYTE, EncodedSecret, sizeof(EncodedSecret) - 1, sizeof(guint8));
-        GVariant *secret = g_variant_new(
-            "(o@ay@ays)", SessionPath, parameters, value, "text/plain");
+        // GetSecrets must echo the exact session and item object paths supplied
+        // by libsecret. Its session may be cached and reused across operations.
+        GVariant *requestedItems = g_variant_get_child_value(methodParameters, 0);
+        GVariant *session = g_variant_get_child_value(methodParameters, 1);
+        const gchar *sessionPath = g_variant_get_string(session, nullptr);
 
         GVariantBuilder secrets;
         g_variant_builder_init(&secrets, G_VARIANT_TYPE("a{o(oayays)}"));
-        g_variant_builder_add(&secrets, "{o@(oayays)}", ItemPath, secret);
+        GVariantIter iterator;
+        g_variant_iter_init(&iterator, requestedItems);
+        const gchar *itemPath = nullptr;
+        while (g_variant_iter_next(&iterator, "&o", &itemPath)) {
+            // The fixture stores the Base64 encoding of the byte string "secret".
+            constexpr char EncodedSecret[] = "c2VjcmV0";
+            GVariant *parameters = g_variant_new_fixed_array(
+                G_VARIANT_TYPE_BYTE, nullptr, 0, sizeof(guint8));
+            GVariant *value = g_variant_new_fixed_array(
+                G_VARIANT_TYPE_BYTE, EncodedSecret, sizeof(EncodedSecret) - 1, sizeof(guint8));
+            GVariant *secret = g_variant_new(
+                "(o@ay@ays)", sessionPath, parameters, value, "text/plain");
+            g_variant_builder_add(&secrets, "{o@(oayays)}", itemPath, secret);
+        }
+
+        g_variant_unref(session);
+        g_variant_unref(requestedItems);
         return g_variant_new("(@a{o(oayays)})", g_variant_builder_end(&secrets));
     }
 
@@ -343,7 +384,8 @@ private:
     static gboolean completeDeferredGetSecrets(gpointer userData)
     {
         auto *invocation = G_DBUS_METHOD_INVOCATION(userData);
-        g_dbus_method_invocation_return_value(invocation, secretReply());
+        g_dbus_method_invocation_return_value(
+            invocation, secretReply(g_dbus_method_invocation_get_parameters(invocation)));
         g_object_unref(invocation);
         return G_SOURCE_REMOVE;
     }
@@ -399,7 +441,7 @@ private:
                 const gboolean emitted = g_dbus_connection_emit_signal(
                     connection,
                     nullptr,
-                    ItemPath,
+                    self->m_itemPath.constData(),
                     "org.freedesktop.DBus.Properties",
                     "PropertiesChanged",
                     g_variant_new("(s@a{sv}@as)",
@@ -430,7 +472,7 @@ private:
                               g_object_ref(invocation));
                 return;
             }
-            g_dbus_method_invocation_return_value(invocation, secretReply());
+            g_dbus_method_invocation_return_value(invocation, secretReply(methodParameters));
             return;
         }
 
@@ -458,12 +500,12 @@ private:
             g_variant_builder_init(&unlocked, G_VARIANT_TYPE("ao"));
             g_variant_builder_init(&locked, G_VARIANT_TYPE("ao"));
             if (self->m_lockSecondItemDuringFirstDelete) {
-                g_variant_builder_add(&unlocked, "o", ItemPath);
-                g_variant_builder_add(&unlocked, "o", SecondItemPath);
+                g_variant_builder_add(&unlocked, "o", self->m_itemPath.constData());
+                g_variant_builder_add(&unlocked, "o", self->m_secondItemPath.constData());
             } else if (self->m_lockItemDuringGetSecrets || self->m_provideUnlockedSecret) {
-                g_variant_builder_add(&unlocked, "o", ItemPath);
+                g_variant_builder_add(&unlocked, "o", self->m_itemPath.constData());
             } else {
-                g_variant_builder_add(&locked, "o", ItemPath);
+                g_variant_builder_add(&locked, "o", self->m_itemPath.constData());
             }
             g_dbus_method_invocation_return_value(
                 invocation,
@@ -510,9 +552,10 @@ private:
                 // Secret Service does not guarantee search-result ordering.
                 // Re-lock whichever matching item was not selected by the
                 // first Delete call, regardless of which path libsecret visits first.
-                const char *lockedItemPath = g_str_equal(objectPath, ItemPath)
-                                                 ? SecondItemPath
-                                                 : ItemPath;
+                const char *lockedItemPath =
+                    g_str_equal(objectPath, self->m_itemPath.constData())
+                        ? self->m_secondItemPath.constData()
+                        : self->m_itemPath.constData();
                 self->m_lockedItemPath = QByteArray(lockedItemPath);
 
                 GVariantBuilder changedProperties;
@@ -629,6 +672,10 @@ private:
     bool m_provideUnlockedSecret = false;
     bool m_itemLockedDuringGetSecrets = false;
     QByteArray m_lockedItemPath;
+    QByteArray m_itemPath = QByteArray(ItemPath);
+    QByteArray m_secondItemPath = QByteArray(SecondItemPath);
+    std::vector<guint> m_additionalItemRegistrations;
+    int m_scenarioNumber = 0;
     int m_searchCalls = 0;
     int m_unlockCalls = 0;
     int m_promptCalls = 0;
@@ -748,7 +795,6 @@ private Q_SLOTS:
         QVERIFY(error.isEmpty());
         QCOMPARE(recovered, QByteArray("secret"));
         QCOMPARE(m_service->searchCalls(), 1);
-        QCOMPARE(m_service->openSessionCalls(), 1);
         QCOMPARE(m_service->getSecretsCalls(), 1);
         QCOMPARE(m_service->deleteCalls(), 0);
     }
@@ -771,7 +817,6 @@ private Q_SLOTS:
         QVERIFY(recovered.isEmpty());
         QVERIFY(error.contains(QStringLiteral("still locked")));
         QCOMPARE(m_service->searchCalls(), 1);
-        QCOMPARE(m_service->openSessionCalls(), 1);
         QCOMPARE(m_service->getSecretsCalls(), 1);
         QCOMPARE(m_service->deleteCalls(), 0);
     }
