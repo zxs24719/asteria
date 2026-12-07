@@ -4,6 +4,13 @@ This file records verified repository work so a later development session can re
 
 ## 2026-12-07
 
+### P1: Add GNU/Linux Secret Service collection discovery
+
+- Added `SecretServiceStore::availableCollections()` using libsecret's collection-loading API. It returns the stable D-Bus object path, display label and locked state for each available collection, with the owning `SecretService` kept alive while collection proxies are inspected.
+- Added a D-Bus integration fixture with two collections and a test that verifies their object paths, labels and lock states. The call is synchronous and documented as worker-thread-only.
+- This is the enumeration primitive, not yet a user-facing KeePassXC database/group selector or collection-scoped credential routing. The new PR is based on PR #35 and its full CI run is pending.
+
+
 ### P1: Correct Secret Service D-Bus session and item identity in the fixture
 
 - PR #35 run #47517922076 compiled QXmpp and Asteria successfully but two `secret-service-dbus` cases failed; the other twelve CTest targets passed.
