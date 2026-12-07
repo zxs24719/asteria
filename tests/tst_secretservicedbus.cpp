@@ -226,6 +226,8 @@ public:
     int promptCalls() const { return m_promptCalls; }
     int deleteCalls() const { return m_deleteCalls; }
     int openSessionCalls() const { return m_openSessionCalls; }
+    int unsupportedSessionRequests() const { return m_unsupportedSessionRequests; }
+    int plainSessionRequests() const { return m_plainSessionRequests; }
     int getSecretsCalls() const { return m_getSecretsCalls; }
     int getSecretCalls() const { return m_getSecretCalls; }
 
@@ -270,6 +272,8 @@ public:
         m_promptCalls = 0;
         m_deleteCalls = 0;
         m_openSessionCalls = 0;
+        m_unsupportedSessionRequests = 0;
+        m_plainSessionRequests = 0;
         m_getSecretsCalls = 0;
         m_getSecretCalls = 0;
     }
@@ -419,6 +423,23 @@ private:
         if (g_str_equal(interfaceName, ServiceInterface)
             && g_str_equal(methodName, "OpenSession")) {
             ++self->m_openSessionCalls;
+            GVariant *algorithmValue = g_variant_get_child_value(methodParameters, 0);
+            const gchar *algorithm = g_variant_get_string(algorithmValue, nullptr);
+            if (!g_str_equal(algorithm, "plain")) {
+                // libsecret first negotiates its AES transfer algorithm. The
+                // fixture intentionally supports only the interoperable plain
+                // algorithm, so it must reject AES with the protocol's
+                // NotSupported error and let libsecret retry with "plain".
+                ++self->m_unsupportedSessionRequests;
+                g_variant_unref(algorithmValue);
+                g_dbus_method_invocation_return_error(
+                    invocation, G_DBUS_ERROR, G_DBUS_ERROR_NOT_SUPPORTED,
+                    "The test Secret Service supports only the plain session algorithm");
+                return;
+            }
+
+            ++self->m_plainSessionRequests;
+            g_variant_unref(algorithmValue);
             // The plain transfer algorithm has empty-string input and output.
             g_dbus_method_invocation_return_value(
                 invocation, g_variant_new("(vo)", g_variant_new_string(""), SessionPath));
@@ -681,6 +702,8 @@ private:
     int m_promptCalls = 0;
     int m_deleteCalls = 0;
     int m_openSessionCalls = 0;
+    int m_unsupportedSessionRequests = 0;
+    int m_plainSessionRequests = 0;
     int m_getSecretsCalls = 0;
     int m_getSecretCalls = 0;
 };
@@ -799,6 +822,8 @@ private Q_SLOTS:
         QCOMPARE(recovered, QByteArray("secret"));
         QCOMPARE(m_service->searchCalls(), 1);
         QCOMPARE(m_service->getSecretsCalls(), 1);
+        QCOMPARE(m_service->unsupportedSessionRequests(), 1);
+        QCOMPARE(m_service->plainSessionRequests(), 1);
         QCOMPARE(m_service->deleteCalls(), 0);
     }
 
