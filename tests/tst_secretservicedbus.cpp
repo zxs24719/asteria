@@ -724,6 +724,7 @@ private Q_SLOTS:
     void cancelledUnlockPromptKeepsLookupAndRemovalFailClosed()
     {
         m_service->reset();
+        QVERIFY2(m_service->isReady(), qPrintable(m_service->startError()));
 
         SecretServiceStore store;
         const QString identifier = QString::fromLatin1(SecretIdentifier);
@@ -756,6 +757,7 @@ private Q_SLOTS:
     void lockTransitionDuringRemovalStopsBeforeDeletingTheNewlyLockedItem()
     {
         m_service->reset(false, true);
+        QVERIFY2(m_service->isReady(), qPrintable(m_service->startError()));
 
         SecretServiceStore store;
         const QString identifier = QString::fromLatin1(SecretIdentifier);
@@ -780,6 +782,7 @@ private Q_SLOTS:
     void unlockedSecretRetrievalReturnsDecodedSecret()
     {
         m_service->reset(false, false, false, true);
+        QVERIFY2(m_service->isReady(), qPrintable(m_service->startError()));
 
         SecretServiceStore store;
         const QString identifier = QString::fromLatin1(SecretIdentifier);
@@ -802,6 +805,7 @@ private Q_SLOTS:
     void lockTransitionDuringSecretRetrievalClearsOutput()
     {
         m_service->reset(false, false, true);
+        QVERIFY2(m_service->isReady(), qPrintable(m_service->startError()));
 
         SecretServiceStore store;
         const QString identifier = QString::fromLatin1(SecretIdentifier);
@@ -825,6 +829,7 @@ private Q_SLOTS:
     {
         // Keep this last: it intentionally drops the suite's service owner.
         m_service->reset(true);
+        QVERIFY2(m_service->isReady(), qPrintable(m_service->startError()));
 
         SecretServiceStore store;
         const QString identifier = QString::fromLatin1(SecretIdentifier);
