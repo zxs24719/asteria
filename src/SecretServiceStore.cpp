@@ -1,4 +1,5 @@
 #if defined(__linux__) && !defined(__ANDROID__)
+#include <gio/gio.h>
 #include <libsecret/secret.h>
 #endif
 
@@ -49,9 +50,9 @@ QList<SecretServiceCollectionInfo> SecretServiceStore::availableCollections(QStr
         error->clear();
 
     GError *serviceError = nullptr;
-    SecretService *rawService = secret_service_get_sync(
-        SECRET_SERVICE_NONE, nullptr, &serviceError);
-    if (!rawService) {
+    GDBusConnection *connection =
+        g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &serviceError);
+    if (!connection) {
         setError(error, errorMessage(
             serviceError, QStringLiteral("The system keyring service is unavailable")));
         if (serviceError)
@@ -59,38 +60,107 @@ QList<SecretServiceCollectionInfo> SecretServiceStore::availableCollections(QStr
         return {};
     }
 
-    // SecretCollection objects keep only a weak reference to their owning
-    // SecretService. Keep the service alive until all collection proxies have
-    // been inspected and released.
-    std::unique_ptr<SecretService, decltype(&g_object_unref)> service(
-        rawService, &g_object_unref);
+    constexpr char ServiceBusName[] = "org.freedesktop.secrets";
+    constexpr char ServicePath[] = "/org/freedesktop/secrets";
+    constexpr char PropertiesInterface[] = "org.freedesktop.DBus.Properties";
+    constexpr char ServiceInterface[] = "org.freedesktop.Secret.Service";
+    constexpr char CollectionInterface[] = "org.freedesktop.Secret.Collection";
 
-    if (!secret_service_load_collections_sync(service.get(), nullptr, &serviceError)) {
+    // Ask the service for its collection object paths, then fetch each
+    // collection's properties explicitly. This avoids relying on libsecret's
+    // process-wide SecretCollection proxy cache when the caller only needs
+    // discovery metadata rather than loaded item objects.
+    GVariant *collectionsReply = g_dbus_connection_call_sync(
+        connection,
+        ServiceBusName,
+        ServicePath,
+        PropertiesInterface,
+        "Get",
+        g_variant_new("(ss)", ServiceInterface, "Collections"),
+        G_VARIANT_TYPE("(v)"),
+        G_DBUS_CALL_FLAGS_NONE,
+        -1,
+        nullptr,
+        &serviceError);
+    if (!collectionsReply) {
         setError(error, errorMessage(
             serviceError, QStringLiteral("The system keyring collections could not be loaded")));
         if (serviceError)
             g_error_free(serviceError);
+        g_object_unref(connection);
         return {};
     }
-    if (serviceError)
-        g_error_free(serviceError);
 
-    GList *collections = secret_service_get_collections(service.get());
-    QList<SecretServiceCollectionInfo> result;
-    for (GList *entry = collections; entry; entry = entry->next) {
-        auto *collection = SECRET_COLLECTION(entry->data);
-        const char *objectPath = g_dbus_proxy_get_object_path(G_DBUS_PROXY(collection));
-        gchar *label = secret_collection_get_label(collection);
-        if (objectPath && *objectPath) {
-            result.append({
-                QString::fromUtf8(objectPath),
-                QString::fromUtf8(label ? label : ""),
-                secret_collection_get_locked(collection)
-            });
-        }
-        g_free(label);
+    GVariant *boxedCollections = g_variant_get_child_value(collectionsReply, 0);
+    GVariant *collectionPaths = g_variant_get_variant(boxedCollections);
+    g_variant_unref(boxedCollections);
+    g_variant_unref(collectionsReply);
+    if (!g_variant_is_of_type(collectionPaths, G_VARIANT_TYPE("ao"))) {
+        setError(error, QStringLiteral("The system keyring returned an invalid collection list"));
+        g_variant_unref(collectionPaths);
+        g_object_unref(connection);
+        return {};
     }
-    g_list_free_full(collections, g_object_unref);
+
+    QList<SecretServiceCollectionInfo> result;
+    GVariantIter iterator;
+    const gchar *objectPath = nullptr;
+    g_variant_iter_init(&iterator, collectionPaths);
+    while (g_variant_iter_next(&iterator, "&o", &objectPath)) {
+        GVariant *propertiesReply = g_dbus_connection_call_sync(
+            connection,
+            ServiceBusName,
+            objectPath,
+            PropertiesInterface,
+            "GetAll",
+            g_variant_new("(s)", CollectionInterface),
+            G_VARIANT_TYPE("(a{sv})"),
+            G_DBUS_CALL_FLAGS_NONE,
+            -1,
+            nullptr,
+            &serviceError);
+        if (!propertiesReply) {
+            setError(error, errorMessage(
+                serviceError,
+                QStringLiteral("A system keyring collection could not be inspected")));
+            if (serviceError)
+                g_error_free(serviceError);
+            result.clear();
+            break;
+        }
+
+        GVariant *properties = g_variant_get_child_value(propertiesReply, 0);
+        g_variant_unref(propertiesReply);
+        GVariant *labelValue = g_variant_lookup_value(
+            properties, "Label", G_VARIANT_TYPE_STRING);
+        GVariant *lockedValue = g_variant_lookup_value(
+            properties, "Locked", G_VARIANT_TYPE_BOOLEAN);
+        if (!labelValue || !lockedValue) {
+            setError(error, QStringLiteral(
+                "A system keyring collection omitted its Label or Locked property"));
+            if (labelValue)
+                g_variant_unref(labelValue);
+            if (lockedValue)
+                g_variant_unref(lockedValue);
+            g_variant_unref(properties);
+            result.clear();
+            break;
+        }
+
+        result.append({
+            QString::fromUtf8(objectPath),
+            QString::fromUtf8(g_variant_get_string(labelValue, nullptr)),
+            g_variant_get_boolean(lockedValue)
+        });
+        g_variant_unref(labelValue);
+        g_variant_unref(lockedValue);
+        g_variant_unref(properties);
+    }
+
+    g_variant_unref(collectionPaths);
+    g_object_unref(connection);
+    if (error && !error->isEmpty())
+        return {};
 
     std::sort(result.begin(), result.end(),
               [](const SecretServiceCollectionInfo &left,
