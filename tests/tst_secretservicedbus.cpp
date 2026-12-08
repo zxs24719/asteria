@@ -428,7 +428,9 @@ private:
         // different values, making collection scoping observable in tests.
         constexpr char DefaultEncodedSecret[] = "c2VjcmV0";
         constexpr char PrivateEncodedSecret[] = "cHJpdmF0ZSBzZWNyZXQ=";
-        const char *encodedSecret = g_str_equal(itemPath, SecondItemPath)
+        constexpr char PrivateItemPrefix[] =
+            "/org/freedesktop/secrets/collection/test/second_";
+        const char *encodedSecret = g_str_has_prefix(itemPath, PrivateItemPrefix)
                                         ? PrivateEncodedSecret
                                         : DefaultEncodedSecret;
         const gsize encodedSize = strlen(encodedSecret);
@@ -1046,7 +1048,7 @@ private Q_SLOTS:
 
     void selectedCollectionWritesToItsOwnObjectPath()
     {
-        m_service->reset(false, false, false, true, true, false);
+        m_service->reset(false, false, false, true, false, false);
         QVERIFY2(m_service->isReady(), qPrintable(m_service->startError()));
 
         SecretServiceStore store(QString::fromLatin1(PrivateCollectionPath));
