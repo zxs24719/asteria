@@ -126,7 +126,7 @@ bool SecretServiceStore::secret(const QString &identifier,
         service.get(),
         &AsteriaSecretSchema,
         attributes,
-        static_cast<SecretSearchFlags>(SECRET_SEARCH_UNLOCK | SECRET_SEARCH_LOAD_SECRETS),
+        SECRET_SEARCH_UNLOCK,
         nullptr,
         &serviceError);
     g_hash_table_unref(attributes);
