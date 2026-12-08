@@ -111,11 +111,11 @@ public:
     explicit SecretServiceDbusMock(const char *busAddress,
                                    bool dropOwnerOnSearch = false,
                                    bool lockSecondItemDuringFirstDelete = false,
-                                   bool lockItemDuringGetSecrets = false,
+                                   bool lockItemDuringGetSecret = false,
                                    bool provideUnlockedSecret = false)
         : m_dropOwnerOnSearch(dropOwnerOnSearch),
           m_lockSecondItemDuringFirstDelete(lockSecondItemDuringFirstDelete),
-          m_lockItemDuringGetSecrets(lockItemDuringGetSecrets),
+          m_lockItemDuringGetSecret(lockItemDuringGetSecret),
           m_provideUnlockedSecret(provideUnlockedSecret)
     {
         GError *error = nullptr;
@@ -233,7 +233,7 @@ public:
 
     void reset(bool dropOwnerOnSearch = false,
                bool lockSecondItemDuringFirstDelete = false,
-               bool lockItemDuringGetSecrets = false,
+               bool lockItemDuringGetSecret = false,
                bool provideUnlockedSecret = false)
     {
         ++m_scenarioNumber;
@@ -263,9 +263,9 @@ public:
 
         m_dropOwnerOnSearch = dropOwnerOnSearch;
         m_lockSecondItemDuringFirstDelete = lockSecondItemDuringFirstDelete;
-        m_lockItemDuringGetSecrets = lockItemDuringGetSecrets;
+        m_lockItemDuringGetSecret = lockItemDuringGetSecret;
         m_provideUnlockedSecret = provideUnlockedSecret;
-        m_itemLockedDuringGetSecrets = false;
+        m_itemLockedDuringGetSecret = false;
         m_lockedItemPath.clear();
         m_searchCalls = 0;
         m_unlockCalls = 0;
@@ -385,15 +385,6 @@ private:
         return g_variant_new("(@(oayays))", secret);
     }
 
-    static gboolean completeDeferredGetSecrets(gpointer userData)
-    {
-        auto *invocation = G_DBUS_METHOD_INVOCATION(userData);
-        g_dbus_method_invocation_return_value(
-            invocation, secretReply(g_dbus_method_invocation_get_parameters(invocation)));
-        g_object_unref(invocation);
-        return G_SOURCE_REMOVE;
-    }
-
     static gboolean completeDeferredGetSecret(gpointer userData)
     {
         auto *invocation = G_DBUS_METHOD_INVOCATION(userData);
@@ -449,8 +440,15 @@ private:
         if (g_str_equal(interfaceName, ServiceInterface)
             && g_str_equal(methodName, "GetSecrets")) {
             ++self->m_getSecretsCalls;
-            if (self->m_lockItemDuringGetSecrets && !self->m_itemLockedDuringGetSecrets) {
-                self->m_itemLockedDuringGetSecrets = true;
+            g_dbus_method_invocation_return_value(invocation, secretReply(methodParameters));
+            return;
+        }
+
+        if (g_str_equal(interfaceName, ItemInterface)
+            && g_str_equal(methodName, "GetSecret")) {
+            ++self->m_getSecretCalls;
+            if (self->m_lockItemDuringGetSecret && !self->m_itemLockedDuringGetSecret) {
+                self->m_itemLockedDuringGetSecret = true;
 
                 GVariantBuilder changedProperties;
                 GVariantBuilder invalidatedProperties;
@@ -487,19 +485,12 @@ private:
                     return;
                 }
 
-                // Let libsecret's main-context notification handler update the
-                // item's cached Locked property before the secret payload arrives.
-                g_timeout_add(50, &SecretServiceDbusMock::completeDeferredGetSecrets,
+                // Allow libsecret's item proxy to process the lock change
+                // before the GetSecret reply arrives.
+                g_timeout_add(50, &SecretServiceDbusMock::completeDeferredGetSecret,
                               g_object_ref(invocation));
                 return;
             }
-            g_dbus_method_invocation_return_value(invocation, secretReply(methodParameters));
-            return;
-        }
-
-        if (g_str_equal(interfaceName, ItemInterface)
-            && g_str_equal(methodName, "GetSecret")) {
-            ++self->m_getSecretCalls;
             g_dbus_method_invocation_return_value(
                 invocation, secretItemReply(methodParameters));
             return;
@@ -523,7 +514,7 @@ private:
             if (self->m_lockSecondItemDuringFirstDelete) {
                 g_variant_builder_add(&unlocked, "o", self->m_itemPath.constData());
                 g_variant_builder_add(&unlocked, "o", self->m_secondItemPath.constData());
-            } else if (self->m_lockItemDuringGetSecrets || self->m_provideUnlockedSecret) {
+            } else if (self->m_lockItemDuringGetSecret || self->m_provideUnlockedSecret) {
                 g_variant_builder_add(&unlocked, "o", self->m_itemPath.constData());
             } else {
                 g_variant_builder_add(&locked, "o", self->m_itemPath.constData());
@@ -659,8 +650,8 @@ private:
             if (g_str_equal(propertyName, "Label"))
                 return g_variant_new_string("Asteria D-Bus integration fixture");
             if (g_str_equal(propertyName, "Locked")) {
-                if (self->m_lockItemDuringGetSecrets || self->m_provideUnlockedSecret)
-                    return g_variant_new_boolean(self->m_itemLockedDuringGetSecrets);
+                if (self->m_lockItemDuringGetSecret || self->m_provideUnlockedSecret)
+                    return g_variant_new_boolean(self->m_itemLockedDuringGetSecret);
                 if (!self->m_lockSecondItemDuringFirstDelete)
                     return g_variant_new_boolean(TRUE);
                 return g_variant_new_boolean(
@@ -689,9 +680,9 @@ private:
     QString m_startError;
     bool m_dropOwnerOnSearch = false;
     bool m_lockSecondItemDuringFirstDelete = false;
-    bool m_lockItemDuringGetSecrets = false;
+    bool m_lockItemDuringGetSecret = false;
     bool m_provideUnlockedSecret = false;
-    bool m_itemLockedDuringGetSecrets = false;
+    bool m_itemLockedDuringGetSecret = false;
     QByteArray m_lockedItemPath;
     QByteArray m_itemPath = QByteArray(ItemPath);
     QByteArray m_secondItemPath = QByteArray(SecondItemPath);
@@ -821,7 +812,8 @@ private Q_SLOTS:
         QVERIFY(error.isEmpty());
         QCOMPARE(recovered, QByteArray("secret"));
         QCOMPARE(m_service->searchCalls(), 1);
-        QCOMPARE(m_service->getSecretsCalls(), 1);
+        QCOMPARE(m_service->getSecretCalls(), 1);
+        QCOMPARE(m_service->getSecretsCalls(), 0);
         QCOMPARE(m_service->unsupportedSessionRequests(), 1);
         QCOMPARE(m_service->plainSessionRequests(), 1);
         QCOMPARE(m_service->deleteCalls(), 0);
@@ -846,7 +838,8 @@ private Q_SLOTS:
         QVERIFY(recovered.isEmpty());
         QVERIFY(error.contains(QStringLiteral("still locked")));
         QCOMPARE(m_service->searchCalls(), 1);
-        QCOMPARE(m_service->getSecretsCalls(), 1);
+        QCOMPARE(m_service->getSecretCalls(), 1);
+        QCOMPARE(m_service->getSecretsCalls(), 0);
         QCOMPARE(m_service->deleteCalls(), 0);
     }
 
