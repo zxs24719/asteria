@@ -10,7 +10,8 @@ This file records verified repository work so a later development session can re
 - Updated the D-Bus mock's retrieval-lock regression to emit `PropertiesChanged(Locked=true)` while `Item.GetSecret` is in flight. The test verifies lookup fails closed, clears output and does not delete anything.
 - Added `SecretServiceStore::availableCollections()` using D-Bus `Properties.Get` for the service's `Collections` property and `Properties.GetAll` for collection labels and lock state. A two-collection fixture verifies the metadata.
 - Documented that collection discovery is synchronous and must run on a worker thread. This exposes metadata only; collection-scoped credential operations and a KeePassXC selector remain incomplete.
-- Full Debian unstable/QXmpp 1.17.2 CI validation is pending.
+- PR #39 passed the full Debian unstable/QXmpp 1.17.2 build and all 18 CTest targets in GitHub Actions run #47970507943 for exact head `cb562b0191472626d47faaa4f65e2e505eaa3b9e`.
+- PR #39 was squash-merged into `main` as `18a1cb1d8fcfd7acfa190013786da2f2e341fe76`. The collection-scoped credential operations and user-facing KeePassXC selector remain follow-up work.
 
 
 ### P1: Add provider-neutral batch secret migration
