@@ -890,7 +890,8 @@ private Q_SLOTS:
         QVERIFY(error.isEmpty());
         QCOMPARE(recovered, QByteArray("secret"));
         QCOMPARE(m_service->searchCalls(), 1);
-        QCOMPARE(m_service->getSecretsCalls(), 1);
+        QCOMPARE(m_service->getSecretCalls(), 1);
+        QCOMPARE(m_service->getSecretsCalls(), 0);
         QCOMPARE(m_service->unsupportedSessionRequests(), 1);
         QCOMPARE(m_service->plainSessionRequests(), 1);
         QCOMPARE(m_service->deleteCalls(), 0);
