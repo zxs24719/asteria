@@ -858,8 +858,10 @@ private Q_SLOTS:
         QVERIFY2(m_service->isReady(), qPrintable(m_service->startError()));
 
         QString error;
-        const QList<SecretServiceCollectionInfo> collections =
-            SecretServiceStore::availableCollections(&error);
+        QList<SecretServiceCollectionInfo> collections;
+        runWorkerWhileDispatchingDbus([&] {
+            collections = SecretServiceStore::availableCollections(&error);
+        });
 
         QVERIFY2(error.isEmpty(), qPrintable(error));
         QCOMPARE(collections.size(), 2);
