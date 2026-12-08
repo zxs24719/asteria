@@ -58,4 +58,15 @@ jobs:
       - name: Build
         run: cmake --build build --parallel 2
       - name: Unit tests
-        run: ctest --test-dir build --output-on-failure
+        run: |
+          ctest --test-dir build --output-on-failure || {
+            echo "CTest failed; collecting a backtrace from the Secret Service positive-read regression."
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends gdb
+            gdb --batch --quiet \
+              -ex 'set pagination off' \
+              -ex run \
+              -ex 'thread apply all bt full' \
+              --args build/tests/tst_secretservicedbus unlockedSecretRetrievalReturnsDecodedSecret
+            exit 1
+          }
