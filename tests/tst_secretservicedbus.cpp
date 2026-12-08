@@ -1,6 +1,7 @@
 #include "SecretStore.h"
 
 #include <QByteArray>
+#include <QMap>
 #include <QTest>
 
 // GLib's GDBus introspection structs expose a member named "signals".
@@ -24,7 +25,10 @@ constexpr char SessionPath[] = "/org/freedesktop/secrets/session/test";
 constexpr char ItemPath[] = "/org/freedesktop/secrets/collection/test/1";
 constexpr char SecondItemPath[] = "/org/freedesktop/secrets/collection/test/2";
 constexpr char PromptPath[] = "/org/freedesktop/secrets/prompt/test";
+constexpr char DefaultCollectionPath[] = "/org/freedesktop/secrets/collection/default";
+constexpr char PrivateCollectionPath[] = "/org/freedesktop/secrets/collection/private";
 constexpr char ServiceInterface[] = "org.freedesktop.Secret.Service";
+constexpr char CollectionInterface[] = "org.freedesktop.Secret.Collection";
 constexpr char SessionInterface[] = "org.freedesktop.Secret.Session";
 constexpr char ItemInterface[] = "org.freedesktop.Secret.Item";
 constexpr char PromptInterface[] = "org.freedesktop.Secret.Prompt";
@@ -58,6 +62,13 @@ const char IntrospectionXml[] = R"XML(
   </interface>
   <interface name="org.freedesktop.Secret.Session">
     <method name="Close"/>
+  </interface>
+  <interface name="org.freedesktop.Secret.Collection">
+    <property name="Items" type="ao" access="read"/>
+    <property name="Label" type="s" access="read"/>
+    <property name="Locked" type="b" access="read"/>
+    <property name="Created" type="t" access="read"/>
+    <property name="Modified" type="t" access="read"/>
   </interface>
   <interface name="org.freedesktop.Secret.Item">
     <method name="GetSecret">
@@ -191,6 +202,18 @@ public:
             setStartError(error, QStringLiteral("Could not register mock Secret Prompt object"));
             return;
         }
+        m_defaultCollectionRegistration =
+            registerObject(DefaultCollectionPath, CollectionInterface, &error);
+        if (!m_defaultCollectionRegistration) {
+            setStartError(error, QStringLiteral("Could not register default mock collection"));
+            return;
+        }
+        m_privateCollectionRegistration =
+            registerObject(PrivateCollectionPath, CollectionInterface, &error);
+        if (!m_privateCollectionRegistration) {
+            setStartError(error, QStringLiteral("Could not register private mock collection"));
+            return;
+        }
     }
 
     ~SecretServiceDbusMock()
@@ -208,6 +231,10 @@ public:
                 g_dbus_connection_unregister_object(m_connection, registration);
             if (m_promptRegistration)
                 g_dbus_connection_unregister_object(m_connection, m_promptRegistration);
+            if (m_defaultCollectionRegistration)
+                g_dbus_connection_unregister_object(m_connection, m_defaultCollectionRegistration);
+            if (m_privateCollectionRegistration)
+                g_dbus_connection_unregister_object(m_connection, m_privateCollectionRegistration);
 
             GError *error = nullptr;
             g_dbus_connection_close_sync(m_connection, nullptr, &error);
@@ -645,7 +672,28 @@ private:
             && g_str_equal(propertyName, "Collections")) {
             GVariantBuilder collections;
             g_variant_builder_init(&collections, G_VARIANT_TYPE("ao"));
+            g_variant_builder_add(&collections, "o", DefaultCollectionPath);
+            g_variant_builder_add(&collections, "o", PrivateCollectionPath);
             return g_variant_builder_end(&collections);
+        }
+
+        if (g_str_equal(interfaceName, CollectionInterface)) {
+            if (g_str_equal(propertyName, "Items")) {
+                GVariantBuilder items;
+                g_variant_builder_init(&items, G_VARIANT_TYPE("ao"));
+                return g_variant_builder_end(&items);
+            }
+            if (g_str_equal(propertyName, "Label")) {
+                return g_variant_new_string(
+                    g_str_equal(objectPath, DefaultCollectionPath)
+                        ? "Default keyring"
+                        : "Private credential database");
+            }
+            if (g_str_equal(propertyName, "Locked"))
+                return g_variant_new_boolean(g_str_equal(objectPath, PrivateCollectionPath));
+            if (g_str_equal(propertyName, "Created")
+                || g_str_equal(propertyName, "Modified"))
+                return g_variant_new_uint64(1);
         }
 
         if (g_str_equal(interfaceName, ItemInterface)) {
@@ -685,6 +733,8 @@ private:
     guint m_itemRegistration = 0;
     guint m_secondItemRegistration = 0;
     guint m_promptRegistration = 0;
+    guint m_defaultCollectionRegistration = 0;
+    guint m_privateCollectionRegistration = 0;
     QByteArray m_identifier = QByteArray(SecretIdentifier);
     QString m_startError;
     bool m_dropOwnerOnSearch = false;
@@ -800,6 +850,32 @@ private Q_SLOTS:
         QCOMPARE(m_service->unlockCalls(), 1);
         QCOMPARE(m_service->promptCalls(), 1);
         QCOMPARE(m_service->deleteCalls(), 1);
+    }
+
+    void listsSecretServiceCollectionsWithLabelsAndLockState()
+    {
+        m_service->reset();
+        QVERIFY2(m_service->isReady(), qPrintable(m_service->startError()));
+
+        QString error;
+        const QList<SecretServiceCollectionInfo> collections =
+            SecretServiceStore::availableCollections(&error);
+
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QCOMPARE(collections.size(), 2);
+
+        QMap<QString, SecretServiceCollectionInfo> byPath;
+        for (const auto &collection : collections)
+            byPath.insert(collection.objectPath, collection);
+
+        QVERIFY(byPath.contains(QString::fromLatin1(DefaultCollectionPath)));
+        QVERIFY(byPath.contains(QString::fromLatin1(PrivateCollectionPath)));
+        QCOMPARE(byPath.value(QString::fromLatin1(DefaultCollectionPath)).label,
+                 QStringLiteral("Default keyring"));
+        QVERIFY(!byPath.value(QString::fromLatin1(DefaultCollectionPath)).locked);
+        QCOMPARE(byPath.value(QString::fromLatin1(PrivateCollectionPath)).label,
+                 QStringLiteral("Private credential database"));
+        QVERIFY(byPath.value(QString::fromLatin1(PrivateCollectionPath)).locked);
     }
 
     void unlockedSecretRetrievalReturnsDecodedSecret()

@@ -4,6 +4,14 @@ This file records verified repository work so a later development session can re
 
 ## 2026-12-08
 
+### P1: Add GNU/Linux Secret Service collection discovery
+
+- Added `SecretServiceStore::availableCollections()` to query the service's `Collections` object-path list and retrieve each collection's `Label` and `Locked` properties through D-Bus `Properties.Get` / `GetAll` calls.
+- Used direct GDBus property calls rather than libsecret `SecretCollection` proxies, avoiding reliance on libsecret's process-wide collection-proxy property cache when only discovery metadata is needed.
+- Added a two-collection D-Bus regression and documented the synchronous worker-thread requirement.
+- This is an enumeration primitive only. Collection-scoped credential routing and a user-facing KeePassXC database/group selector remain incomplete. Full CI validation is pending.
+
+
 ### P1: Isolate libsecret D-Bus regressions by process
 
 - PR #35 run #47819123693 compiled the project but the `secret-service-dbus` target crashed during the positive secret-read scenario. The preceding prompt-cancellation and multi-item relock cases passed.

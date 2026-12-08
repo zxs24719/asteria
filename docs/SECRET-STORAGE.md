@@ -61,6 +61,8 @@ The initial `SecretServiceStore` adapter uses libsecret, which communicates thro
 
 The current adapter calls libsecret's synchronous API. Those calls may block while the service prompts the user to unlock a collection, so they must run on a worker thread and must never execute in the Qt Quick UI thread. The caller must surface service errors and cancellation. It must never copy a secret into an unencrypted settings file as a fallback.
 
+`SecretServiceStore::availableCollections()` is a separate GNU/Linux discovery primitive. It reads `org.freedesktop.Secret.Service.Collections` with D-Bus `Properties.Get`, then calls `Properties.GetAll` on each collection object to retrieve its `Label` and `Locked` state. It returns each collection object path together with that metadata. The call is synchronous and must run on a worker thread. This does not yet select a collection for credential writes, reads or removals; the user-facing selector and collection-scoped operations remain follow-up work. The D-Bus regression advertises two collections and checks their labels and lock states; CI validation is pending.
+
 ### KeePassXC
 
 On GNU/Linux, KeePassXC can expose a selected database/group through its Freedesktop Secret Service implementation. The integration should use the same Secret Service protocol as the system-keyring backend, while clearly identifying the active KeePassXC collection/database to the user.
