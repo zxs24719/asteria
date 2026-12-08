@@ -42,7 +42,33 @@ bool validIdentifier(const QString &identifier)
         && encoded.size() <= 512;
 }
 
+SecretCollection *openSelectedCollection(SecretService *service,
+                                         const QString &selectedObjectPath,
+                                         SecretCollectionFlags flags,
+                                         GError **error)
+{
+    if (selectedObjectPath.isEmpty()) {
+        return secret_collection_for_alias_sync(
+            service, SECRET_COLLECTION_DEFAULT, flags, nullptr, error);
+    }
+
+    const QByteArray objectPath = selectedObjectPath.toUtf8();
+    if (!g_variant_is_object_path(objectPath.constData())) {
+        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT,
+                            "The selected Secret Service collection path is invalid");
+        return nullptr;
+    }
+
+    return secret_collection_new_for_dbus_path_sync(
+        service, objectPath.constData(), flags, nullptr, error);
+}
+
 } // namespace
+
+SecretServiceStore::SecretServiceStore(QString collectionObjectPath)
+    : m_collectionObjectPath(std::move(collectionObjectPath))
+{
+}
 
 QList<SecretServiceCollectionInfo> SecretServiceStore::availableCollections(QString *error)
 {
@@ -191,11 +217,44 @@ bool SecretServiceStore::setSecret(const QString &identifier,
         setError(error, QStringLiteral("The system keyring secret could not be encoded"));
         return false;
     }
-    const QByteArray id = identifier.toUtf8();
+
     GError *serviceError = nullptr;
+    SecretService *rawService = secret_service_get_sync(
+        SECRET_SERVICE_NONE, nullptr, &serviceError);
+    if (!rawService) {
+        SecretServiceValue::wipe(&encoded);
+        setError(error, errorMessage(
+            serviceError, QStringLiteral("The system keyring service is unavailable")));
+        if (serviceError)
+            g_error_free(serviceError);
+        return false;
+    }
+    std::unique_ptr<SecretService, decltype(&g_object_unref)> service(
+        rawService, &g_object_unref);
+
+    SecretCollection *rawCollection = openSelectedCollection(
+        service.get(), m_collectionObjectPath, SECRET_COLLECTION_NONE, &serviceError);
+    if (!rawCollection) {
+        SecretServiceValue::wipe(&encoded);
+        setError(error, errorMessage(
+            serviceError, QStringLiteral("The selected system keyring collection is unavailable")));
+        if (serviceError)
+            g_error_free(serviceError);
+        return false;
+    }
+    std::unique_ptr<SecretCollection, decltype(&g_object_unref)> collection(
+        rawCollection, &g_object_unref);
+    const char *collectionPath = g_dbus_proxy_get_object_path(G_DBUS_PROXY(collection.get()));
+    if (!collectionPath || !*collectionPath) {
+        SecretServiceValue::wipe(&encoded);
+        setError(error, QStringLiteral("The selected system keyring collection has no object path"));
+        return false;
+    }
+
+    const QByteArray id = identifier.toUtf8();
     const gboolean stored = secret_password_store_sync(
         &AsteriaSecretSchema,
-        SECRET_COLLECTION_DEFAULT,
+        collectionPath,
         "Asteria XMPP secret",
         encoded.constData(),
         nullptr,
@@ -206,7 +265,7 @@ bool SecretServiceStore::setSecret(const QString &identifier,
 
     if (!stored) {
         setError(error, errorMessage(serviceError,
-                                     QStringLiteral("The system keyring rejected the secret")));
+                                     QStringLiteral("The selected system keyring collection rejected the secret")));
         if (serviceError)
             g_error_free(serviceError);
         return false;
@@ -252,8 +311,20 @@ bool SecretServiceStore::secret(const QString &identifier,
     // Retain the service until every returned item has finished being used.
     std::unique_ptr<SecretService, decltype(&g_object_unref)> service(
         rawService, &g_object_unref);
-    GList *items = secret_service_search_sync(
-        service.get(),
+    SecretCollection *rawCollection = openSelectedCollection(
+        service.get(), m_collectionObjectPath, SECRET_COLLECTION_LOAD_ITEMS, &serviceError);
+    if (!rawCollection) {
+        g_hash_table_unref(attributes);
+        setError(error, errorMessage(
+            serviceError, QStringLiteral("The selected system keyring collection is unavailable")));
+        if (serviceError)
+            g_error_free(serviceError);
+        return false;
+    }
+    std::unique_ptr<SecretCollection, decltype(&g_object_unref)> collection(
+        rawCollection, &g_object_unref);
+    GList *items = secret_collection_search_sync(
+        collection.get(),
         &AsteriaSecretSchema,
         attributes,
         SECRET_SEARCH_UNLOCK,
@@ -370,8 +441,20 @@ bool SecretServiceStore::removeSecret(const QString &identifier,
     // by the per-item Delete calls below.
     std::unique_ptr<SecretService, decltype(&g_object_unref)> service(
         rawService, &g_object_unref);
-    GList *items = secret_service_search_sync(
-        service.get(),
+    SecretCollection *rawCollection = openSelectedCollection(
+        service.get(), m_collectionObjectPath, SECRET_COLLECTION_LOAD_ITEMS, &serviceError);
+    if (!rawCollection) {
+        g_hash_table_unref(attributes);
+        setError(error, errorMessage(
+            serviceError, QStringLiteral("The selected system keyring collection is unavailable")));
+        if (serviceError)
+            g_error_free(serviceError);
+        return false;
+    }
+    std::unique_ptr<SecretCollection, decltype(&g_object_unref)> collection(
+        rawCollection, &g_object_unref);
+    GList *items = secret_collection_search_sync(
+        collection.get(),
         &AsteriaSecretSchema,
         attributes,
         static_cast<SecretSearchFlags>(SECRET_SEARCH_ALL | SECRET_SEARCH_UNLOCK),

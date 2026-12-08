@@ -38,6 +38,10 @@ struct SecretServiceCollectionInfo
 class SecretServiceStore final : public SecretStore
 {
 public:
+    // An empty path selects the Secret Service default collection. A non-empty
+    // path restricts all credential operations to that exact collection.
+    explicit SecretServiceStore(QString collectionObjectPath = {});
+
     // This performs synchronous D-Bus I/O. Call it from a worker thread,
     // never directly from the Qt Quick UI thread.
     static QList<SecretServiceCollectionInfo> availableCollections(QString *error = nullptr);
@@ -52,6 +56,9 @@ public:
     bool removeSecret(const QString &identifier,
                       QByteArrayView unlockCredential,
                       QString *error = nullptr) override;
+
+private:
+    QString m_collectionObjectPath;
 };
 #endif
 
