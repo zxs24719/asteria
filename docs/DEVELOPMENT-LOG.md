@@ -2,6 +2,15 @@
 
 This file records verified repository work so a later development session can resume from the actual implementation state.
 
+## 2026-12-08
+
+### P1: Isolate libsecret D-Bus regressions by process
+
+- PR #35 run #47819123693 compiled the project but the `secret-service-dbus` target crashed during the positive secret-read scenario. The preceding prompt-cancellation and multi-item relock cases passed.
+- The remaining test process reused libsecret/GIO process-wide session and item proxy state across Qt test slots. Resetting only the mock server could not reset the corresponding client-side caches.
+- Registered each protocol scenario as an independent CTest invocation. Each invocation now starts a fresh test process and session bus, so GIO connection/session caches cannot leak from one scenario into another.
+- The process-isolation change is committed on PR #35. A fresh full Debian unstable/QXmpp 1.17.2 CI run is pending; no successful validation is claimed yet.
+
 ## 2026-12-07
 
 ### P1: Correct Secret Service D-Bus session and item identity in the fixture
