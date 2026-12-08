@@ -1,4 +1,5 @@
 #if defined(__linux__) && !defined(__ANDROID__)
+#include <gio/gio.h>
 #include <libsecret/secret.h>
 #endif
 
@@ -7,6 +8,7 @@
 #if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
 #include "SecretServiceValue.h"
 
+#include <algorithm>
 #include <memory>
 #include <utility>
 
@@ -41,6 +43,134 @@ bool validIdentifier(const QString &identifier)
 }
 
 } // namespace
+
+QList<SecretServiceCollectionInfo> SecretServiceStore::availableCollections(QString *error)
+{
+    if (error)
+        error->clear();
+
+    GError *serviceError = nullptr;
+    GDBusConnection *connection =
+        g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &serviceError);
+    if (!connection) {
+        setError(error, errorMessage(
+            serviceError, QStringLiteral("The system keyring service is unavailable")));
+        if (serviceError)
+            g_error_free(serviceError);
+        return {};
+    }
+
+    constexpr char ServiceBusName[] = "org.freedesktop.secrets";
+    constexpr char ServicePath[] = "/org/freedesktop/secrets";
+    constexpr char PropertiesInterface[] = "org.freedesktop.DBus.Properties";
+    constexpr char ServiceInterface[] = "org.freedesktop.Secret.Service";
+    constexpr char CollectionInterface[] = "org.freedesktop.Secret.Collection";
+
+    // Ask the service for its collection object paths, then fetch each
+    // collection's properties explicitly. This avoids relying on libsecret's
+    // process-wide SecretCollection proxy cache when the caller only needs
+    // discovery metadata rather than loaded item objects.
+    GVariant *collectionsReply = g_dbus_connection_call_sync(
+        connection,
+        ServiceBusName,
+        ServicePath,
+        PropertiesInterface,
+        "Get",
+        g_variant_new("(ss)", ServiceInterface, "Collections"),
+        G_VARIANT_TYPE("(v)"),
+        G_DBUS_CALL_FLAGS_NONE,
+        -1,
+        nullptr,
+        &serviceError);
+    if (!collectionsReply) {
+        setError(error, errorMessage(
+            serviceError, QStringLiteral("The system keyring collections could not be loaded")));
+        if (serviceError)
+            g_error_free(serviceError);
+        g_object_unref(connection);
+        return {};
+    }
+
+    GVariant *boxedCollections = g_variant_get_child_value(collectionsReply, 0);
+    GVariant *collectionPaths = g_variant_get_variant(boxedCollections);
+    g_variant_unref(boxedCollections);
+    g_variant_unref(collectionsReply);
+    if (!g_variant_is_of_type(collectionPaths, G_VARIANT_TYPE("ao"))) {
+        setError(error, QStringLiteral("The system keyring returned an invalid collection list"));
+        g_variant_unref(collectionPaths);
+        g_object_unref(connection);
+        return {};
+    }
+
+    QList<SecretServiceCollectionInfo> result;
+    GVariantIter iterator;
+    const gchar *objectPath = nullptr;
+    g_variant_iter_init(&iterator, collectionPaths);
+    while (g_variant_iter_next(&iterator, "&o", &objectPath)) {
+        GVariant *propertiesReply = g_dbus_connection_call_sync(
+            connection,
+            ServiceBusName,
+            objectPath,
+            PropertiesInterface,
+            "GetAll",
+            g_variant_new("(s)", CollectionInterface),
+            G_VARIANT_TYPE("(a{sv})"),
+            G_DBUS_CALL_FLAGS_NONE,
+            -1,
+            nullptr,
+            &serviceError);
+        if (!propertiesReply) {
+            setError(error, errorMessage(
+                serviceError,
+                QStringLiteral("A system keyring collection could not be inspected")));
+            if (serviceError)
+                g_error_free(serviceError);
+            result.clear();
+            break;
+        }
+
+        GVariant *properties = g_variant_get_child_value(propertiesReply, 0);
+        g_variant_unref(propertiesReply);
+        GVariant *labelValue = g_variant_lookup_value(
+            properties, "Label", G_VARIANT_TYPE_STRING);
+        GVariant *lockedValue = g_variant_lookup_value(
+            properties, "Locked", G_VARIANT_TYPE_BOOLEAN);
+        if (!labelValue || !lockedValue) {
+            setError(error, QStringLiteral(
+                "A system keyring collection omitted its Label or Locked property"));
+            if (labelValue)
+                g_variant_unref(labelValue);
+            if (lockedValue)
+                g_variant_unref(lockedValue);
+            g_variant_unref(properties);
+            result.clear();
+            break;
+        }
+
+        result.append({
+            QString::fromUtf8(objectPath),
+            QString::fromUtf8(g_variant_get_string(labelValue, nullptr)),
+            g_variant_get_boolean(lockedValue)
+        });
+        g_variant_unref(labelValue);
+        g_variant_unref(lockedValue);
+        g_variant_unref(properties);
+    }
+
+    g_variant_unref(collectionPaths);
+    g_object_unref(connection);
+    if (error && !error->isEmpty())
+        return {};
+
+    std::sort(result.begin(), result.end(),
+              [](const SecretServiceCollectionInfo &left,
+                 const SecretServiceCollectionInfo &right) {
+                  if (left.label != right.label)
+                      return left.label < right.label;
+                  return left.objectPath < right.objectPath;
+              });
+    return result;
+}
 
 bool SecretServiceStore::setSecret(const QString &identifier,
                                    QByteArrayView secretValue,
@@ -126,7 +256,7 @@ bool SecretServiceStore::secret(const QString &identifier,
         service.get(),
         &AsteriaSecretSchema,
         attributes,
-        static_cast<SecretSearchFlags>(SECRET_SEARCH_UNLOCK | SECRET_SEARCH_LOAD_SECRETS),
+        SECRET_SEARCH_UNLOCK,
         nullptr,
         &serviceError);
     g_hash_table_unref(attributes);
