@@ -592,7 +592,8 @@ private:
             GVariantBuilder locked;
             g_variant_builder_init(&unlocked, G_VARIANT_TYPE("ao"));
             g_variant_builder_init(&locked, G_VARIANT_TYPE("ao"));
-            if (self->m_lockSecondItemDuringFirstDelete) {
+            if (self->m_lockSecondItemDuringFirstDelete
+                || (self->m_placeItemInPrivateCollection && self->m_provideUnlockedSecret)) {
                 g_variant_builder_add(&unlocked, "o", self->m_itemPath.constData());
                 g_variant_builder_add(&unlocked, "o", self->m_secondItemPath.constData());
             } else if (self->m_lockItemDuringGetSecret || self->m_provideUnlockedSecret) {
