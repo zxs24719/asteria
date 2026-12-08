@@ -2,6 +2,8 @@
 
 #include "SecretStore.h"
 
+#include <QStringList>
+
 using MissingSecretErrorPredicate = bool (*)(const QString &error);
 
 enum class SecretMigrationOutcome {
@@ -10,8 +12,21 @@ enum class SecretMigrationOutcome {
     DestinationVerifiedSourceRetained
 };
 
-// Copies one secret to a destination provider, verifies the stored bytes, and
-// only then removes the source. An identical destination copy makes retries safe.
+// Stage and verify every destination copy before removing any source entry.
+// If source cleanup fails, sourceCleanupPending receives the failed and
+// not-yet-attempted identifiers so the caller can retry only those entries.
+// Earlier successful removals are not rolled back.
+SecretMigrationOutcome migrateSecrets(
+    SecretStore &source,
+    QByteArrayView sourceUnlockCredential,
+    SecretStore &destination,
+    QByteArrayView destinationUnlockCredential,
+    const QStringList &identifiers,
+    MissingSecretErrorPredicate destinationReportsMissingSecret,
+    QStringList *sourceCleanupPending = nullptr,
+    QString *error = nullptr);
+
+// Convenience wrapper for migrating exactly one secret.
 SecretMigrationOutcome migrateSecret(
     SecretStore &source,
     QByteArrayView sourceUnlockCredential,

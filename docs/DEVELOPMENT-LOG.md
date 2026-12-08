@@ -2,6 +2,15 @@
 
 This file records verified repository work so a later development session can resume from the actual implementation state.
 
+## 2026-12-08
+
+### P1: Add provider-neutral batch secret migration
+
+- Extended `SecretStoreMigration` with `migrateSecrets()` for multiple account-scoped identifiers and secret purposes while retaining the original `migrateSecret()` convenience wrapper.
+- Migration now stages and reads back every destination entry before beginning source cleanup. It refuses to overwrite a conflicting destination, rejects duplicate/blank identifiers, wipes temporary source values, and returns the failed plus unattempted identifier suffix when cleanup stops part-way through.
+- Added tests covering multiple accounts and purposes, destination conflicts, partial cleanup and selective retry. The existing Preferences workflow remains a one-active-account-password UI; this is a reusable migration core rather than a multi-account UI claim.
+- The batch-migration change has been isolated from the still-failing Secret Service D-Bus read regression. Full Debian unstable/QXmpp 1.17.2 CI validation for this focused change is pending.
+
 ## 2026-12-02
 
 ### P1: Verify Secret Service re-locking during multi-item removal
