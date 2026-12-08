@@ -4,6 +4,15 @@ This file records verified repository work so a later development session can re
 
 ## 2026-12-08
 
+### P1: Switch GNU/Linux credential lookup to single-item Secret Service loading and add collection discovery
+
+- Changed account-password lookup to search with `SECRET_SEARCH_UNLOCK` only, then load the selected item with `secret_item_load_secret_sync()` / `Item.GetSecret`. This avoids libsecret's bulk `Service.GetSecrets` path when Asteria needs one credential.
+- Updated the D-Bus mock's retrieval-lock regression to emit `PropertiesChanged(Locked=true)` while `Item.GetSecret` is in flight. The test verifies lookup fails closed, clears output and does not delete anything.
+- Added `SecretServiceStore::availableCollections()` using D-Bus `Properties.Get` for the service's `Collections` property and `Properties.GetAll` for collection labels and lock state. A two-collection fixture verifies the metadata.
+- Documented that collection discovery is synchronous and must run on a worker thread. This exposes metadata only; collection-scoped credential operations and a KeePassXC selector remain incomplete.
+- Full Debian unstable/QXmpp 1.17.2 CI validation is pending.
+
+
 ### P1: Add provider-neutral batch secret migration
 
 - Extended `SecretStoreMigration` with `migrateSecrets()` for multiple account-scoped identifiers and secret purposes while retaining the original `migrateSecret()` convenience wrapper.
