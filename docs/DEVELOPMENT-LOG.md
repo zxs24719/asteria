@@ -9,7 +9,8 @@ This file records verified repository work so a later development session can re
 - Extended `SecretStoreMigration` with `migrateSecrets()` for multiple account-scoped identifiers and secret purposes while retaining the original `migrateSecret()` convenience wrapper.
 - Migration now stages and reads back every destination entry before beginning source cleanup. It refuses to overwrite a conflicting destination, rejects duplicate/blank identifiers, wipes temporary source values, and returns the failed plus unattempted identifier suffix when cleanup stops part-way through.
 - Added tests covering multiple accounts and purposes, destination conflicts, partial cleanup and selective retry. The existing Preferences workflow remains a one-active-account-password UI; this is a reusable migration core rather than a multi-account UI claim.
-- The batch-migration change has been isolated from the still-failing Secret Service D-Bus read regression. Full Debian unstable/QXmpp 1.17.2 CI validation for this focused change is pending.
+- PR #38 passed the full Debian unstable/QXmpp 1.17.2 build and all Qt Test targets in GitHub Actions run #47968615951 for exact head `0ffe10ae03df6dee700f61d136b6744474ac77e5`.
+- PR #38 was squash-merged into `main` as `45549bba4fb8a2b0d4bd829e41ea41c92a6bdeaa`. The separate Secret Service D-Bus positive-read regression remains under investigation and was not included in this migration PR.
 
 ## 2026-12-02
 
