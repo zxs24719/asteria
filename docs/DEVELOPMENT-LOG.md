@@ -4,6 +4,14 @@ This file records verified repository work so a later development session can re
 
 ## 2026-12-08
 
+### P1: Scope Secret Service credential operations to a selected collection
+
+- Added a `SecretServiceStore` constructor accepting a Secret Service collection object path. The empty-path default resolves the well-known `default` alias to preserve existing account-password behaviour.
+- Writes resolve the selected collection and pass its D-Bus object path to `secret_password_store_sync()`; reads and removals load the selected collection and use `secret_collection_search_sync()` rather than searching across all collections.
+- Expanded the D-Bus mock so the same credential identifier exists in both default and private collections with different values. Added regressions for selected-collection read, write and removal, and adjusted provider-loss coverage to exercise default-alias resolution.
+- This is a provider API capability only. A user-facing Preferences selector and KeePassXC database/group workflow remain incomplete. Full Debian unstable/QXmpp 1.17.2 CI validation is pending.
+
+
 ### P1: Switch GNU/Linux credential lookup to single-item Secret Service loading and add collection discovery
 
 - Changed account-password lookup to search with `SECRET_SEARCH_UNLOCK` only, then load the selected item with `secret_item_load_secret_sync()` / `Item.GetSecret`. This avoids libsecret's bulk `Service.GetSecrets` path when Asteria needs one credential.

@@ -1098,7 +1098,7 @@ private Q_SLOTS:
         QVERIFY(!removeSucceeded);
         QVERIFY(!error.isEmpty());
         QVERIFY(error != QStringLiteral("The secret was not found in the system keyring"));
-        QCOMPARE(m_service->searchCalls(), 1);
+        QCOMPARE(m_service->searchCalls(), 0);
         QCOMPARE(m_service->deleteCalls(), 0);
     }
 };
