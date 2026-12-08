@@ -99,8 +99,24 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         PkgConfig::LIBSECRET
         PkgConfig::SODIUM
     )
-    add_test(NAME secret-service-dbus COMMAND tst_secretservicedbus)
-    set_tests_properties(secret-service-dbus PROPERTIES TIMEOUT 30)
+    # Run each D-Bus protocol scenario in a fresh process. GIO caches the
+    # session-bus connection and libsecret caches SecretService sessions and
+    # SecretItem proxies process-wide; resetting only the mock service between
+    # Qt test slots does not reset those client-side caches.
+    set(SECRET_SERVICE_DBUS_CASES
+        cancelledUnlockPromptKeepsLookupAndRemovalFailClosed
+        lockTransitionDuringRemovalStopsBeforeDeletingTheNewlyLockedItem
+        unlockedSecretRetrievalReturnsDecodedSecret
+        lockTransitionDuringSecretRetrievalClearsOutput
+        serviceOwnerLossDuringSearchIsAProviderError
+        listsSecretServiceCollectionsWithLabelsAndLockState
+    )
+    foreach(test_case IN LISTS SECRET_SERVICE_DBUS_CASES)
+        add_test(NAME secret-service-dbus-${test_case}
+                 COMMAND tst_secretservicedbus ${test_case})
+        set_tests_properties(secret-service-dbus-${test_case}
+                             PROPERTIES TIMEOUT 30)
+    endforeach()
 endif()
 
 
