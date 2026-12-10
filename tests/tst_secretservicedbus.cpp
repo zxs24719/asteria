@@ -37,6 +37,10 @@ constexpr char SecretIdentifier[] = "dbus-test/account/password";
 const char IntrospectionXml[] = R"XML(
 <node>
   <interface name="org.freedesktop.Secret.Service">
+    <method name="ReadAlias">
+      <arg name="name" type="s" direction="in"/>
+      <arg name="collection" type="o" direction="out"/>
+    </method>
     <method name="OpenSession">
       <arg name="algorithm" type="s" direction="in"/>
       <arg name="input" type="v" direction="in"/>
@@ -47,11 +51,6 @@ const char IntrospectionXml[] = R"XML(
       <arg name="items" type="ao" direction="in"/>
       <arg name="session" type="o" direction="in"/>
       <arg name="secrets" type="a{o(oayays)}" direction="out"/>
-    </method>
-    <method name="SearchItems">
-      <arg name="attributes" type="a{ss}" direction="in"/>
-      <arg name="unlocked" type="ao" direction="out"/>
-      <arg name="locked" type="ao" direction="out"/>
     </method>
     <method name="Unlock">
       <arg name="objects" type="ao" direction="in"/>
@@ -64,6 +63,17 @@ const char IntrospectionXml[] = R"XML(
     <method name="Close"/>
   </interface>
   <interface name="org.freedesktop.Secret.Collection">
+    <method name="SearchItems">
+      <arg name="attributes" type="a{ss}" direction="in"/>
+      <arg name="results" type="ao" direction="out"/>
+    </method>
+    <method name="CreateItem">
+      <arg name="properties" type="a{sv}" direction="in"/>
+      <arg name="secret" type="(oayays)" direction="in"/>
+      <arg name="replace" type="b" direction="in"/>
+      <arg name="item" type="o" direction="out"/>
+      <arg name="prompt" type="o" direction="out"/>
+    </method>
     <property name="Items" type="ao" access="read"/>
     <property name="Label" type="s" access="read"/>
     <property name="Locked" type="b" access="read"/>
@@ -120,11 +130,11 @@ class SecretServiceDbusMock final
 {
 public:
     explicit SecretServiceDbusMock(const char *busAddress,
-                                   bool dropOwnerOnSearch = false,
+                                   bool dropOwnerOnAliasResolution = false,
                                    bool lockSecondItemDuringFirstDelete = false,
                                    bool lockItemDuringGetSecret = false,
                                    bool provideUnlockedSecret = false)
-        : m_dropOwnerOnSearch(dropOwnerOnSearch),
+        : m_dropOwnerOnAliasResolution(dropOwnerOnAliasResolution),
           m_lockSecondItemDuringFirstDelete(lockSecondItemDuringFirstDelete),
           m_lockItemDuringGetSecret(lockItemDuringGetSecret),
           m_provideUnlockedSecret(provideUnlockedSecret)
@@ -236,9 +246,11 @@ public:
             if (m_privateCollectionRegistration)
                 g_dbus_connection_unregister_object(m_connection, m_privateCollectionRegistration);
 
-            GError *error = nullptr;
-            g_dbus_connection_close_sync(m_connection, nullptr, &error);
-            g_clear_error(&error);
+            // Do not synchronously wait for the server connection to close
+            // from the same thread that dispatches its D-Bus callbacks.
+            // In the collection CreateItem scenario libsecret may have queued
+            // property traffic while the synchronous store call completes.
+            g_dbus_connection_close(m_connection, nullptr, nullptr, nullptr);
         }
         if (m_connection)
             g_object_unref(m_connection);
@@ -248,7 +260,10 @@ public:
 
     bool isReady() const { return m_startError.isEmpty() && m_connection != nullptr; }
     QString startError() const { return m_startError; }
-    int searchCalls() const { return m_searchCalls; }
+    int defaultCollectionItemsReads() const { return m_defaultCollectionItemsReads; }
+    int privateCollectionItemsReads() const { return m_privateCollectionItemsReads; }
+    int defaultCollectionSearchCalls() const { return m_defaultCollectionSearchCalls; }
+    int privateCollectionSearchCalls() const { return m_privateCollectionSearchCalls; }
     int unlockCalls() const { return m_unlockCalls; }
     int promptCalls() const { return m_promptCalls; }
     int deleteCalls() const { return m_deleteCalls; }
@@ -257,11 +272,19 @@ public:
     int plainSessionRequests() const { return m_plainSessionRequests; }
     int getSecretsCalls() const { return m_getSecretsCalls; }
     int getSecretCalls() const { return m_getSecretCalls; }
+    int createItemCalls() const { return m_createItemCalls; }
+    QByteArray lastGetSecretItemPath() const { return m_lastGetSecretItemPath; }
+    QByteArray lastDeletedItemPath() const { return m_lastDeletedItemPath; }
+    QByteArray lastCreateItemCollectionPath() const { return m_lastCreateItemCollectionPath; }
+    QByteArray secondItemPathForTest() const { return m_secondItemPath; }
 
-    void reset(bool dropOwnerOnSearch = false,
+    void reset(bool dropOwnerOnAliasResolution = false,
                bool lockSecondItemDuringFirstDelete = false,
                bool lockItemDuringGetSecret = false,
-               bool provideUnlockedSecret = false)
+               bool provideUnlockedSecret = false,
+               bool placeItemInPrivateCollection = false,
+               bool privateCollectionLocked = true,
+               bool dismissPrompts = true)
     {
         ++m_scenarioNumber;
         m_itemPath = QByteArray("/org/freedesktop/secrets/collection/test/item_")
@@ -288,13 +311,22 @@ public:
         }
         m_additionalItemRegistrations.push_back(secondItemRegistration);
 
-        m_dropOwnerOnSearch = dropOwnerOnSearch;
+        m_dropOwnerOnAliasResolution = dropOwnerOnAliasResolution;
         m_lockSecondItemDuringFirstDelete = lockSecondItemDuringFirstDelete;
         m_lockItemDuringGetSecret = lockItemDuringGetSecret;
         m_provideUnlockedSecret = provideUnlockedSecret;
+        m_placeItemInPrivateCollection = placeItemInPrivateCollection;
+        m_privateCollectionLocked = privateCollectionLocked;
+        m_dismissPrompts = dismissPrompts;
         m_itemLockedDuringGetSecret = false;
+        m_lastGetSecretItemPath.clear();
+        m_lastDeletedItemPath.clear();
+        m_lastCreateItemCollectionPath.clear();
         m_lockedItemPath.clear();
-        m_searchCalls = 0;
+        m_defaultCollectionItemsReads = 0;
+        m_privateCollectionItemsReads = 0;
+        m_defaultCollectionSearchCalls = 0;
+        m_privateCollectionSearchCalls = 0;
         m_unlockCalls = 0;
         m_promptCalls = 0;
         m_deleteCalls = 0;
@@ -303,6 +335,7 @@ public:
         m_plainSessionRequests = 0;
         m_getSecretsCalls = 0;
         m_getSecretCalls = 0;
+        m_createItemCalls = 0;
     }
 
 private:
@@ -338,22 +371,32 @@ private:
             g_error_free(error);
     }
 
-    static gboolean emitCancelledPromptCompletion(gpointer userData)
+    struct PromptCompletion
     {
-        auto *connection = G_DBUS_CONNECTION(userData);
+        GDBusConnection *connection = nullptr;
+        bool dismissed = true;
+    };
+
+    static gboolean emitPromptCompletion(gpointer userData)
+    {
+        std::unique_ptr<PromptCompletion> completion(
+            static_cast<PromptCompletion *>(userData));
         GVariantBuilder resultBuilder;
         g_variant_builder_init(&resultBuilder, G_VARIANT_TYPE("ao"));
+        if (!completion->dismissed)
+            g_variant_builder_add(&resultBuilder, "o", PrivateCollectionPath);
         GVariant *result = g_variant_new_variant(g_variant_builder_end(&resultBuilder));
         GError *error = nullptr;
         g_dbus_connection_emit_signal(
-            connection,
+            completion->connection,
             nullptr,
             PromptPath,
             PromptInterface,
             "Completed",
-            g_variant_new("(b@v)", TRUE, result),
+            g_variant_new("(b@v)", completion->dismissed, result),
             &error);
         g_clear_error(&error);
+        g_object_unref(completion->connection);
         return G_SOURCE_REMOVE;
     }
 
@@ -395,18 +438,25 @@ private:
         return g_variant_new("(@a{o(oayays)})", g_variant_builder_end(&secrets));
     }
 
-    static GVariant *secretItemReply(GVariant *parameters)
+    static GVariant *secretItemReply(GVariant *parameters, const gchar *itemPath)
     {
         const gchar *sessionPath = nullptr;
         g_variant_get(parameters, "(&o)", &sessionPath);
 
-        // Item.GetSecret returns one Secret struct, wrapped in the D-Bus
-        // method's single out-argument tuple.
-        constexpr char EncodedSecret[] = "c2VjcmV0";
+        // Both collections intentionally contain the same identifier but
+        // different values, making collection scoping observable in tests.
+        constexpr char DefaultEncodedSecret[] = "c2VjcmV0";
+        constexpr char PrivateEncodedSecret[] = "cHJpdmF0ZSBzZWNyZXQ=";
+        constexpr char PrivateItemPrefix[] =
+            "/org/freedesktop/secrets/collection/test/second_";
+        const char *encodedSecret = g_str_has_prefix(itemPath, PrivateItemPrefix)
+                                        ? PrivateEncodedSecret
+                                        : DefaultEncodedSecret;
+        const gsize encodedSize = strlen(encodedSecret);
         GVariant *secretParameters = g_variant_new_fixed_array(
             G_VARIANT_TYPE_BYTE, nullptr, 0, sizeof(guint8));
         GVariant *value = g_variant_new_fixed_array(
-            G_VARIANT_TYPE_BYTE, EncodedSecret, sizeof(EncodedSecret) - 1, sizeof(guint8));
+            G_VARIANT_TYPE_BYTE, encodedSecret, encodedSize, sizeof(guint8));
         GVariant *secret = g_variant_new(
             "(o@ay@ays)", sessionPath, secretParameters, value, "text/plain");
         return g_variant_new("(@(oayays))", secret);
@@ -416,7 +466,8 @@ private:
     {
         auto *invocation = G_DBUS_METHOD_INVOCATION(userData);
         g_dbus_method_invocation_return_value(
-            invocation, secretItemReply(g_dbus_method_invocation_get_parameters(invocation)));
+            invocation, secretItemReply(g_dbus_method_invocation_get_parameters(invocation),
+                                        g_dbus_method_invocation_get_object_path(invocation)));
         g_object_unref(invocation);
         return G_SOURCE_REMOVE;
     }
@@ -435,6 +486,29 @@ private:
         if (g_str_equal(interfaceName, SessionInterface)
             && g_str_equal(methodName, "Close")) {
             g_dbus_method_invocation_return_value(invocation, g_variant_new("()"));
+            return;
+        }
+
+        if (g_str_equal(interfaceName, ServiceInterface)
+            && g_str_equal(methodName, "ReadAlias")) {
+            if (self->m_dropOwnerOnAliasResolution) {
+                self->m_dropOwnerOnAliasResolution = false;
+                // Deliberately drop the provider connection while resolving the
+                // default collection. The client must receive a provider error.
+                g_dbus_connection_close(connection, nullptr, nullptr, nullptr);
+                return;
+            }
+
+            const gchar *alias = nullptr;
+            g_variant_get(methodParameters, "(&s)", &alias);
+            if (!g_str_equal(alias, "default")) {
+                g_dbus_method_invocation_return_error(
+                    invocation, G_DBUS_ERROR, G_DBUS_ERROR_UNKNOWN_OBJECT,
+                    "The requested collection alias is not available");
+                return;
+            }
+            g_dbus_method_invocation_return_value(
+                invocation, g_variant_new("(o)", DefaultCollectionPath));
             return;
         }
 
@@ -474,6 +548,7 @@ private:
         if (g_str_equal(interfaceName, ItemInterface)
             && g_str_equal(methodName, "GetSecret")) {
             ++self->m_getSecretCalls;
+            self->m_lastGetSecretItemPath = QByteArray(objectPath);
             if (self->m_lockItemDuringGetSecret && !self->m_itemLockedDuringGetSecret) {
                 self->m_itemLockedDuringGetSecret = true;
 
@@ -519,49 +594,47 @@ private:
                 return;
             }
             g_dbus_method_invocation_return_value(
-                invocation, secretItemReply(methodParameters));
-            return;
-        }
-
-        if (g_str_equal(interfaceName, ServiceInterface)
-            && g_str_equal(methodName, "SearchItems")) {
-            ++self->m_searchCalls;
-            if (self->m_dropOwnerOnSearch) {
-                self->m_dropOwnerOnSearch = false;
-                // Deliberately do not answer this in-flight call. Closing the
-                // service connection makes the well-known name disappear.
-                g_dbus_connection_close(connection, nullptr, nullptr, nullptr);
-                return;
-            }
-
-            GVariantBuilder unlocked;
-            GVariantBuilder locked;
-            g_variant_builder_init(&unlocked, G_VARIANT_TYPE("ao"));
-            g_variant_builder_init(&locked, G_VARIANT_TYPE("ao"));
-            if (self->m_lockSecondItemDuringFirstDelete) {
-                g_variant_builder_add(&unlocked, "o", self->m_itemPath.constData());
-                g_variant_builder_add(&unlocked, "o", self->m_secondItemPath.constData());
-            } else if (self->m_lockItemDuringGetSecret || self->m_provideUnlockedSecret) {
-                g_variant_builder_add(&unlocked, "o", self->m_itemPath.constData());
-            } else {
-                g_variant_builder_add(&locked, "o", self->m_itemPath.constData());
-            }
-            g_dbus_method_invocation_return_value(
-                invocation,
-                g_variant_new("(@ao@ao)",
-                              g_variant_builder_end(&unlocked),
-                              g_variant_builder_end(&locked)));
+                invocation, secretItemReply(methodParameters, objectPath));
             return;
         }
 
         if (g_str_equal(interfaceName, ServiceInterface)
             && g_str_equal(methodName, "Unlock")) {
             ++self->m_unlockCalls;
+            GVariant *requestedObjects = g_variant_get_child_value(methodParameters, 0);
             GVariantBuilder unlocked;
             g_variant_builder_init(&unlocked, G_VARIANT_TYPE("ao"));
+            bool hasLockedObject = false;
+            GVariantIter iterator;
+            const gchar *requestedPath = nullptr;
+            g_variant_iter_init(&iterator, requestedObjects);
+            while (g_variant_iter_next(&iterator, "&o", &requestedPath)) {
+                bool locked = false;
+                if (g_str_equal(requestedPath, PrivateCollectionPath)) {
+                    locked = self->m_privateCollectionLocked;
+                } else if (g_str_equal(requestedPath, self->m_itemPath.constData())
+                           || g_str_equal(requestedPath, self->m_secondItemPath.constData())) {
+                    if (self->m_lockItemDuringGetSecret || self->m_provideUnlockedSecret) {
+                        locked = self->m_itemLockedDuringGetSecret;
+                    } else if (self->m_lockSecondItemDuringFirstDelete) {
+                        locked = !self->m_lockedItemPath.isEmpty()
+                            && self->m_lockedItemPath == QByteArray(requestedPath);
+                    } else {
+                        locked = true;
+                    }
+                }
+
+                if (locked)
+                    hasLockedObject = true;
+                else
+                    g_variant_builder_add(&unlocked, "o", requestedPath);
+            }
+            g_variant_unref(requestedObjects);
             g_dbus_method_invocation_return_value(
                 invocation,
-                g_variant_new("(@aoo)", g_variant_builder_end(&unlocked), PromptPath));
+                g_variant_new("(@aoo)",
+                              g_variant_builder_end(&unlocked),
+                              hasLockedObject ? PromptPath : "/"));
             return;
         }
 
@@ -569,12 +642,40 @@ private:
             && g_str_equal(methodName, "Prompt")) {
             ++self->m_promptCalls;
             g_dbus_method_invocation_return_value(invocation, g_variant_new("()"));
-            // Complete the prompt after its method reply, matching the
-            // asynchronous Prompt/Completed sequence of a real Secret Service.
+
+            if (!self->m_dismissPrompts) {
+                self->m_privateCollectionLocked = false;
+                GVariantBuilder changedProperties;
+                GVariantBuilder invalidatedProperties;
+                g_variant_builder_init(&changedProperties, G_VARIANT_TYPE("a{sv}"));
+                g_variant_builder_add(&changedProperties, "{sv}", "Locked",
+                                      g_variant_new_boolean(FALSE));
+                g_variant_builder_init(&invalidatedProperties, G_VARIANT_TYPE("as"));
+                GError *signalError = nullptr;
+                const gboolean emitted = g_dbus_connection_emit_signal(
+                    connection, nullptr, PrivateCollectionPath,
+                    "org.freedesktop.DBus.Properties", "PropertiesChanged",
+                    g_variant_new("(s@a{sv}@as)", CollectionInterface,
+                                  g_variant_builder_end(&changedProperties),
+                                  g_variant_builder_end(&invalidatedProperties)),
+                    &signalError);
+                if (!emitted) {
+                    g_clear_error(&signalError);
+                    return;
+                }
+                if (!g_dbus_connection_flush_sync(connection, nullptr, &signalError)) {
+                    g_clear_error(&signalError);
+                    return;
+                }
+            }
+
+            auto *completion = new PromptCompletion{
+                G_DBUS_CONNECTION(g_object_ref(connection)),
+                self->m_dismissPrompts
+            };
             g_idle_add_full(G_PRIORITY_DEFAULT_IDLE,
-                            &SecretServiceDbusMock::emitCancelledPromptCompletion,
-                            g_object_ref(connection),
-                            g_object_unref);
+                            &SecretServiceDbusMock::emitPromptCompletion,
+                            completion, nullptr);
             return;
         }
 
@@ -584,9 +685,47 @@ private:
             return;
         }
 
+        if (g_str_equal(interfaceName, CollectionInterface)
+            && g_str_equal(methodName, "SearchItems")) {
+            const bool isDefaultCollection =
+                g_str_equal(objectPath, DefaultCollectionPath);
+            const bool isPrivateCollection =
+                g_str_equal(objectPath, PrivateCollectionPath);
+            if (isDefaultCollection)
+                ++self->m_defaultCollectionSearchCalls;
+            else if (isPrivateCollection)
+                ++self->m_privateCollectionSearchCalls;
+
+            GVariantBuilder results;
+            g_variant_builder_init(&results, G_VARIANT_TYPE("ao"));
+            if (isDefaultCollection) {
+                g_variant_builder_add(&results, "o", self->m_itemPath.constData());
+                if (self->m_lockSecondItemDuringFirstDelete)
+                    g_variant_builder_add(&results, "o", self->m_secondItemPath.constData());
+            } else if (isPrivateCollection && self->m_placeItemInPrivateCollection) {
+                g_variant_builder_add(&results, "o", self->m_secondItemPath.constData());
+            }
+            g_dbus_method_invocation_return_value(
+                invocation, g_variant_new("(@ao)", g_variant_builder_end(&results)));
+            return;
+        }
+
+        if (g_str_equal(interfaceName, CollectionInterface)
+            && g_str_equal(methodName, "CreateItem")) {
+            ++self->m_createItemCalls;
+            self->m_lastCreateItemCollectionPath = QByteArray(objectPath);
+            const char *createdItemPath = g_str_equal(objectPath, PrivateCollectionPath)
+                                              ? self->m_secondItemPath.constData()
+                                              : self->m_itemPath.constData();
+            g_dbus_method_invocation_return_value(
+                invocation, g_variant_new("(oo)", createdItemPath, "/"));
+            return;
+        }
+
         if (g_str_equal(interfaceName, ItemInterface)
             && g_str_equal(methodName, "Delete")) {
             ++self->m_deleteCalls;
+            self->m_lastDeletedItemPath = QByteArray(objectPath);
             if (self->m_lockSecondItemDuringFirstDelete && self->m_deleteCalls == 1) {
                 // Secret Service does not guarantee search-result ordering.
                 // Re-lock whichever matching item was not selected by the
@@ -670,8 +809,21 @@ private:
 
         if (g_str_equal(interfaceName, CollectionInterface)) {
             if (g_str_equal(propertyName, "Items")) {
+                if (g_str_equal(objectPath, DefaultCollectionPath))
+                    ++self->m_defaultCollectionItemsReads;
+                else if (g_str_equal(objectPath, PrivateCollectionPath))
+                    ++self->m_privateCollectionItemsReads;
+
                 GVariantBuilder items;
                 g_variant_builder_init(&items, G_VARIANT_TYPE("ao"));
+                if (g_str_equal(objectPath, DefaultCollectionPath)) {
+                    g_variant_builder_add(&items, "o", self->m_itemPath.constData());
+                    if (self->m_lockSecondItemDuringFirstDelete)
+                        g_variant_builder_add(&items, "o", self->m_secondItemPath.constData());
+                } else if (self->m_placeItemInPrivateCollection
+                           && !self->m_privateCollectionLocked) {
+                    g_variant_builder_add(&items, "o", self->m_secondItemPath.constData());
+                }
                 return g_variant_builder_end(&items);
             }
             if (g_str_equal(propertyName, "Label")) {
@@ -681,7 +833,10 @@ private:
                         : "Private credential database");
             }
             if (g_str_equal(propertyName, "Locked"))
-                return g_variant_new_boolean(g_str_equal(objectPath, PrivateCollectionPath));
+                return g_variant_new_boolean(
+                    g_str_equal(objectPath, PrivateCollectionPath)
+                        ? self->m_privateCollectionLocked
+                        : FALSE);
             if (g_str_equal(propertyName, "Created")
                 || g_str_equal(propertyName, "Modified"))
                 return g_variant_new_uint64(1);
@@ -728,17 +883,23 @@ private:
     guint m_privateCollectionRegistration = 0;
     QByteArray m_identifier = QByteArray(SecretIdentifier);
     QString m_startError;
-    bool m_dropOwnerOnSearch = false;
+    bool m_dropOwnerOnAliasResolution = false;
     bool m_lockSecondItemDuringFirstDelete = false;
     bool m_lockItemDuringGetSecret = false;
     bool m_provideUnlockedSecret = false;
+    bool m_placeItemInPrivateCollection = false;
+    bool m_privateCollectionLocked = true;
+    bool m_dismissPrompts = true;
     bool m_itemLockedDuringGetSecret = false;
     QByteArray m_lockedItemPath;
     QByteArray m_itemPath = QByteArray(ItemPath);
     QByteArray m_secondItemPath = QByteArray(SecondItemPath);
     std::vector<guint> m_additionalItemRegistrations;
     int m_scenarioNumber = 0;
-    int m_searchCalls = 0;
+    int m_defaultCollectionItemsReads = 0;
+    int m_privateCollectionItemsReads = 0;
+    int m_defaultCollectionSearchCalls = 0;
+    int m_privateCollectionSearchCalls = 0;
     int m_unlockCalls = 0;
     int m_promptCalls = 0;
     int m_deleteCalls = 0;
@@ -747,6 +908,10 @@ private:
     int m_plainSessionRequests = 0;
     int m_getSecretsCalls = 0;
     int m_getSecretCalls = 0;
+    int m_createItemCalls = 0;
+    QByteArray m_lastGetSecretItemPath;
+    QByteArray m_lastDeletedItemPath;
+    QByteArray m_lastCreateItemCollectionPath;
 };
 
 } // namespace
@@ -812,7 +977,6 @@ private Q_SLOTS:
 
         QVERIFY(!removeSucceeded);
         QVERIFY(error.contains(QStringLiteral("still locked")));
-        QCOMPARE(m_service->searchCalls(), 2);
         QCOMPARE(m_service->unlockCalls(), 2);
         QCOMPARE(m_service->promptCalls(), 2);
         QCOMPARE(m_service->deleteCalls(), 0);
@@ -834,12 +998,11 @@ private Q_SLOTS:
 
         QVERIFY(!removeSucceeded);
         QVERIFY(!error.isEmpty());
-        QCOMPARE(m_service->searchCalls(), 1);
-        // libsecret may respond to the PropertiesChanged relock by asking for
-        // another unlock. The mock dismisses that prompt; removal must still
-        // fail closed without attempting to delete the newly locked item.
+        // The collection search asks libsecret to unlock matching items once.
+        // After the first Delete, the second item's relock is observed by
+        // Asteria's pre-delete check, so no second unlock or Delete is issued.
         QCOMPARE(m_service->unlockCalls(), 1);
-        QCOMPARE(m_service->promptCalls(), 1);
+        QCOMPARE(m_service->promptCalls(), 0);
         QCOMPARE(m_service->deleteCalls(), 1);
     }
 
@@ -889,7 +1052,6 @@ private Q_SLOTS:
         QVERIFY2(readSucceeded, qPrintable(error));
         QVERIFY(error.isEmpty());
         QCOMPARE(recovered, QByteArray("secret"));
-        QCOMPARE(m_service->searchCalls(), 1);
         QCOMPARE(m_service->getSecretCalls(), 1);
         QCOMPARE(m_service->getSecretsCalls(), 0);
         QCOMPARE(m_service->unsupportedSessionRequests(), 1);
@@ -915,15 +1077,163 @@ private Q_SLOTS:
         QVERIFY(!readSucceeded);
         QVERIFY(recovered.isEmpty());
         QVERIFY(error.contains(QStringLiteral("still locked")));
-        QCOMPARE(m_service->searchCalls(), 1);
         QCOMPARE(m_service->getSecretCalls(), 1);
         QCOMPARE(m_service->getSecretsCalls(), 0);
         QCOMPARE(m_service->deleteCalls(), 0);
     }
 
-    void serviceOwnerLossDuringSearchIsAProviderError()
+    void selectedCollectionRetrievesOnlyItsOwnSecret()
     {
-        // Keep this last: it intentionally drops the suite's service owner.
+        m_service->reset(false, false, false, true, true, false);
+        QVERIFY2(m_service->isReady(), qPrintable(m_service->startError()));
+
+        SecretServiceStore store(QString::fromLatin1(PrivateCollectionPath));
+        const QString identifier = QString::fromLatin1(SecretIdentifier);
+        QString error;
+        QByteArray recovered;
+        bool readSucceeded = false;
+
+        runWorkerWhileDispatchingDbus([&] {
+            readSucceeded = store.secret(identifier, {}, &recovered, &error);
+        });
+
+        QVERIFY2(readSucceeded, qPrintable(error));
+        QCOMPARE(recovered, QByteArray("private secret"));
+        QCOMPARE(m_service->lastGetSecretItemPath(), m_service->secondItemPathForTest());
+        QVERIFY(m_service->privateCollectionItemsReads() > 0);
+        QCOMPARE(m_service->privateCollectionSearchCalls(), 1);
+        QCOMPARE(m_service->defaultCollectionSearchCalls(), 0);
+        QCOMPARE(m_service->defaultCollectionItemsReads(), 0);
+    }
+
+    void selectedCollectionRemovesOnlyItsOwnSecret()
+    {
+        m_service->reset(false, false, false, true, true, false);
+        QVERIFY2(m_service->isReady(), qPrintable(m_service->startError()));
+
+        SecretServiceStore store(QString::fromLatin1(PrivateCollectionPath));
+        const QString identifier = QString::fromLatin1(SecretIdentifier);
+        QString error;
+        bool removeSucceeded = false;
+
+        runWorkerWhileDispatchingDbus([&] {
+            removeSucceeded = store.removeSecret(identifier, {}, &error);
+        });
+
+        QVERIFY2(removeSucceeded, qPrintable(error));
+        QCOMPARE(m_service->deleteCalls(), 1);
+        QCOMPARE(m_service->lastDeletedItemPath(), m_service->secondItemPathForTest());
+        QVERIFY(m_service->privateCollectionItemsReads() > 0);
+        QCOMPARE(m_service->privateCollectionSearchCalls(), 1);
+        QCOMPARE(m_service->defaultCollectionSearchCalls(), 0);
+        QCOMPARE(m_service->defaultCollectionItemsReads(), 0);
+    }
+
+    void unavailableSelectedCollectionDoesNotFallBackToDefault()
+    {
+        m_service->reset(false, false, false, true, true, false);
+        QVERIFY2(m_service->isReady(), qPrintable(m_service->startError()));
+
+        SecretServiceStore store(
+            QStringLiteral("/org/freedesktop/secrets/collection/missing"));
+        const QString identifier = QString::fromLatin1(SecretIdentifier);
+        QString error;
+        QByteArray recovered("stale output must be cleared");
+        bool readSucceeded = true;
+
+        runWorkerWhileDispatchingDbus([&] {
+            readSucceeded = store.secret(identifier, {}, &recovered, &error);
+        });
+
+        QVERIFY(!readSucceeded);
+        QVERIFY(recovered.isEmpty());
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(m_service->defaultCollectionItemsReads(), 0);
+        QCOMPARE(m_service->privateCollectionItemsReads(), 0);
+        QCOMPARE(m_service->getSecretCalls(), 0);
+    }
+
+    void selectedLockedCollectionPromptDismissalFailsClosed()
+    {
+        m_service->reset(false, false, false, true, true, true);
+        QVERIFY2(m_service->isReady(), qPrintable(m_service->startError()));
+
+        SecretServiceStore store(QString::fromLatin1(PrivateCollectionPath));
+        const QString identifier = QString::fromLatin1(SecretIdentifier);
+        QString error;
+        QByteArray recovered("stale output must be cleared");
+        bool readSucceeded = true;
+
+        runWorkerWhileDispatchingDbus([&] {
+            readSucceeded = store.secret(identifier, {}, &recovered, &error);
+        });
+
+        QVERIFY(!readSucceeded);
+        QVERIFY(recovered.isEmpty());
+        QVERIFY(error.contains(QStringLiteral("remains locked")));
+        QCOMPARE(m_service->unlockCalls(), 1);
+        QCOMPARE(m_service->promptCalls(), 1);
+        QCOMPARE(m_service->getSecretCalls(), 0);
+        // The initial proxy property cache includes the locked collection's
+        // empty Items list. A dismissed prompt must not start a collection search.
+        QCOMPARE(m_service->privateCollectionItemsReads(), 1);
+        QCOMPARE(m_service->privateCollectionSearchCalls(), 0);
+        QCOMPARE(m_service->defaultCollectionItemsReads(), 0);
+    }
+
+    void selectedLockedCollectionAcceptanceReloadsItems()
+    {
+        m_service->reset(false, false, false, true, true, true, false);
+        QVERIFY2(m_service->isReady(), qPrintable(m_service->startError()));
+
+        SecretServiceStore store(QString::fromLatin1(PrivateCollectionPath));
+        const QString identifier = QString::fromLatin1(SecretIdentifier);
+        QString error;
+        QByteArray recovered;
+        bool readSucceeded = false;
+
+        runWorkerWhileDispatchingDbus([&] {
+            readSucceeded = store.secret(identifier, {}, &recovered, &error);
+        });
+
+        QVERIFY2(readSucceeded, qPrintable(error));
+        QCOMPARE(recovered, QByteArray("private secret"));
+        // One Unlock is for the initially locked collection; the other is
+        // libsecret's normal per-item unlock during collection search.
+        QCOMPARE(m_service->unlockCalls(), 2);
+        QCOMPARE(m_service->promptCalls(), 1);
+        QCOMPARE(m_service->privateCollectionItemsReads(), 2);
+        QCOMPARE(m_service->privateCollectionSearchCalls(), 1);
+        QCOMPARE(m_service->defaultCollectionItemsReads(), 0);
+        QCOMPARE(m_service->defaultCollectionSearchCalls(), 0);
+        QCOMPARE(m_service->lastGetSecretItemPath(), m_service->secondItemPathForTest());
+    }
+
+    void selectedCollectionWritesToItsOwnObjectPath()
+    {
+        m_service->reset(false, false, false, true, false, false);
+        QVERIFY2(m_service->isReady(), qPrintable(m_service->startError()));
+
+        SecretServiceStore store(QString::fromLatin1(PrivateCollectionPath));
+        const QString identifier = QString::fromLatin1(SecretIdentifier);
+        const QByteArray password("private collection password");
+        QString error;
+        bool writeSucceeded = false;
+
+        runWorkerWhileDispatchingDbus([&] {
+            writeSucceeded = store.setSecret(
+                identifier, QByteArrayView(password), {}, &error);
+        });
+
+        QVERIFY2(writeSucceeded, qPrintable(error));
+        QCOMPARE(m_service->createItemCalls(), 1);
+        QCOMPARE(m_service->lastCreateItemCollectionPath(),
+                 QByteArray(PrivateCollectionPath));
+    }
+
+    void serviceOwnerLossDuringCollectionResolutionIsAProviderError()
+    {
+        // Keep this last: resolving the default alias intentionally drops the provider owner.
         m_service->reset(true);
         QVERIFY2(m_service->isReady(), qPrintable(m_service->startError()));
 
@@ -951,7 +1261,6 @@ private Q_SLOTS:
         QVERIFY(!removeSucceeded);
         QVERIFY(!error.isEmpty());
         QVERIFY(error != QStringLiteral("The secret was not found in the system keyring"));
-        QCOMPARE(m_service->searchCalls(), 1);
         QCOMPARE(m_service->deleteCalls(), 0);
     }
 };

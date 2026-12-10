@@ -108,8 +108,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         lockTransitionDuringRemovalStopsBeforeDeletingTheNewlyLockedItem
         unlockedSecretRetrievalReturnsDecodedSecret
         lockTransitionDuringSecretRetrievalClearsOutput
-        serviceOwnerLossDuringSearchIsAProviderError
+        serviceOwnerLossDuringCollectionResolutionIsAProviderError
         listsSecretServiceCollectionsWithLabelsAndLockState
+        selectedCollectionRetrievesOnlyItsOwnSecret
+        selectedCollectionRemovesOnlyItsOwnSecret
+        unavailableSelectedCollectionDoesNotFallBackToDefault
+        selectedLockedCollectionPromptDismissalFailsClosed
+        selectedLockedCollectionAcceptanceReloadsItems
+        selectedCollectionWritesToItsOwnObjectPath
     )
     foreach(test_case IN LISTS SECRET_SERVICE_DBUS_CASES)
         add_test(NAME secret-service-dbus-${test_case}

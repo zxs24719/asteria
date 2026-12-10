@@ -4,6 +4,17 @@ This file records verified repository work so a later development session can re
 
 ## 2026-12-08
 
+### P1: Scope Secret Service credential operations to a selected collection
+
+- Added a `SecretServiceStore` constructor accepting a Secret Service collection object path. The empty-path default resolves the well-known `default` alias to preserve existing account-password behaviour.
+- Writes resolve the selected collection and pass its D-Bus object path to `secret_password_store_sync()`; reads and removals use `secret_collection_search_sync()` rather than searching across all collections.
+- Reads/removals first open a collection without loading `Items`. If it is locked, Asteria calls `secret_service_unlock_sync()`, checks that the collection is actually unlocked, and only then creates/loads a fresh proxy with `SECRET_COLLECTION_LOAD_ITEMS`. A dismissed prompt, unavailable object path, or lock transition during item loading/search fails closed instead of appearing to be a missing credential.
+- Kept `Service.SearchItems` absent and added `Collection.SearchItems` to the D-Bus fixture, returning paths only from the collection receiving the call. Separate counters prove that private-collection read/removal never searches the default collection. The same identifier is present in default and private collections with distinct values; tests cover selected read/write/removal and no fallback for an unavailable selected path.
+- Added both dismissed and accepted unlock-prompt scenarios for a locked collection. The initial GDBus proxy property cache includes the locked collection's empty `Items` list; after an accepted prompt Asteria creates a fresh proxy and reloads `Items`, while a dismissed prompt fails before any collection search or secret read.
+- The selected-collection D-Bus-path constructor is exposed by libsecret as an unstable API; `SECRET_API_SUBJECT_TO_CHANGE` is defined only in `SecretServiceStore.cpp` so the opt-in does not affect unrelated translation units. The first CI build exposed that the default `secret.h` include hides the declaration; this local opt-in addresses the API visibility mismatch. Revalidation is pending.
+- This is a provider API capability only. A user-facing Preferences selector and KeePassXC database/group workflow remain incomplete. Full Debian unstable/QXmpp 1.17.2 CI validation is pending.
+
+
 ### P1: Switch GNU/Linux credential lookup to single-item Secret Service loading and add collection discovery
 
 - Changed account-password lookup to search with `SECRET_SEARCH_UNLOCK` only, then load the selected item with `secret_item_load_secret_sync()` / `Item.GetSecret`. This avoids libsecret's bulk `Service.GetSecrets` path when Asteria needs one credential.
