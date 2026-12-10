@@ -63,6 +63,72 @@ SecretCollection *openSelectedCollection(SecretService *service,
         service, objectPath.constData(), flags, nullptr, error);
 }
 
+SecretCollection *openSelectedCollectionWithItems(SecretService *service,
+                                                   const QString &selectedObjectPath,
+                                                   GError **error)
+{
+    SecretCollection *collection = openSelectedCollection(
+        service, selectedObjectPath, SECRET_COLLECTION_NONE, error);
+    if (!collection)
+        return nullptr;
+
+    if (secret_collection_get_locked(collection)) {
+        GList *objects = g_list_append(nullptr, collection);
+        GList *unlocked = nullptr;
+        const gint unlockedCount = secret_service_unlock_sync(
+            service, objects, nullptr, &unlocked, error);
+        g_list_free(objects);
+        if (unlocked)
+            g_list_free_full(unlocked, g_object_unref);
+
+        if (unlockedCount < 0 || (error && *error)) {
+            g_object_unref(collection);
+            return nullptr;
+        }
+
+        if (secret_collection_get_locked(collection)) {
+            g_set_error_literal(
+                error, G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED,
+                "The selected system keyring collection remains locked");
+            g_object_unref(collection);
+            return nullptr;
+        }
+
+        const char *path = g_dbus_proxy_get_object_path(G_DBUS_PROXY(collection));
+        const QByteArray collectionPath = path ? QByteArray(path) : QByteArray();
+        g_object_unref(collection);
+        if (collectionPath.isEmpty()) {
+            g_set_error_literal(
+                error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT,
+                "The selected system keyring collection has no object path");
+            return nullptr;
+        }
+
+        // Recreate the proxy after unlock so its Items property is read from
+        // the now-unlocked collection rather than a locked, empty snapshot.
+        collection = secret_collection_new_for_dbus_path_sync(
+            service, collectionPath.constData(),
+            SECRET_COLLECTION_LOAD_ITEMS, nullptr, error);
+        if (!collection)
+            return nullptr;
+
+        if (secret_collection_get_locked(collection)) {
+            g_set_error_literal(
+                error, G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED,
+                "The selected system keyring collection became locked again");
+            g_object_unref(collection);
+            return nullptr;
+        }
+        return collection;
+    }
+
+    if (!secret_collection_load_items_sync(collection, nullptr, error)) {
+        g_object_unref(collection);
+        return nullptr;
+    }
+    return collection;
+}
+
 } // namespace
 
 SecretServiceStore::SecretServiceStore(QString collectionObjectPath)
@@ -311,8 +377,8 @@ bool SecretServiceStore::secret(const QString &identifier,
     // Retain the service until every returned item has finished being used.
     std::unique_ptr<SecretService, decltype(&g_object_unref)> service(
         rawService, &g_object_unref);
-    SecretCollection *rawCollection = openSelectedCollection(
-        service.get(), m_collectionObjectPath, SECRET_COLLECTION_LOAD_ITEMS, &serviceError);
+    SecretCollection *rawCollection = openSelectedCollectionWithItems(
+        service.get(), m_collectionObjectPath, &serviceError);
     if (!rawCollection) {
         g_hash_table_unref(attributes);
         setError(error, errorMessage(
@@ -441,8 +507,8 @@ bool SecretServiceStore::removeSecret(const QString &identifier,
     // by the per-item Delete calls below.
     std::unique_ptr<SecretService, decltype(&g_object_unref)> service(
         rawService, &g_object_unref);
-    SecretCollection *rawCollection = openSelectedCollection(
-        service.get(), m_collectionObjectPath, SECRET_COLLECTION_LOAD_ITEMS, &serviceError);
+    SecretCollection *rawCollection = openSelectedCollectionWithItems(
+        service.get(), m_collectionObjectPath, &serviceError);
     if (!rawCollection) {
         g_hash_table_unref(attributes);
         setError(error, errorMessage(
