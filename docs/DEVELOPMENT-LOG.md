@@ -7,8 +7,9 @@ This file records verified repository work so a later development session can re
 ### P1: Scope Secret Service credential operations to a selected collection
 
 - Added a `SecretServiceStore` constructor accepting a Secret Service collection object path. The empty-path default resolves the well-known `default` alias to preserve existing account-password behaviour.
-- Writes resolve the selected collection and pass its D-Bus object path to `secret_password_store_sync()`; reads and removals load the selected collection and use `secret_collection_search_sync()` rather than searching across all collections.
-- Expanded the D-Bus mock so the same credential identifier exists in both default and private collections with different values. Added regressions for selected-collection read, write and removal, and adjusted provider-loss coverage to exercise default-alias resolution.
+- Writes resolve the selected collection and pass its D-Bus object path to `secret_password_store_sync()`; reads and removals use `secret_collection_search_sync()` rather than searching across all collections.
+- Reads/removals first open a collection without loading `Items`. If it is locked, Asteria calls `secret_service_unlock_sync()`, checks that the collection is actually unlocked, and only then creates/loads a fresh proxy with `SECRET_COLLECTION_LOAD_ITEMS`. A dismissed prompt, unavailable object path, or lock transition during item loading/search fails closed instead of appearing to be a missing credential.
+- Removed `Service.SearchItems` from the D-Bus mock so the tests fail if a future change accidentally searches every collection. The same identifier is present in default and private collections with distinct values; tests cover selected read/write/removal, no fallback for an unavailable selected path, and a cancelled unlock prompt on a locked collection. The locked-collection test also verifies that `Items` is never loaded before successful unlock.
 - This is a provider API capability only. A user-facing Preferences selector and KeePassXC database/group workflow remain incomplete. Full Debian unstable/QXmpp 1.17.2 CI validation is pending.
 
 

@@ -1092,6 +1092,10 @@ private Q_SLOTS:
         QCOMPARE(m_service->unlockCalls(), 1);
         QCOMPARE(m_service->promptCalls(), 1);
         QCOMPARE(m_service->getSecretCalls(), 0);
+        // A locked collection may expose no Items at all. The failed unlock
+        // must not cause the adapter to load or search its empty item list.
+        QCOMPARE(m_service->privateCollectionItemsReads(), 0);
+        QCOMPARE(m_service->defaultCollectionItemsReads(), 0);
     }
 
     void selectedCollectionWritesToItsOwnObjectPath()
