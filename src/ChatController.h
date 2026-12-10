@@ -52,6 +52,9 @@ class ChatController final : public QObject
     Q_PROPERTY(bool shareOperatingSystemInfo READ shareOperatingSystemInfo NOTIFY shareOperatingSystemInfoChanged)
     Q_PROPERTY(bool systemKeyringSupported READ systemKeyringSupported CONSTANT)
     Q_PROPERTY(QString credentialProvider READ credentialProvider NOTIFY credentialProviderChanged)
+    Q_PROPERTY(QVariantList secretServiceCollections READ secretServiceCollections NOTIFY secretServiceCollectionsChanged)
+    Q_PROPERTY(QString secretServiceCollectionPath READ secretServiceCollectionPath NOTIFY secretServiceCollectionPathChanged)
+    Q_PROPERTY(bool secretServiceCollectionsLoading READ secretServiceCollectionsLoading NOTIFY secretServiceCollectionsChanged)
     Q_PROPERTY(bool credentialVaultExists READ credentialVaultExists NOTIFY credentialProviderChanged)
     Q_PROPERTY(bool rememberAccountPassword READ rememberAccountPassword NOTIFY rememberAccountPasswordChanged)
     Q_PROPERTY(QString lastAccountJid READ lastAccountJid NOTIFY lastAccountJidChanged)
@@ -110,6 +113,9 @@ public:
 #endif
     }
     QString credentialProvider() const { return m_credentialProvider; }
+    QVariantList secretServiceCollections() const { return m_secretServiceCollections; }
+    QString secretServiceCollectionPath() const { return m_secretServiceCollectionPath; }
+    bool secretServiceCollectionsLoading() const { return m_secretServiceCollectionsLoading; }
     bool credentialVaultExists() const;
     bool rememberAccountPassword() const { return m_rememberAccountPassword; }
     QString lastAccountJid() const { return m_lastAccountJid; }
@@ -184,6 +190,8 @@ public:
     Q_INVOKABLE void setSendDisplayedMarkersEnabled(bool enabled);
     Q_INVOKABLE void setShareOperatingSystemInfo(bool enabled);
     Q_INVOKABLE void setCredentialProvider(const QString &provider);
+    Q_INVOKABLE void setSecretServiceCollectionPath(const QString &objectPath);
+    Q_INVOKABLE void refreshSecretServiceCollections();
     Q_INVOKABLE void setRememberAccountPassword(bool enabled);
     Q_INVOKABLE void requestRememberedPassword(const QString &jid,
                                                const QString &unlockCredential = QString());
@@ -218,6 +226,8 @@ signals:
     void sendDisplayedMarkersEnabledChanged();
     void shareOperatingSystemInfoChanged();
     void credentialProviderChanged();
+    void secretServiceCollectionsChanged();
+    void secretServiceCollectionPathChanged();
     void rememberAccountPasswordChanged();
     void lastAccountJidChanged();
     void rememberedPasswordRetrieved(const QString &jid, const QString &password,
@@ -312,7 +322,12 @@ private:
     QString m_pendingCredentialPassword;
     QString m_pendingCredentialPassphrase;
     QString m_pendingCredentialProvider;
+    QString m_pendingCredentialCollectionPath;
     QString m_credentialProvider;
+    QString m_secretServiceCollectionPath;
+    QVariantList m_secretServiceCollections;
+    quint64 m_secretServiceCollectionsRequest = 0;
+    bool m_secretServiceCollectionsLoading = false;
     QHash<QString, quint64> m_outgoingSendGenerations;
     QElapsedTimer m_messageRetryClock;
     QTimer m_messageRetryTimer;

@@ -11,6 +11,7 @@
 #include "CredentialVaultFileLock.h"
 
 #include <QCoreApplication>
+#include <QPair>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -122,7 +123,8 @@ bool ensureCredentialVaultDirectory(const QString &path, QString *error)
 
 bool loadAccountPassword(const QString &provider, const QString &account,
                          QByteArrayView unlockCredential, QByteArray *password,
-                         bool *found, QString *error)
+                         bool *found, QString *error,
+                         const QString &collectionObjectPath = {})
 {
     if (!password || !found) {
         setCredentialError(error, QStringLiteral("Credential output parameters are required"));
@@ -139,7 +141,7 @@ bool loadAccountPassword(const QString &provider, const QString &account,
 
     if (provider == QStringLiteral("system-keyring")) {
 #if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
-        SecretServiceStore store;
+        SecretServiceStore store(collectionObjectPath);
         if (!store.secret(identifier, {}, password, error)) {
             if (error && *error == QStringLiteral("The secret was not found in the system keyring")) {
                 error->clear();
@@ -190,7 +192,7 @@ bool loadAccountPassword(const QString &provider, const QString &account,
 
 bool saveAccountPassword(const QString &provider, const QString &account,
                          QByteArrayView password, QByteArrayView unlockCredential,
-                         QString *error)
+                         QString *error, const QString &collectionObjectPath = {})
 {
     const QString identifier = secretIdentifierForAccount(
         account, QStringLiteral("xmpp-password"));
@@ -201,7 +203,7 @@ bool saveAccountPassword(const QString &provider, const QString &account,
 
     if (provider == QStringLiteral("system-keyring")) {
 #if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
-        SecretServiceStore store;
+        SecretServiceStore store(collectionObjectPath);
         return store.setSecret(identifier, password, {}, error);
 #else
         setCredentialError(error, QStringLiteral("The system keyring is unavailable in this build"));
@@ -249,7 +251,8 @@ bool saveAccountPassword(const QString &provider, const QString &account,
 }
 
 bool removeAccountPassword(const QString &provider, const QString &account,
-                           QByteArrayView unlockCredential, QString *error)
+                           QByteArrayView unlockCredential, QString *error,
+                           const QString &collectionObjectPath = {})
 {
     const QString identifier = secretIdentifierForAccount(
         account, QStringLiteral("xmpp-password"));
@@ -260,7 +263,7 @@ bool removeAccountPassword(const QString &provider, const QString &account,
 
     if (provider == QStringLiteral("system-keyring")) {
 #if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
-        SecretServiceStore store;
+        SecretServiceStore store(collectionObjectPath);
         if (store.removeSecret(identifier, {}, error))
             return true;
         if (error && *error == QStringLiteral("The secret was not found in the system keyring")) {
@@ -317,7 +320,8 @@ bool isFileVaultMissingEntry(const QString &error)
 SecretMigrationOutcome migrateAccountPasswordBetweenProviders(
     const QString &sourceProvider, const QString &targetProvider,
     const QString &account, QByteArrayView sourceUnlockCredential,
-    QByteArrayView targetUnlockCredential, QString *error)
+    QByteArrayView targetUnlockCredential, QString *error,
+    const QString &collectionObjectPath)
 {
     if (error)
         error->clear();
@@ -378,7 +382,7 @@ SecretMigrationOutcome migrateAccountPasswordBetweenProviders(
     }
 
 #if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
-    SecretServiceStore keyring;
+    SecretServiceStore keyring(collectionObjectPath);
     SecretStore *sourceStore = sourceUsesVault
         ? static_cast<SecretStore *>(&vault)
         : static_cast<SecretStore *>(&keyring);
@@ -529,6 +533,16 @@ ChatController::ChatController(QObject *parent)
         m_credentialProvider = defaultCredentialProvider;
         QSettings().setValue(QStringLiteral("security/credentialProvider"), m_credentialProvider);
     }
+    m_secretServiceCollectionPath = QSettings().value(
+        QStringLiteral("security/secretServiceCollectionPath")).toString();
+    m_secretServiceCollections = {
+        QVariantMap{
+            {QStringLiteral("label"), tr("Default collection")},
+            {QStringLiteral("objectPath"), QString()},
+            {QStringLiteral("locked"), false},
+            {QStringLiteral("unavailable"), false}
+        }
+    };
     m_rememberAccountPassword = QSettings().value(
         QStringLiteral("security/rememberAccountPassword"), false).toBool();
     if (m_credentialProvider == QStringLiteral("disabled")) {
@@ -786,6 +800,8 @@ ChatController::ChatController(QObject *parent)
 #else
     setStatus(tr("Built without QXmpp support"));
 #endif
+    if (systemKeyringSupported())
+        refreshSecretServiceCollections();
     // en_GB is deliberately the initial language, independent of the OS locale.
 }
 
@@ -1232,6 +1248,7 @@ void ChatController::connectAccount(const QString &jid, const QString &password,
         m_pendingCredentialJid = nextOwnJid;
         m_pendingCredentialPassword = password;
         m_pendingCredentialProvider = m_credentialProvider;
+        m_pendingCredentialCollectionPath = m_secretServiceCollectionPath;
         if (m_credentialProvider == QStringLiteral("passphrase-vault"))
             m_pendingCredentialPassphrase = vaultPassphrase;
     }
@@ -1329,6 +1346,111 @@ void ChatController::setCredentialProvider(const QString &provider)
         emit rememberAccountPasswordChanged();
     }
     emit credentialProviderChanged();
+    if (provider == QStringLiteral("system-keyring"))
+        refreshSecretServiceCollections();
+}
+
+void ChatController::refreshSecretServiceCollections()
+{
+    if (!systemKeyringSupported()) {
+        m_secretServiceCollections = {
+            QVariantMap{
+                {QStringLiteral("label"), tr("Default collection")},
+                {QStringLiteral("objectPath"), QString()},
+                {QStringLiteral("locked"), false},
+                {QStringLiteral("unavailable"), false}
+            }
+        };
+        m_secretServiceCollectionsLoading = false;
+        emit secretServiceCollectionsChanged();
+        return;
+    }
+
+    const quint64 request = ++m_secretServiceCollectionsRequest;
+    m_secretServiceCollectionsLoading = true;
+    emit secretServiceCollectionsChanged();
+
+    auto *watcher = new QFutureWatcher<QPair<QVariantList, QString>>(this);
+    connect(watcher, &QFutureWatcher<QPair<QVariantList, QString>>::finished,
+            this, [this, watcher, request] {
+        const auto result = watcher->result();
+        watcher->deleteLater();
+        if (request != m_secretServiceCollectionsRequest)
+            return;
+
+        m_secretServiceCollectionsLoading = false;
+        m_secretServiceCollections = result.first;
+
+        bool selectedPathFound = m_secretServiceCollectionPath.isEmpty();
+        for (const QVariant &entry : std::as_const(m_secretServiceCollections)) {
+            if (entry.toMap().value(QStringLiteral("objectPath")).toString()
+                == m_secretServiceCollectionPath) {
+                selectedPathFound = true;
+                break;
+            }
+        }
+        if (!selectedPathFound) {
+            m_secretServiceCollections.append(QVariantMap{
+                {QStringLiteral("label"),
+                 tr("Unavailable collection (%1)").arg(m_secretServiceCollectionPath)},
+                {QStringLiteral("objectPath"), m_secretServiceCollectionPath},
+                {QStringLiteral("locked"), true},
+                {QStringLiteral("unavailable"), true}
+            });
+        }
+
+        if (!result.second.isEmpty())
+            setStatus(tr("Could not list system keyring collections: %1").arg(result.second));
+        emit secretServiceCollectionsChanged();
+    });
+
+    watcher->setFuture(QtConcurrent::run([] {
+        QVariantList entries;
+        entries.append(QVariantMap{
+            {QStringLiteral("label"),
+             QCoreApplication::translate("ChatController", "Default collection")},
+            {QStringLiteral("objectPath"), QString()},
+            {QStringLiteral("locked"), false},
+            {QStringLiteral("unavailable"), false}
+        });
+
+        QString error;
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+        const auto collections = SecretServiceStore::availableCollections(&error);
+        for (const auto &collection : collections) {
+            QString label = collection.label;
+            if (collection.locked)
+                label += QCoreApplication::translate("ChatController", " (locked)");
+            entries.append(QVariantMap{
+                {QStringLiteral("label"), label},
+                {QStringLiteral("objectPath"), collection.objectPath},
+                {QStringLiteral("locked"), collection.locked},
+                {QStringLiteral("unavailable"), false}
+            });
+        }
+#endif
+        return qMakePair(entries, error);
+    }));
+}
+
+void ChatController::setSecretServiceCollectionPath(const QString &objectPath)
+{
+    if (m_secretServiceCollectionPath == objectPath)
+        return;
+
+    const bool available = std::any_of(
+        m_secretServiceCollections.cbegin(), m_secretServiceCollections.cend(),
+        [&objectPath](const QVariant &entry) {
+            return entry.toMap().value(QStringLiteral("objectPath")).toString() == objectPath;
+        });
+    if (!available) {
+        setStatus(tr("That keyring collection is not in the current list. Refresh the list and try again."));
+        return;
+    }
+
+    m_secretServiceCollectionPath = objectPath;
+    QSettings().setValue(QStringLiteral("security/secretServiceCollectionPath"), objectPath);
+    emit secretServiceCollectionPathChanged();
 }
 
 void ChatController::setRememberAccountPassword(bool enabled)
@@ -1356,6 +1478,7 @@ void ChatController::requestRememberedPassword(const QString &jid,
         return;
     }
     const QString provider = m_credentialProvider;
+    const QString collectionObjectPath = m_secretServiceCollectionPath;
     if (provider == QStringLiteral("disabled")) {
         emit rememberedPasswordRetrieved(account, {}, false,
                                          tr("Account password storage is disabled"));
@@ -1380,7 +1503,7 @@ void ChatController::requestRememberedPassword(const QString &jid,
                 if (!result.error.isEmpty())
                     setStatus(tr("Could not retrieve a saved password: %1").arg(result.error));
             });
-    watcher->setFuture(QtConcurrent::run([provider, account, unlockBytes] {
+    watcher->setFuture(QtConcurrent::run([provider, account, unlockBytes, collectionObjectPath] {
         SecretTaskResult result;
         result.accountJid = account;
         QByteArray secret;
@@ -1388,7 +1511,7 @@ void ChatController::requestRememberedPassword(const QString &jid,
         QString error;
         result.success = loadAccountPassword(
             provider, account, QByteArrayView(unlockBytes->value),
-            &secret, &found, &error);
+            &secret, &found, &error, collectionObjectPath);
         result.found = result.success && found;
         if (result.found)
             result.password = QString::fromUtf8(secret);
@@ -1409,6 +1532,7 @@ void ChatController::forgetRememberedPassword(const QString &jid,
         return;
     }
     const QString provider = m_credentialProvider;
+    const QString collectionObjectPath = m_secretServiceCollectionPath;
     if (provider == QStringLiteral("disabled")) {
         emit secretStorageOperationFinished(QStringLiteral("forget"), account, false,
                                             tr("Account password storage is disabled"));
@@ -1435,12 +1559,13 @@ void ChatController::forgetRememberedPassword(const QString &jid,
                 else
                     setStatus(tr("Could not remove the saved password: %1").arg(result.error));
             });
-    watcher->setFuture(QtConcurrent::run([provider, account, unlockBytes] {
+    watcher->setFuture(QtConcurrent::run([provider, account, unlockBytes, collectionObjectPath] {
         SecretTaskResult result;
         result.accountJid = account;
         QString error;
         result.success = removeAccountPassword(
-            provider, account, QByteArrayView(unlockBytes->value), &error);
+            provider, account, QByteArrayView(unlockBytes->value), &error,
+            collectionObjectPath);
         result.error = result.success ? QString() : error;
         return result;
     }));
@@ -1498,6 +1623,7 @@ void ChatController::migrateRememberedAccountPassword(
     }
 
     const QString account = m_ownJid;
+    const QString collectionObjectPath = m_secretServiceCollectionPath;
     auto *watcher = new QFutureWatcher<SecretTaskResult>(this);
     connect(watcher, &QFutureWatcher<SecretTaskResult>::finished, this,
             [this, watcher, account, targetProvider] {
@@ -1517,14 +1643,14 @@ void ChatController::migrateRememberedAccountPassword(
                                                     result.success, result.error);
             });
     watcher->setFuture(QtConcurrent::run(
-        [sourceProvider, targetProvider, account, sourceBytes, targetBytes] {
+        [sourceProvider, targetProvider, account, sourceBytes, targetBytes, collectionObjectPath] {
             SecretTaskResult result;
             result.accountJid = account;
             QString error;
             const SecretMigrationOutcome outcome = migrateAccountPasswordBetweenProviders(
                 sourceProvider, targetProvider, account,
                 QByteArrayView(sourceBytes->value),
-                QByteArrayView(targetBytes->value), &error);
+                QByteArrayView(targetBytes->value), &error, collectionObjectPath);
             result.success = outcome == SecretMigrationOutcome::Migrated;
             result.error = result.success ? QString() : error;
             return result;
@@ -1619,6 +1745,7 @@ void ChatController::persistPendingAccountPassword()
 
     const QString account = m_pendingCredentialJid;
     const QString provider = m_pendingCredentialProvider;
+    const QString collectionObjectPath = m_pendingCredentialCollectionPath;
     auto passwordBytes = std::make_shared<SecureSecretBytes>();
     auto unlockBytes = std::make_shared<SecureSecretBytes>();
     passwordBytes->value = m_pendingCredentialPassword.toUtf8();
@@ -1643,13 +1770,13 @@ void ChatController::persistPendingAccountPassword()
                                   .arg(result.error));
                 }
             });
-    watcher->setFuture(QtConcurrent::run([provider, account, passwordBytes, unlockBytes] {
+    watcher->setFuture(QtConcurrent::run([provider, account, passwordBytes, unlockBytes, collectionObjectPath] {
         SecretTaskResult result;
         result.accountJid = account;
         QString error;
         result.success = saveAccountPassword(
             provider, account, QByteArrayView(passwordBytes->value),
-            QByteArrayView(unlockBytes->value), &error);
+            QByteArrayView(unlockBytes->value), &error, collectionObjectPath);
         result.error = result.success ? QString() : error;
         return result;
     }));
@@ -1661,6 +1788,7 @@ void ChatController::clearPendingAccountPassword()
     wipeQString(&m_pendingCredentialPassphrase);
     m_pendingCredentialJid.clear();
     m_pendingCredentialProvider.clear();
+    m_pendingCredentialCollectionPath.clear();
     m_pendingCredentialRemember = false;
 }
 
