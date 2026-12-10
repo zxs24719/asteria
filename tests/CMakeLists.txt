@@ -112,6 +112,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         listsSecretServiceCollectionsWithLabelsAndLockState
         selectedCollectionRetrievesOnlyItsOwnSecret
         selectedCollectionRemovesOnlyItsOwnSecret
+        unavailableSelectedCollectionDoesNotFallBackToDefault
         selectedLockedCollectionPromptDismissalFailsClosed
         selectedCollectionWritesToItsOwnObjectPath
     )

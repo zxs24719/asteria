@@ -126,11 +126,11 @@ class SecretServiceDbusMock final
 {
 public:
     explicit SecretServiceDbusMock(const char *busAddress,
-                                   bool dropOwnerOnSearch = false,
+                                   bool dropOwnerOnAliasResolution = false,
                                    bool lockSecondItemDuringFirstDelete = false,
                                    bool lockItemDuringGetSecret = false,
                                    bool provideUnlockedSecret = false)
-        : m_dropOwnerOnSearch(dropOwnerOnSearch),
+        : m_dropOwnerOnAliasResolution(dropOwnerOnAliasResolution),
           m_lockSecondItemDuringFirstDelete(lockSecondItemDuringFirstDelete),
           m_lockItemDuringGetSecret(lockItemDuringGetSecret),
           m_provideUnlockedSecret(provideUnlockedSecret)
@@ -270,7 +270,7 @@ public:
     QByteArray lastCreateItemCollectionPath() const { return m_lastCreateItemCollectionPath; }
     QByteArray secondItemPathForTest() const { return m_secondItemPath; }
 
-    void reset(bool dropOwnerOnSearch = false,
+    void reset(bool dropOwnerOnAliasResolution = false,
                bool lockSecondItemDuringFirstDelete = false,
                bool lockItemDuringGetSecret = false,
                bool provideUnlockedSecret = false,
@@ -302,7 +302,7 @@ public:
         }
         m_additionalItemRegistrations.push_back(secondItemRegistration);
 
-        m_dropOwnerOnSearch = dropOwnerOnSearch;
+        m_dropOwnerOnAliasResolution = dropOwnerOnAliasResolution;
         m_lockSecondItemDuringFirstDelete = lockSecondItemDuringFirstDelete;
         m_lockItemDuringGetSecret = lockItemDuringGetSecret;
         m_provideUnlockedSecret = provideUnlockedSecret;
@@ -469,8 +469,8 @@ private:
 
         if (g_str_equal(interfaceName, ServiceInterface)
             && g_str_equal(methodName, "ReadAlias")) {
-            if (self->m_dropOwnerOnSearch) {
-                self->m_dropOwnerOnSearch = false;
+            if (self->m_dropOwnerOnAliasResolution) {
+                self->m_dropOwnerOnAliasResolution = false;
                 // Deliberately drop the provider connection while resolving the
                 // default collection. The client must receive a provider error.
                 g_dbus_connection_close(connection, nullptr, nullptr, nullptr);
@@ -808,7 +808,7 @@ private:
     guint m_privateCollectionRegistration = 0;
     QByteArray m_identifier = QByteArray(SecretIdentifier);
     QString m_startError;
-    bool m_dropOwnerOnSearch = false;
+    bool m_dropOwnerOnAliasResolution = false;
     bool m_lockSecondItemDuringFirstDelete = false;
     bool m_lockItemDuringGetSecret = false;
     bool m_provideUnlockedSecret = false;
@@ -920,10 +920,10 @@ private Q_SLOTS:
 
         QVERIFY(!removeSucceeded);
         QVERIFY(!error.isEmpty());
-        // libsecret may respond to the PropertiesChanged relock by asking for
-        // another unlock. The mock dismisses that prompt; removal must still
-        // fail closed without attempting to delete the newly locked item.
-        QCOMPARE(m_service->unlockCalls(), 1);
+        // The selected collection search found both items unlocked.
+        // After the first Delete, the second item's relock is observed by
+        // Asteria's pre-delete check, so no second unlock or Delete is issued.
+        QCOMPARE(m_service->unlockCalls(), 0);
         QCOMPARE(m_service->promptCalls(), 0);
         QCOMPARE(m_service->deleteCalls(), 1);
     }
@@ -1045,6 +1045,30 @@ private Q_SLOTS:
         QCOMPARE(m_service->lastDeletedItemPath(), m_service->secondItemPathForTest());
         QVERIFY(m_service->privateCollectionItemsReads() > 0);
         QCOMPARE(m_service->defaultCollectionItemsReads(), 0);
+    }
+
+    void unavailableSelectedCollectionDoesNotFallBackToDefault()
+    {
+        m_service->reset(false, false, false, true, true, false);
+        QVERIFY2(m_service->isReady(), qPrintable(m_service->startError()));
+
+        SecretServiceStore store(
+            QStringLiteral("/org/freedesktop/secrets/collection/missing"));
+        const QString identifier = QString::fromLatin1(SecretIdentifier);
+        QString error;
+        QByteArray recovered("stale output must be cleared");
+        bool readSucceeded = true;
+
+        runWorkerWhileDispatchingDbus([&] {
+            readSucceeded = store.secret(identifier, {}, &recovered, &error);
+        });
+
+        QVERIFY(!readSucceeded);
+        QVERIFY(recovered.isEmpty());
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(m_service->defaultCollectionItemsReads(), 0);
+        QCOMPARE(m_service->privateCollectionItemsReads(), 0);
+        QCOMPARE(m_service->getSecretCalls(), 0);
     }
 
     void selectedLockedCollectionPromptDismissalFailsClosed()
