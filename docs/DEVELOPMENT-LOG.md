@@ -8,8 +8,9 @@ This file records verified repository work so a later development session can re
 
 - PR #40 was merged into `main` as `326502b96b2f7fe2724f9d72962291970e41e858`; its exact-head workflow run #48553324769 passed.
 - The merge-commit Push CI run #48555032677 passed 23/24 CTest targets. `selectedCollectionWritesToItsOwnObjectPath` printed PASS, then its test process timed out during cleanup, indicating the remaining issue was mock connection teardown rather than the store assertion.
-- Replaced immediate asynchronous close/release with `g_dbus_connection_close_sync()` on a dedicated worker while the test thread continues dispatching the GLib context that owns the registered D-Bus callbacks. This avoids both same-thread synchronous-close deadlock and dropping the connection before queued CreateItem/property traffic has drained.
-- This teardown correction is on a follow-up branch and awaits a fresh full Debian unstable/QXmpp 1.17.2 CI run; no new green main-branch result is claimed yet.
+- Replaced immediate asynchronous close/release with `g_dbus_connection_close_sync()` on a dedicated worker while the test thread continues dispatching the GLib context that owns the registered D-Bus callbacks. This alone did not resolve the timeout.
+- Added explicit markers around mock-service release and `g_test_dbus_down()`. On CI failure the workflow now installs GDB, re-runs the selected-write case in a background process, and captures every thread's full backtrace after the hang reproduces.
+- The exact blocking stage is not yet confirmed. A fresh full Debian unstable/QXmpp 1.17.2 run is pending; no new green main-branch result is claimed yet.
 
 ## 2026-12-08
 

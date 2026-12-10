@@ -58,4 +58,25 @@ jobs:
       - name: Build
         run: cmake --build build --parallel 2
       - name: Unit tests
-        run: ctest --test-dir build --output-on-failure
+        run: |
+          ctest --test-dir build --output-on-failure || {
+            echo "CTest failed; capturing the selected-collection write teardown stack."
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends gdb
+            build/tests/tst_secretservicedbus selectedCollectionWritesToItsOwnObjectPath \
+              >/tmp/secret-service-dbus-write.log 2>&1 &
+            test_pid=$!
+            sleep 5
+            cat /tmp/secret-service-dbus-write.log
+            if kill -0 "$test_pid" 2>/dev/null; then
+              gdb --batch --quiet \
+                -ex 'set pagination off' \
+                -ex 'thread apply all bt full' \
+                -p "$test_pid"
+              kill -TERM "$test_pid" 2>/dev/null || true
+              wait "$test_pid" 2>/dev/null || true
+            else
+              wait "$test_pid" || true
+            fi
+            exit 1
+          }

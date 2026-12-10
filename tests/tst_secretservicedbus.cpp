@@ -960,12 +960,18 @@ private Q_SLOTS:
 
     void cleanupTestCase()
     {
+        g_message("Secret Service D-Bus test cleanup: begin");
+        g_message("Secret Service D-Bus test cleanup: releasing mock service");
         m_service.reset();
+        g_message("Secret Service D-Bus test cleanup: mock service released");
         if (m_bus) {
+            g_message("Secret Service D-Bus test cleanup: stopping test bus");
             g_test_dbus_down(m_bus);
+            g_message("Secret Service D-Bus test cleanup: test bus stopped");
             g_object_unref(m_bus);
             m_bus = nullptr;
         }
+        g_message("Secret Service D-Bus test cleanup: complete");
     }
 
     void cancelledUnlockPromptKeepsLookupAndRemovalFailClosed()
