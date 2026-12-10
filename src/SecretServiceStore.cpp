@@ -126,6 +126,16 @@ SecretCollection *openSelectedCollectionWithItems(SecretService *service,
         g_object_unref(collection);
         return nullptr;
     }
+
+    // A collection can become locked again while its Items property is being
+    // loaded. Do not treat an emptied Items list as a missing credential.
+    if (secret_collection_get_locked(collection)) {
+        g_set_error_literal(
+            error, G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED,
+            "The selected system keyring collection became locked while loading items");
+        g_object_unref(collection);
+        return nullptr;
+    }
     return collection;
 }
 
@@ -407,6 +417,14 @@ bool SecretServiceStore::secret(const QString &identifier,
         return false;
     }
 
+    if (secret_collection_get_locked(collection.get())) {
+        setError(error, QStringLiteral(
+            "The selected system keyring collection became locked during lookup"));
+        if (items)
+            g_list_free_full(items, g_object_unref);
+        return false;
+    }
+
     SecretItem *item = items ? SECRET_ITEM(items->data) : nullptr;
     if (!SecretServiceValue::matchingItemsAreUnlocked(
             item != nullptr, item && secret_item_get_locked(item), error)) {
@@ -532,6 +550,14 @@ bool SecretServiceStore::removeSecret(const QString &identifier,
         setError(error, errorMessage(serviceError,
                                      QStringLiteral("The system keyring could not find the secret")));
         g_error_free(serviceError);
+        if (items)
+            g_list_free_full(items, g_object_unref);
+        return false;
+    }
+
+    if (secret_collection_get_locked(collection.get())) {
+        setError(error, QStringLiteral(
+            "The selected system keyring collection became locked during removal"));
         if (items)
             g_list_free_full(items, g_object_unref);
         return false;
