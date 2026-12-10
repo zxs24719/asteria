@@ -1,5 +1,8 @@
 #if defined(__linux__) && !defined(__ANDROID__)
 #include <gio/gio.h>
+// The D-Bus-path collection constructor is currently part of libsecret's
+// unstable API. Keep this opt-in local to this translation unit.
+#define SECRET_API_SUBJECT_TO_CHANGE
 #include <libsecret/secret.h>
 #endif
 
@@ -252,7 +255,7 @@ QList<SecretServiceCollectionInfo> SecretServiceStore::availableCollections(QStr
         result.append({
             QString::fromUtf8(objectPath),
             QString::fromUtf8(g_variant_get_string(labelValue, nullptr)),
-            g_variant_get_boolean(lockedValue)
+            static_cast<bool>(g_variant_get_boolean(lockedValue))
         });
         g_variant_unref(labelValue);
         g_variant_unref(lockedValue);
