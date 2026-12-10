@@ -11,6 +11,7 @@
 #include "CredentialVaultFileLock.h"
 
 #include <QCoreApplication>
+#include <QPair>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -1414,6 +1415,7 @@ void ChatController::refreshSecretServiceCollections()
         });
 
         QString error;
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
         const auto collections = SecretServiceStore::availableCollections(&error);
         for (const auto &collection : collections) {
             QString label = collection.label;
@@ -1426,6 +1428,7 @@ void ChatController::refreshSecretServiceCollections()
                 {QStringLiteral("unavailable"), false}
             });
         }
+#endif
         return qMakePair(entries, error);
     }));
 }

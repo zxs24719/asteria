@@ -120,8 +120,16 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     foreach(test_case IN LISTS SECRET_SERVICE_DBUS_CASES)
         add_test(NAME secret-service-dbus-${test_case}
                  COMMAND tst_secretservicedbus ${test_case})
-        set_tests_properties(secret-service-dbus-${test_case}
-                             PROPERTIES TIMEOUT 30)
+        if(test_case STREQUAL "selectedCollectionWritesToItsOwnObjectPath")
+            # libsecret's synchronous store path includes additional proxy
+            # property traffic and can take close to the D-Bus default timeout.
+            # Keep this integration test bounded without making all D-Bus cases slow.
+            set_tests_properties(secret-service-dbus-${test_case}
+                                 PROPERTIES TIMEOUT 60)
+        else()
+            set_tests_properties(secret-service-dbus-${test_case}
+                                 PROPERTIES TIMEOUT 30)
+        endif()
     endforeach()
 endif()
 
