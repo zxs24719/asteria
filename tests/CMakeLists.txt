@@ -114,6 +114,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         selectedCollectionRemovesOnlyItsOwnSecret
         unavailableSelectedCollectionDoesNotFallBackToDefault
         selectedLockedCollectionPromptDismissalFailsClosed
+        selectedLockedCollectionAcceptanceReloadsItems
         selectedCollectionWritesToItsOwnObjectPath
     )
     foreach(test_case IN LISTS SECRET_SERVICE_DBUS_CASES)
