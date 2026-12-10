@@ -112,6 +112,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         listsSecretServiceCollectionsWithLabelsAndLockState
         selectedCollectionRetrievesOnlyItsOwnSecret
         selectedCollectionRemovesOnlyItsOwnSecret
+        selectedLockedCollectionPromptDismissalFailsClosed
         selectedCollectionWritesToItsOwnObjectPath
     )
     foreach(test_case IN LISTS SECRET_SERVICE_DBUS_CASES)
