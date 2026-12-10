@@ -10,7 +10,7 @@ This file records verified repository work so a later development session can re
 - The selected D-Bus object path is saved under `security/secretServiceCollectionPath` and is captured when a connection begins so the subsequent password-save operation uses the collection choice active for that connection.
 - Account-password lookup, saving, forgetting and provider migration now pass the selected collection path to `SecretServiceStore`. The passphrase vault ignores the collection setting.
 - Collection discovery runs on a QtConcurrent worker and never blocks the Qt Quick UI thread. Preferences includes a manual refresh action.
-- Full Debian unstable/QXmpp 1.17.2 CI validation is pending.
+- The merge-triggered main Push CI run #48555032677 passed 23/24 tests; the selected-collection write integration case completed its assertions but reached its original 30-second CTest timeout. Its per-test timeout is raised to 60 seconds in this change; the full UI-branch CI run will validate the updated bound.
 
 ## 2026-12-08
 
