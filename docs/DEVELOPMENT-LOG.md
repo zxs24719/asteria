@@ -2,6 +2,15 @@
 
 This file records verified repository work so a later development session can resume from the actual implementation state.
 
+## 2026-12-10
+
+### Follow-up: Fix mock D-Bus connection teardown after selected-collection write
+
+- PR #40 was merged into `main` as `326502b96b2f7fe2724f9d72962291970e41e858`; its exact-head workflow run #48553324769 passed.
+- The merge-commit Push CI run #48555032677 passed 23/24 CTest targets. `selectedCollectionWritesToItsOwnObjectPath` printed PASS, then its test process timed out during cleanup, indicating the remaining issue was mock connection teardown rather than the store assertion.
+- Replaced immediate asynchronous close/release with `g_dbus_connection_close_sync()` on a dedicated worker while the test thread continues dispatching the GLib context that owns the registered D-Bus callbacks. This avoids both same-thread synchronous-close deadlock and dropping the connection before queued CreateItem/property traffic has drained.
+- This teardown correction is on a follow-up branch and awaits a fresh full Debian unstable/QXmpp 1.17.2 CI run; no new green main-branch result is claimed yet.
+
 ## 2026-12-08
 
 ### P1: Scope Secret Service credential operations to a selected collection
