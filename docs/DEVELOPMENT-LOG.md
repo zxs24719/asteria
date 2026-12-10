@@ -2,6 +2,16 @@
 
 This file records verified repository work so a later development session can resume from the actual implementation state.
 
+## 2026-12-10
+
+### P1: Expose the selected Secret Service collection in Preferences
+
+- Added a collection-picker model with a default-collection option and asynchronously discovered collections. Locked collections are labelled; a previously saved object path that is no longer discoverable is retained as an unavailable entry instead of being silently replaced with the default.
+- The selected D-Bus object path is saved under `security/secretServiceCollectionPath` and is captured when a connection begins so the subsequent password-save operation uses the collection choice active for that connection.
+- Account-password lookup, saving, forgetting and provider migration now pass the selected collection path to `SecretServiceStore`. The passphrase vault ignores the collection setting.
+- Collection discovery runs on a QtConcurrent worker and never blocks the Qt Quick UI thread. Preferences includes a manual refresh action.
+- Full Debian unstable/QXmpp 1.17.2 CI validation is pending.
+
 ## 2026-12-08
 
 ### P1: Scope Secret Service credential operations to a selected collection
@@ -12,7 +22,8 @@ This file records verified repository work so a later development session can re
 - Kept `Service.SearchItems` absent and added `Collection.SearchItems` to the D-Bus fixture, returning paths only from the collection receiving the call. Separate counters prove that private-collection read/removal never searches the default collection. The same identifier is present in default and private collections with distinct values; tests cover selected read/write/removal and no fallback for an unavailable selected path.
 - Added both dismissed and accepted unlock-prompt scenarios for a locked collection. The initial GDBus proxy property cache includes the locked collection's empty `Items` list; after an accepted prompt Asteria creates a fresh proxy and reloads `Items`, while a dismissed prompt fails before any collection search or secret read.
 - The selected-collection D-Bus-path constructor is exposed by libsecret as an unstable API; `SECRET_API_SUBJECT_TO_CHANGE` is defined only in `SecretServiceStore.cpp` so the opt-in does not affect unrelated translation units. The first CI build exposed that the default `secret.h` include hides the declaration; this local opt-in addresses the API visibility mismatch. Revalidation is pending.
-- This is a provider API capability only. A user-facing Preferences selector and KeePassXC database/group workflow remain incomplete. Full Debian unstable/QXmpp 1.17.2 CI validation is pending.
+- PR #40 passed the full Debian unstable/QXmpp 1.17.2 build and all 24 CTest targets in GitHub Actions run #48553324769 for exact head `fcc95065bed434b6caa07b69a18a124f6a131ae5`.
+- PR #40 was squash-merged into `main` as `326502b96b2f7fe2724f9d72962291970e41e858`. The Preferences collection picker is implemented in the next change; its own CI validation is pending. KeePassXC-specific database/group workflow and live desktop prompt validation remain incomplete.
 
 
 ### P1: Switch GNU/Linux credential lookup to single-item Secret Service loading and add collection discovery

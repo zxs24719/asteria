@@ -982,6 +982,51 @@ ApplicationWindow {
             }
             Label {
                 Layout.fillWidth: true
+                visible: chat.credentialProvider === "system-keyring"
+                text: qsTr("System keyring collection")
+                color: window.muted; font.pixelSize: 12
+            }
+            ComboBox {
+                id: secretServiceCollectionPicker
+                Layout.fillWidth: true
+                visible: chat.credentialProvider === "system-keyring"
+                enabled: !chat.secretServiceCollectionsLoading
+                model: chat.secretServiceCollections
+                textRole: "label"
+                valueRole: "objectPath"
+                Component.onCompleted: currentIndex = Math.max(
+                    0, indexOfValue(chat.secretServiceCollectionPath))
+                onActivated: chat.setSecretServiceCollectionPath(currentValue)
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                visible: chat.credentialProvider === "system-keyring"
+                Label {
+                    Layout.fillWidth: true
+                    text: chat.secretServiceCollectionsLoading
+                        ? qsTr("Loading keyring collections…")
+                        : qsTr("The selected collection is used for saved-password reads, writes, removals and migration.")
+                    color: window.muted; wrapMode: Text.WordWrap; font.pixelSize: 10
+                }
+                Button {
+                    text: qsTr("Refresh")
+                    enabled: !chat.secretServiceCollectionsLoading
+                    onClicked: chat.refreshSecretServiceCollections()
+                }
+            }
+            Connections {
+                target: chat
+                function onSecretServiceCollectionsChanged() {
+                    secretServiceCollectionPicker.currentIndex = Math.max(
+                        0, secretServiceCollectionPicker.indexOfValue(chat.secretServiceCollectionPath))
+                }
+                function onSecretServiceCollectionPathChanged() {
+                    secretServiceCollectionPicker.currentIndex = Math.max(
+                        0, secretServiceCollectionPicker.indexOfValue(chat.secretServiceCollectionPath))
+                }
+            }
+            Label {
+                Layout.fillWidth: true
                 text: chat.credentialProvider === "system-keyring"
                     ? qsTr("The desktop keyring is used only after you opt in. A keyring error never triggers a plaintext fallback.")
                     : chat.credentialProvider === "passphrase-vault"
