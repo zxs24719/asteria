@@ -246,11 +246,29 @@ public:
             if (m_privateCollectionRegistration)
                 g_dbus_connection_unregister_object(m_connection, m_privateCollectionRegistration);
 
-            // Do not synchronously wait for the server connection to close
-            // from the same thread that dispatches its D-Bus callbacks.
-            // In the collection CreateItem scenario libsecret may have queued
-            // property traffic while the synchronous store call completes.
-            g_dbus_connection_close(m_connection, nullptr, nullptr, nullptr);
+            // Closing synchronously on this thread can deadlock because it
+            // also dispatches the mock service's D-Bus callbacks. Closing only
+            // asynchronously and immediately dropping the last reference can
+            // leave teardown waiting on queued CreateItem/property traffic.
+            // Close on a worker while this thread continues dispatching the
+            // GLib context that owns the registered mock object callbacks.
+            std::atomic_bool closeFinished = false;
+            GError *closeError = nullptr;
+            std::thread closeWorker([this, &closeFinished, &closeError] {
+                g_dbus_connection_close_sync(m_connection, nullptr, &closeError);
+                closeFinished.store(true, std::memory_order_release);
+            });
+            while (!closeFinished.load(std::memory_order_acquire)) {
+                g_main_context_iteration(nullptr, FALSE);
+                if (!closeFinished.load(std::memory_order_acquire))
+                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            closeWorker.join();
+            if (closeError) {
+                g_warning("Could not close mock Secret Service connection cleanly: %s",
+                          closeError->message);
+                g_error_free(closeError);
+            }
         }
         if (m_connection)
             g_object_unref(m_connection);
