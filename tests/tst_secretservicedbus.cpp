@@ -246,9 +246,11 @@ public:
             if (m_privateCollectionRegistration)
                 g_dbus_connection_unregister_object(m_connection, m_privateCollectionRegistration);
 
-            GError *error = nullptr;
-            g_dbus_connection_close_sync(m_connection, nullptr, &error);
-            g_clear_error(&error);
+            // Do not synchronously wait for the server connection to close
+            // from the same thread that dispatches its D-Bus callbacks.
+            // In the collection CreateItem scenario libsecret may have queued
+            // property traffic while the synchronous store call completes.
+            g_dbus_connection_close(m_connection, nullptr, nullptr, nullptr);
         }
         if (m_connection)
             g_object_unref(m_connection);
@@ -381,6 +383,8 @@ private:
             static_cast<PromptCompletion *>(userData));
         GVariantBuilder resultBuilder;
         g_variant_builder_init(&resultBuilder, G_VARIANT_TYPE("ao"));
+        if (!completion->dismissed)
+            g_variant_builder_add(&resultBuilder, "o", PrivateCollectionPath);
         GVariant *result = g_variant_new_variant(g_variant_builder_end(&resultBuilder));
         GError *error = nullptr;
         g_dbus_connection_emit_signal(
@@ -994,10 +998,10 @@ private Q_SLOTS:
 
         QVERIFY(!removeSucceeded);
         QVERIFY(!error.isEmpty());
-        // The selected collection search found both items unlocked.
+        // The collection search asks libsecret to unlock matching items once.
         // After the first Delete, the second item's relock is observed by
         // Asteria's pre-delete check, so no second unlock or Delete is issued.
-        QCOMPARE(m_service->unlockCalls(), 0);
+        QCOMPARE(m_service->unlockCalls(), 1);
         QCOMPARE(m_service->promptCalls(), 0);
         QCOMPARE(m_service->deleteCalls(), 1);
     }
@@ -1194,7 +1198,9 @@ private Q_SLOTS:
 
         QVERIFY2(readSucceeded, qPrintable(error));
         QCOMPARE(recovered, QByteArray("private secret"));
-        QCOMPARE(m_service->unlockCalls(), 1);
+        // One Unlock is for the initially locked collection; the other is
+        // libsecret's normal per-item unlock during collection search.
+        QCOMPARE(m_service->unlockCalls(), 2);
         QCOMPARE(m_service->promptCalls(), 1);
         QCOMPARE(m_service->privateCollectionItemsReads(), 2);
         QCOMPARE(m_service->privateCollectionSearchCalls(), 1);
