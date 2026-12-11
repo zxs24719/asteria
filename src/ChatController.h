@@ -196,7 +196,7 @@ public:
     Q_INVOKABLE void setRememberAccountPassword(bool enabled);
     Q_INVOKABLE void requestRememberedPassword(const QString &jid,
                                                const QString &unlockCredential = QString());
-    Q_INVOKABLE void cancelRememberedPasswordLookup();
+    Q_INVOKABLE void invalidateRememberedPasswordLookup();
     Q_INVOKABLE void forgetRememberedPassword(const QString &jid,
                                               const QString &unlockCredential = QString());
     Q_INVOKABLE void migrateRememberedAccountPassword(const QString &sourceVaultPassphrase,
