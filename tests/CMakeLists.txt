@@ -178,3 +178,11 @@ qt_add_executable(tst_credentialvaultfilelock
 target_include_directories(tst_credentialvaultfilelock PRIVATE ../src)
 target_link_libraries(tst_credentialvaultfilelock PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME credential-vault-file-lock COMMAND tst_credentialvaultfilelock)
+
+qt_add_executable(tst_credentialrequestepoch
+    tst_credentialrequestepoch.cpp
+    ../src/CredentialRequestEpoch.h
+)
+target_include_directories(tst_credentialrequestepoch PRIVATE ../src)
+target_link_libraries(tst_credentialrequestepoch PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME credential-request-epoch COMMAND tst_credentialrequestepoch)
