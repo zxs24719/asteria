@@ -1877,6 +1877,7 @@ ApplicationWindow {
             jidField.forceActiveFocus()
         }
         onClosed: {
+            chat.cancelRememberedPasswordLookup()
             passwordField.clear()
             vaultPassphraseField.clear()
             vaultPassphraseConfirmationField.clear()
@@ -2018,7 +2019,7 @@ ApplicationWindow {
                 if (chat.connected) loginDialog.close()
             }
             function onRememberedPasswordRetrieved(jid, password, found, error) {
-                if (jidField.text.trim().split("/")[0] !== jid)
+                if (!loginDialog.opened || jidField.text.trim().split("/")[0] !== jid)
                     return
                 if (found && passwordField.text.length === 0)
                     passwordField.text = password
