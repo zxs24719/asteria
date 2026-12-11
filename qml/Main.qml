@@ -1087,6 +1087,11 @@ ApplicationWindow {
             operationStatus = ""
             migrationInProgress = false
         }
+        onClosed: {
+            sourceVaultPassphraseField.clear()
+            targetVaultPassphraseField.clear()
+            targetVaultConfirmationField.clear()
+        }
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 18
@@ -1195,6 +1200,11 @@ ApplicationWindow {
             confirmVaultPassphraseField.clear()
             operationStatus = ""
             rotationInProgress = false
+        }
+        onClosed: {
+            currentVaultPassphraseField.clear()
+            newVaultPassphraseField.clear()
+            confirmVaultPassphraseField.clear()
         }
         ColumnLayout {
             anchors.fill: parent
@@ -1865,6 +1875,11 @@ ApplicationWindow {
                 && jidField.text.trim().length > 0)
                 chat.requestRememberedPassword(jidField.text)
             jidField.forceActiveFocus()
+        }
+        onClosed: {
+            passwordField.clear()
+            vaultPassphraseField.clear()
+            vaultPassphraseConfirmationField.clear()
         }
         ColumnLayout {
             width: parent.width
