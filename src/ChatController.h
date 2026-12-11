@@ -2,6 +2,7 @@
 
 #include "ChatHistoryStore.h"
 #include "MessageModel.h"
+#include "CredentialRequestEpoch.h"
 
 #include <QElapsedTimer>
 #include <QHash>
@@ -195,6 +196,7 @@ public:
     Q_INVOKABLE void setRememberAccountPassword(bool enabled);
     Q_INVOKABLE void requestRememberedPassword(const QString &jid,
                                                const QString &unlockCredential = QString());
+    Q_INVOKABLE void cancelRememberedPasswordLookup();
     Q_INVOKABLE void forgetRememberedPassword(const QString &jid,
                                               const QString &unlockCredential = QString());
     Q_INVOKABLE void migrateRememberedAccountPassword(const QString &sourceVaultPassphrase,
@@ -325,6 +327,7 @@ private:
     QString m_pendingCredentialCollectionPath;
     QString m_credentialProvider;
     QString m_secretServiceCollectionPath;
+    Asteria::CredentialRequestEpoch m_rememberedPasswordLookupEpoch;
     QVariantList m_secretServiceCollections;
     quint64 m_secretServiceCollectionsRequest = 0;
     bool m_secretServiceCollectionsLoading = false;
