@@ -1,5 +1,12 @@
 # Development log
 
+## 2026-12-11
+
+### P1: Clear credential inputs when sensitive dialogs close
+
+- Added close handlers to the account sign-in, credential migration and vault-passphrase rotation dialogs. Passwords and vault passphrases are cleared when the dialogs close, including cancellation paths, rather than waiting until the next opening.
+- This is best-effort clearing of QML text controls only. It does not claim that Qt/QML has zeroised every internal or copied string.
+
 This file records verified repository work so a later development session can resume from the actual implementation state.
 
 ## 2026-12-10
@@ -10,7 +17,7 @@ This file records verified repository work so a later development session can re
 - The selected D-Bus object path is saved under `security/secretServiceCollectionPath` and is captured when a connection begins so the subsequent password-save operation uses the collection choice active for that connection.
 - Account-password lookup, saving, forgetting and provider migration now pass the selected collection path to `SecretServiceStore`. The passphrase vault ignores the collection setting.
 - Collection discovery runs on a QtConcurrent worker and never blocks the Qt Quick UI thread. Preferences includes a manual refresh action.
-- The merge-triggered main Push CI run #48555032677 passed 23/24 tests; the selected-collection write integration case completed its assertions but reached its original 30-second CTest timeout. Its per-test timeout is raised to 60 seconds in this change; the full UI-branch CI run will validate the updated bound.
+- Main Push CI run #48572627056 passed the complete Debian unstable/QXmpp 1.17.2 build and all 24/24 CTest targets. The selected-collection write regression completed in 30.36 seconds under its dedicated 60-second timeout, validating the Preferences collection-picker integration. This does not replace live desktop keyring-prompt testing.
 
 ## 2026-12-08
 
