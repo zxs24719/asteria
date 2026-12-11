@@ -1337,6 +1337,7 @@ void ChatController::setCredentialProvider(const QString &provider)
     if (m_credentialProvider == provider)
         return;
 
+    m_rememberedPasswordLookupEpoch.invalidate();
     clearPendingAccountPassword();
     m_credentialProvider = provider;
     QSettings().setValue(QStringLiteral("security/credentialProvider"), provider);
@@ -1448,6 +1449,7 @@ void ChatController::setSecretServiceCollectionPath(const QString &objectPath)
         return;
     }
 
+    m_rememberedPasswordLookupEpoch.invalidate();
     m_secretServiceCollectionPath = objectPath;
     QSettings().setValue(QStringLiteral("security/secretServiceCollectionPath"), objectPath);
     emit secretServiceCollectionPathChanged();
@@ -1463,14 +1465,17 @@ void ChatController::setRememberAccountPassword(bool enabled)
         return;
     m_rememberAccountPassword = enabled;
     QSettings().setValue(QStringLiteral("security/rememberAccountPassword"), enabled);
-    if (!enabled)
+    if (!enabled) {
+        m_rememberedPasswordLookupEpoch.invalidate();
         clearPendingAccountPassword();
+    }
     emit rememberAccountPasswordChanged();
 }
 
 void ChatController::requestRememberedPassword(const QString &jid,
                                                const QString &unlockCredential)
 {
+    const quint64 requestEpoch = m_rememberedPasswordLookupEpoch.begin();
     const QString account = bareAccountJid(jid);
     if (account.isEmpty()) {
         emit rememberedPasswordRetrieved(account, {}, false,
@@ -1495,9 +1500,13 @@ void ChatController::requestRememberedPassword(const QString &jid,
 
     auto *watcher = new QFutureWatcher<SecretTaskResult>(this);
     connect(watcher, &QFutureWatcher<SecretTaskResult>::finished, this,
-            [this, watcher, account] {
-                const SecretTaskResult result = watcher->result();
+            [this, watcher, account, requestEpoch] {
+                SecretTaskResult result = watcher->result();
                 watcher->deleteLater();
+                if (!m_rememberedPasswordLookupEpoch.isCurrent(requestEpoch)) {
+                    wipeQString(&result.password);
+                    return;
+                }
                 emit rememberedPasswordRetrieved(account, result.password,
                                                  result.found, result.error);
                 if (!result.error.isEmpty())
@@ -1522,9 +1531,15 @@ void ChatController::requestRememberedPassword(const QString &jid,
     }));
 }
 
+void ChatController::cancelRememberedPasswordLookup()
+{
+    m_rememberedPasswordLookupEpoch.invalidate();
+}
+
 void ChatController::forgetRememberedPassword(const QString &jid,
                                               const QString &unlockCredential)
 {
+    m_rememberedPasswordLookupEpoch.invalidate();
     const QString account = bareAccountJid(jid);
     if (account.isEmpty()) {
         emit secretStorageOperationFinished(QStringLiteral("forget"), account, false,
