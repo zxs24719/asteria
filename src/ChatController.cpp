@@ -1531,7 +1531,7 @@ void ChatController::requestRememberedPassword(const QString &jid,
     }));
 }
 
-void ChatController::cancelRememberedPasswordLookup()
+void ChatController::invalidateRememberedPasswordLookup()
 {
     m_rememberedPasswordLookupEpoch.invalidate();
 }
