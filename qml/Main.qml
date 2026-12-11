@@ -1877,7 +1877,7 @@ ApplicationWindow {
             jidField.forceActiveFocus()
         }
         onClosed: {
-            chat.cancelRememberedPasswordLookup()
+            chat.invalidateRememberedPasswordLookup()
             passwordField.clear()
             vaultPassphraseField.clear()
             vaultPassphraseConfirmationField.clear()
