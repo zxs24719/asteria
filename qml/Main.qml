@@ -1900,6 +1900,11 @@ ApplicationWindow {
                 placeholderText: "you@example.org"
                 selectByMouse: true
                 inputMethodHints: Qt.ImhEmailCharactersOnly
+                onTextEdited: {
+                    // A lookup for the previous address must not populate this account.
+                    chat.invalidateRememberedPasswordLookup()
+                    passwordField.clear()
+                }
                 onEditingFinished: {
                     if (chat.credentialProvider === "system-keyring" && chat.rememberAccountPassword
                         && passwordField.text.length === 0 && text.trim().length > 0)
