@@ -3,6 +3,7 @@
 #include "ChatHistoryStore.h"
 #include "MessageModel.h"
 #include "CredentialRequestEpoch.h"
+#include "CredentialProviderPolicy.h"
 
 #include <QElapsedTimer>
 #include <QHash>
@@ -53,6 +54,7 @@ class ChatController final : public QObject
     Q_PROPERTY(bool shareOperatingSystemInfo READ shareOperatingSystemInfo NOTIFY shareOperatingSystemInfoChanged)
     Q_PROPERTY(bool systemKeyringSupported READ systemKeyringSupported CONSTANT)
     Q_PROPERTY(QString credentialProvider READ credentialProvider NOTIFY credentialProviderChanged)
+    Q_PROPERTY(bool credentialProviderChoiceRequired READ credentialProviderChoiceRequired NOTIFY credentialProviderChanged)
     Q_PROPERTY(QVariantList secretServiceCollections READ secretServiceCollections NOTIFY secretServiceCollectionsChanged)
     Q_PROPERTY(QString secretServiceCollectionPath READ secretServiceCollectionPath NOTIFY secretServiceCollectionPathChanged)
     Q_PROPERTY(bool secretServiceCollectionsLoading READ secretServiceCollectionsLoading NOTIFY secretServiceCollectionsChanged)
@@ -114,6 +116,7 @@ public:
 #endif
     }
     QString credentialProvider() const { return m_credentialProvider; }
+    bool credentialProviderChoiceRequired() const { return m_credentialProviderChoiceRequired; }
     QVariantList secretServiceCollections() const { return m_secretServiceCollections; }
     QString secretServiceCollectionPath() const { return m_secretServiceCollectionPath; }
     bool secretServiceCollectionsLoading() const { return m_secretServiceCollectionsLoading; }
@@ -326,6 +329,7 @@ private:
     QString m_pendingCredentialProvider;
     QString m_pendingCredentialCollectionPath;
     QString m_credentialProvider;
+    bool m_credentialProviderChoiceRequired = false;
     QString m_secretServiceCollectionPath;
     Asteria::CredentialRequestEpoch m_rememberedPasswordLookupEpoch;
     QVariantList m_secretServiceCollections;
