@@ -529,16 +529,27 @@ ChatController::ChatController(QObject *parent)
         QStringLiteral("privacy/sendDisplayedMarkers"), false).toBool();
     m_shareOperatingSystemInfo = QSettings().value(
         QStringLiteral("privacy/shareOperatingSystemInfo"), false).toBool();
+    QSettings credentialSettings;
+    const QString credentialProviderKey = QStringLiteral("security/credentialProvider");
     const QString defaultCredentialProvider = systemKeyringSupported()
         ? QStringLiteral("system-keyring") : QStringLiteral("disabled");
-    m_credentialProvider = QSettings().value(
-        QStringLiteral("security/credentialProvider"), defaultCredentialProvider).toString();
+    const bool hasExplicitCredentialProvider = credentialSettings.contains(credentialProviderKey);
+    m_credentialProviderChoiceRequired =
+        Asteria::requiresFirstRunCredentialProviderChoice(
+            hasExplicitCredentialProvider, systemKeyringSupported());
+    m_credentialProvider = credentialSettings.value(
+        credentialProviderKey, defaultCredentialProvider).toString();
     if ((m_credentialProvider == QStringLiteral("system-keyring") && !systemKeyringSupported())
         || (m_credentialProvider != QStringLiteral("system-keyring")
             && m_credentialProvider != QStringLiteral("passphrase-vault")
             && m_credentialProvider != QStringLiteral("disabled"))) {
         m_credentialProvider = defaultCredentialProvider;
-        QSettings().setValue(QStringLiteral("security/credentialProvider"), m_credentialProvider);
+        if (systemKeyringSupported())
+            credentialSettings.setValue(credentialProviderKey, m_credentialProvider);
+        else {
+            credentialSettings.remove(credentialProviderKey);
+            m_credentialProviderChoiceRequired = true;
+        }
     }
     m_secretServiceCollectionPath = QSettings().value(
         QStringLiteral("security/secretServiceCollectionPath")).toString();
@@ -1341,12 +1352,19 @@ void ChatController::setCredentialProvider(const QString &provider)
         setStatus(tr("That credential provider is not available in this build"));
         return;
     }
-    if (m_credentialProvider == provider)
+    if (m_credentialProvider == provider) {
+        if (m_credentialProviderChoiceRequired) {
+            m_credentialProviderChoiceRequired = false;
+            QSettings().setValue(QStringLiteral("security/credentialProvider"), provider);
+            emit credentialProviderChanged();
+        }
         return;
+    }
 
     m_rememberedPasswordLookupEpoch.invalidate();
     clearPendingAccountPassword();
     m_credentialProvider = provider;
+    m_credentialProviderChoiceRequired = false;
     QSettings().setValue(QStringLiteral("security/credentialProvider"), provider);
     if (provider == QStringLiteral("disabled") && m_rememberAccountPassword) {
         m_rememberAccountPassword = false;
