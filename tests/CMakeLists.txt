@@ -186,3 +186,11 @@ qt_add_executable(tst_credentialrequestepoch
 target_include_directories(tst_credentialrequestepoch PRIVATE ../src)
 target_link_libraries(tst_credentialrequestepoch PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME credential-request-epoch COMMAND tst_credentialrequestepoch)
+
+qt_add_executable(tst_credentialproviderpolicy
+    tst_credentialproviderpolicy.cpp
+    ../src/CredentialProviderPolicy.h
+)
+target_include_directories(tst_credentialproviderpolicy PRIVATE ../src)
+target_link_libraries(tst_credentialproviderpolicy PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME credential-provider-policy COMMAND tst_credentialproviderpolicy)
