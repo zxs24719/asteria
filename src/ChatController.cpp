@@ -150,7 +150,7 @@ bool loadAccountPassword(const QString &provider, const QString &account,
 #if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
         SecretServiceStore store(collectionObjectPath);
         if (!store.secret(identifier, {}, password, error)) {
-            if (error && *error == QStringLiteral("The secret was not found in the system keyring")) {
+            if (error && *error == QStringLiteral("The secret was not found in the Secret Service provider")) {
                 error->clear();
                 return true;
             }
@@ -159,7 +159,7 @@ bool loadAccountPassword(const QString &provider, const QString &account,
         *found = true;
         return true;
 #else
-        setCredentialError(error, QStringLiteral("The system keyring is unavailable in this build"));
+        setCredentialError(error, QStringLiteral("The Secret Service provider is unavailable in this build"));
         return false;
 #endif
     }
@@ -213,7 +213,7 @@ bool saveAccountPassword(const QString &provider, const QString &account,
         SecretServiceStore store(collectionObjectPath);
         return store.setSecret(identifier, password, {}, error);
 #else
-        setCredentialError(error, QStringLiteral("The system keyring is unavailable in this build"));
+        setCredentialError(error, QStringLiteral("The Secret Service provider is unavailable in this build"));
         return false;
 #endif
     }
@@ -273,13 +273,13 @@ bool removeAccountPassword(const QString &provider, const QString &account,
         SecretServiceStore store(collectionObjectPath);
         if (store.removeSecret(identifier, {}, error))
             return true;
-        if (error && *error == QStringLiteral("The secret was not found in the system keyring")) {
+        if (error && *error == QStringLiteral("The secret was not found in the Secret Service provider")) {
             error->clear();
             return true;
         }
         return false;
 #else
-        setCredentialError(error, QStringLiteral("The system keyring is unavailable in this build"));
+        setCredentialError(error, QStringLiteral("The Secret Service provider is unavailable in this build"));
         return false;
 #endif
     }
@@ -316,7 +316,7 @@ bool removeAccountPassword(const QString &provider, const QString &account,
 
 bool isSecretServiceMissingEntry(const QString &error)
 {
-    return error == QStringLiteral("The secret was not found in the system keyring");
+    return error == QStringLiteral("The secret was not found in the Secret Service provider");
 }
 
 bool isFileVaultMissingEntry(const QString &error)
@@ -342,7 +342,7 @@ SecretMigrationOutcome migrateAccountPasswordBetweenProviders(
     }
 #if !defined(Q_OS_LINUX) || defined(Q_OS_ANDROID)
     if (sourceUsesKeyring || targetUsesKeyring) {
-        setCredentialError(error, QStringLiteral("The system keyring is unavailable in this build"));
+        setCredentialError(error, QStringLiteral("The Secret Service provider is unavailable in this build"));
         return SecretMigrationOutcome::Failed;
     }
 #endif
@@ -1426,7 +1426,7 @@ void ChatController::refreshSecretServiceCollections()
         }
 
         if (!result.second.isEmpty())
-            setStatus(tr("Could not list system keyring collections: %1").arg(result.second));
+            setStatus(tr("Could not list Secret Service collections: %1").arg(result.second));
         emit secretServiceCollectionsChanged();
     });
 
@@ -1470,7 +1470,7 @@ void ChatController::setSecretServiceCollectionPath(const QString &objectPath)
             return entry.toMap().value(QStringLiteral("objectPath")).toString() == objectPath;
         });
     if (!available) {
-        setStatus(tr("That keyring collection is not in the current list. Refresh the list and try again."));
+        setStatus(tr("That Secret Service collection is not in the current list. Refresh the list and try again."));
         return;
     }
 
@@ -1802,7 +1802,7 @@ void ChatController::persistPendingAccountPassword()
                                                     result.success, result.error);
                 if (result.success) {
                     if (provider == QStringLiteral("system-keyring"))
-                        setStatus(tr("Connected; account password saved in the system keyring"));
+                        setStatus(tr("Connected; account password saved in the Secret Service provider"));
                     else
                         setStatus(tr("Connected; account password saved in the encrypted vault"));
                     emit credentialProviderChanged();

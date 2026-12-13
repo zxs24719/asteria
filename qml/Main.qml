@@ -1011,7 +1011,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 model: chat.systemKeyringSupported
                     ? [
-                        {label: qsTr("Desktop system keyring"), code: "system-keyring"},
+                        {label: qsTr("Secret Service (desktop keyring / KeePassXC)"), code: "system-keyring"},
                         {label: qsTr("Passphrase-encrypted vault"), code: "passphrase-vault"},
                         {label: qsTr("Do not save passwords"), code: "disabled"}
                     ]
@@ -1034,7 +1034,7 @@ ApplicationWindow {
             Label {
                 Layout.fillWidth: true
                 visible: chat.credentialProvider === "system-keyring"
-                text: qsTr("System keyring collection")
+                text: qsTr("Secret Service collection / KeePassXC database")
                 color: window.muted; font.pixelSize: 12
             }
             ComboBox {
@@ -1049,13 +1049,19 @@ ApplicationWindow {
                     0, indexOfValue(chat.secretServiceCollectionPath))
                 onActivated: chat.setSecretServiceCollectionPath(currentValue)
             }
+            Label {
+                Layout.fillWidth: true
+                visible: chat.credentialProvider === "system-keyring"
+                text: qsTr("KeePassXC exposes one Secret Service collection per open database. Select the database here; configure the exposed group in KeePassXC.")
+                color: window.muted; wrapMode: Text.WordWrap; font.pixelSize: 10
+            }
             RowLayout {
                 Layout.fillWidth: true
                 visible: chat.credentialProvider === "system-keyring"
                 Label {
                     Layout.fillWidth: true
                     text: chat.secretServiceCollectionsLoading
-                        ? qsTr("Loading keyring collections…")
+                        ? qsTr("Loading Secret Service collections…")
                         : qsTr("The selected collection is used for saved-password reads, writes, removals and migration.")
                     color: window.muted; wrapMode: Text.WordWrap; font.pixelSize: 10
                 }
@@ -1079,7 +1085,7 @@ ApplicationWindow {
             Label {
                 Layout.fillWidth: true
                 text: chat.credentialProvider === "system-keyring"
-                    ? qsTr("The desktop keyring is used only after you opt in. A keyring error never triggers a plaintext fallback.")
+                    ? qsTr("The selected Secret Service collection is used only after you opt in. Provider errors never trigger a plaintext fallback.")
                     : chat.credentialProvider === "passphrase-vault"
                         ? qsTr("The vault is encrypted with libsodium. Its passphrase is requested when saving or loading a password and is never stored in Asteria settings.")
                         : qsTr("Account passwords are not persisted.")
@@ -1127,7 +1133,7 @@ ApplicationWindow {
         property bool targetIsVault: chat.credentialProvider === "system-keyring"
         property bool targetVaultIsNew: targetIsVault && !chat.credentialVaultExists
         property string sourceProviderLabel: sourceIsVault
-            ? qsTr("passphrase-encrypted vault") : qsTr("desktop system keyring")
+            ? qsTr("passphrase-encrypted vault") : qsTr("Secret Service provider")
         property string targetProviderLabel: targetIsVault
             ? qsTr("passphrase-encrypted vault") : qsTr("desktop system keyring")
         background: Rectangle { color: "white"; radius: 18; border.color: "#e7eaf1" }
@@ -1939,7 +1945,7 @@ ApplicationWindow {
             Label {
                 Layout.fillWidth: true
                 text: chat.credentialProvider === "system-keyring"
-                    ? qsTr("Sign in with your XMPP address. Saving the password in the desktop keyring is optional.")
+                    ? qsTr("Sign in with your XMPP address. Saving the password in the Secret Service provider is optional.")
                     : chat.credentialProvider === "passphrase-vault"
                         ? qsTr("Sign in with your XMPP address. You may optionally save the password in your encrypted vault.")
                         : qsTr("Sign in with your XMPP address. Account passwords will not be saved.")

@@ -1250,7 +1250,7 @@ private Q_SLOTS:
         QVERIFY(!readSucceeded);
         QVERIFY(recovered.isEmpty());
         QVERIFY(!error.isEmpty());
-        QVERIFY(error != QStringLiteral("The secret was not found in the system keyring"));
+        QVERIFY(error != QStringLiteral("The secret was not found in the Secret Service provider"));
 
         error.clear();
         bool removeSucceeded = true;
@@ -1260,7 +1260,7 @@ private Q_SLOTS:
 
         QVERIFY(!removeSucceeded);
         QVERIFY(!error.isEmpty());
-        QVERIFY(error != QStringLiteral("The secret was not found in the system keyring"));
+        QVERIFY(error != QStringLiteral("The secret was not found in the Secret Service provider"));
         QCOMPARE(m_service->deleteCalls(), 0);
     }
 };

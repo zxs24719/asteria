@@ -16,7 +16,7 @@ inline bool matchingItemsAreUnlocked(bool found, bool locked, QString *error)
 
     if (!found) {
         if (error)
-            *error = QStringLiteral("The secret was not found in the system keyring");
+            *error = QStringLiteral("The secret was not found in the Secret Service provider");
         return false;
     }
 

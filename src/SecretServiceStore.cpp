@@ -92,7 +92,7 @@ SecretCollection *openSelectedCollectionWithItems(SecretService *service,
         if (secret_collection_get_locked(collection)) {
             g_set_error_literal(
                 error, G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED,
-                "The selected system keyring collection remains locked");
+                "The selected Secret Service collection remains locked");
             g_object_unref(collection);
             return nullptr;
         }
@@ -103,7 +103,7 @@ SecretCollection *openSelectedCollectionWithItems(SecretService *service,
         if (collectionPath.isEmpty()) {
             g_set_error_literal(
                 error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT,
-                "The selected system keyring collection has no object path");
+                "The selected Secret Service collection has no object path");
             return nullptr;
         }
 
@@ -118,7 +118,7 @@ SecretCollection *openSelectedCollectionWithItems(SecretService *service,
         if (secret_collection_get_locked(collection)) {
             g_set_error_literal(
                 error, G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED,
-                "The selected system keyring collection became locked again");
+                "The selected Secret Service collection became locked again");
             g_object_unref(collection);
             return nullptr;
         }
@@ -135,7 +135,7 @@ SecretCollection *openSelectedCollectionWithItems(SecretService *service,
     if (secret_collection_get_locked(collection)) {
         g_set_error_literal(
             error, G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED,
-            "The selected system keyring collection became locked while loading items");
+            "The selected Secret Service collection became locked while loading items");
         g_object_unref(collection);
         return nullptr;
     }
@@ -189,7 +189,7 @@ QList<SecretServiceCollectionInfo> SecretServiceStore::availableCollections(QStr
         &serviceError);
     if (!collectionsReply) {
         setError(error, errorMessage(
-            serviceError, QStringLiteral("The system keyring collections could not be loaded")));
+            serviceError, QStringLiteral("The Secret Service collections could not be loaded")));
         if (serviceError)
             g_error_free(serviceError);
         g_object_unref(connection);
@@ -227,7 +227,7 @@ QList<SecretServiceCollectionInfo> SecretServiceStore::availableCollections(QStr
         if (!propertiesReply) {
             setError(error, errorMessage(
                 serviceError,
-                QStringLiteral("A system keyring collection could not be inspected")));
+                QStringLiteral("A Secret Service collection could not be inspected")));
             if (serviceError)
                 g_error_free(serviceError);
             result.clear();
@@ -242,7 +242,7 @@ QList<SecretServiceCollectionInfo> SecretServiceStore::availableCollections(QStr
             properties, "Locked", G_VARIANT_TYPE_BOOLEAN);
         if (!labelValue || !lockedValue) {
             setError(error, QStringLiteral(
-                "A system keyring collection omitted its Label or Locked property"));
+                "A Secret Service collection omitted its Label or Locked property"));
             if (labelValue)
                 g_variant_unref(labelValue);
             if (lockedValue)
@@ -316,7 +316,7 @@ bool SecretServiceStore::setSecret(const QString &identifier,
     if (!rawCollection) {
         SecretServiceValue::wipe(&encoded);
         setError(error, errorMessage(
-            serviceError, QStringLiteral("The selected system keyring collection is unavailable")));
+            serviceError, QStringLiteral("The selected Secret Service collection is unavailable")));
         if (serviceError)
             g_error_free(serviceError);
         return false;
@@ -326,7 +326,7 @@ bool SecretServiceStore::setSecret(const QString &identifier,
     const char *collectionPath = g_dbus_proxy_get_object_path(G_DBUS_PROXY(collection.get()));
     if (!collectionPath || !*collectionPath) {
         SecretServiceValue::wipe(&encoded);
-        setError(error, QStringLiteral("The selected system keyring collection has no object path"));
+        setError(error, QStringLiteral("The selected Secret Service collection has no object path"));
         return false;
     }
 
@@ -344,7 +344,7 @@ bool SecretServiceStore::setSecret(const QString &identifier,
 
     if (!stored) {
         setError(error, errorMessage(serviceError,
-                                     QStringLiteral("The selected system keyring collection rejected the secret")));
+                                     QStringLiteral("The selected Secret Service collection rejected the secret")));
         if (serviceError)
             g_error_free(serviceError);
         return false;
@@ -395,7 +395,7 @@ bool SecretServiceStore::secret(const QString &identifier,
     if (!rawCollection) {
         g_hash_table_unref(attributes);
         setError(error, errorMessage(
-            serviceError, QStringLiteral("The selected system keyring collection is unavailable")));
+            serviceError, QStringLiteral("The selected Secret Service collection is unavailable")));
         if (serviceError)
             g_error_free(serviceError);
         return false;
@@ -422,7 +422,7 @@ bool SecretServiceStore::secret(const QString &identifier,
 
     if (secret_collection_get_locked(collection.get())) {
         setError(error, QStringLiteral(
-            "The selected system keyring collection became locked during lookup"));
+            "The selected Secret Service collection became locked during lookup"));
         if (items)
             g_list_free_full(items, g_object_unref);
         return false;
@@ -533,7 +533,7 @@ bool SecretServiceStore::removeSecret(const QString &identifier,
     if (!rawCollection) {
         g_hash_table_unref(attributes);
         setError(error, errorMessage(
-            serviceError, QStringLiteral("The selected system keyring collection is unavailable")));
+            serviceError, QStringLiteral("The selected Secret Service collection is unavailable")));
         if (serviceError)
             g_error_free(serviceError);
         return false;
@@ -560,7 +560,7 @@ bool SecretServiceStore::removeSecret(const QString &identifier,
 
     if (secret_collection_get_locked(collection.get())) {
         setError(error, QStringLiteral(
-            "The selected system keyring collection became locked during removal"));
+            "The selected Secret Service collection became locked during removal"));
         if (items)
             g_list_free_full(items, g_object_unref);
         return false;

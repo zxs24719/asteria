@@ -100,13 +100,13 @@ private Q_SLOTS:
         QString error;
 
         QVERIFY(!SecretServiceValue::matchingItemsAreUnlocked(false, false, &error));
-        QCOMPARE(error, QStringLiteral("The secret was not found in the system keyring"));
+        QCOMPARE(error, QStringLiteral("The secret was not found in the Secret Service provider"));
 
         error.clear();
         QVERIFY(!SecretServiceValue::matchingItemsAreUnlocked(true, true, &error));
         QVERIFY(error.contains(QStringLiteral("still locked")));
         QVERIFY(error.contains(QStringLiteral("unlock prompt")));
-        QVERIFY(error != QStringLiteral("The secret was not found in the system keyring"));
+        QVERIFY(error != QStringLiteral("The secret was not found in the Secret Service provider"));
 
         error = QStringLiteral("stale error");
         QVERIFY(SecretServiceValue::matchingItemsAreUnlocked(true, false, &error));
@@ -123,7 +123,7 @@ private Q_SLOTS:
         QVERIFY(!store.secret(identifier, {}, &recovered, &error));
         QVERIFY(recovered.isEmpty());
         QVERIFY(!error.isEmpty());
-        QVERIFY(error != QStringLiteral("The secret was not found in the system keyring"));
+        QVERIFY(error != QStringLiteral("The secret was not found in the Secret Service provider"));
 
         error.clear();
         QVERIFY(!store.setSecret(identifier, QByteArray("test-only credential"), {}, &error));

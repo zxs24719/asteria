@@ -35,7 +35,7 @@ Chat bodies, contact JIDs, message history, attachment files and JSON Lines expo
 
 | Platform | Choices currently exposed by Asteria | Current default / first-run behaviour |
 |---|---|---|
-| GNU/Linux | System keyring (Freedesktop Secret Service, including exposed collections); passphrase-encrypted vault; do not save | System keyring by default. The selected collection can be changed in Preferences. Missing or locked keyrings fail closed; there is no silent downgrade. KeePassXC-specific database/group selection is not yet a separate provider workflow. |
+| GNU/Linux | Secret Service (GNOME Keyring, KWallet or KeePassXC collections); passphrase-encrypted vault; do not save | Secret Service by default. The collection picker selects the active collection/database. KeePassXC exposes one collection per open database; its exposed group is configured in KeePassXC. Live KeePassXC desktop validation remains outstanding. Missing or locked collections fail closed; there is no silent downgrade. |
 | Microsoft Windows | Passphrase-encrypted vault; do not save | A first-run prompt asks the user to choose one. KeePassXC CLI integration is not implemented. |
 | Android | Passphrase-encrypted vault; do not save | A first-run prompt asks the user to choose one. Android Keystore is not implemented, so it is not claimed as the current default. |
 | Apple macOS and Huawei HarmonyOS NEXT | Passphrase-encrypted vault; do not save | A first-run prompt asks the user to choose one. Platform runtime validation remains outstanding. |
@@ -44,15 +44,15 @@ The provider list describes Asteria's intended policy, not a claim that other op
 
 ## Integration details
 
-### GNU/Linux system keyring
+### GNU/Linux Secret Service
 
-The initial `SecretServiceStore` adapter uses libsecret, which communicates through the Freedesktop Secret Service D-Bus API. This can target a desktop keyring implementation such as GNOME Keyring or KWallet, depending on the desktop session. KeePassXC also implements this service interface, but Asteria does not yet expose a separate KeePassXC selector or database/group picker.
+The `SecretServiceStore` adapter uses libsecret and the Freedesktop Secret Service D-Bus API. It can communicate with GNOME Keyring, KWallet or KeePassXC when that implementation is exposed on the desktop session. The Preferences collection picker lists the available Secret Service collections and selects the object path used for account-password reads, writes, removals and migration. KeePassXC creates one Secret Service collection per open database tab, so selecting a collection selects the database. The exposed group is configured in KeePassXC itself; Asteria does not enumerate KeePassXC's internal group tree. See the [KeePassXC Secret Service implementation notes](https://github.com/keepassxreboot/keepassxc/blob/develop/src/fdosecrets/README.md). Live KeePassXC desktop interoperability still needs validation.
 
 The current adapter calls libsecret's synchronous API. Those calls may block while the service prompts the user to unlock a collection, so they must run on a worker thread and must never execute in the Qt Quick UI thread. The caller must surface service errors and cancellation. It must never copy a secret into an unencrypted settings file as a fallback.
 
 ### KeePassXC
 
-On GNU/Linux, KeePassXC can expose a selected database/group through its Freedesktop Secret Service implementation. The integration should use the same Secret Service protocol as the system-keyring backend, while clearly identifying the active KeePassXC collection/database to the user.
+On GNU/Linux, the current collection picker can select a KeePassXC database that is exposed through its Freedesktop Secret Service implementation. KeePassXC represents each open database tab as a collection; the group exposed to Secret Service is selected in KeePassXC's database settings. Asteria labels this as a Secret Service collection/database and routes operations to its exact object path. The remaining work is live interoperability testing across KeePassXC unlock prompts, database lock/close/reopen, exposed-group changes and multiple open databases.
 
 On Windows, use the supported keepassxc-cli integration against a user-selected KDBX database. The database unlock secret and stored credential values must not be placed in process arguments, environment variables, temporary files or application logs. Use a carefully tested stdin-based interaction and clearly handle a locked database, missing CLI, cancellation, duplicate entries and database write failures. Never claim Windows support until the real Windows CLI workflow is covered by CI/manual tests.
 
@@ -85,7 +85,7 @@ Plaintext is an intentional compatibility choice, not an automatic fallback and 
 ## Implementation order
 
 1. **Implemented (initial core):** provider-neutral set/read/remove API and a versioned file-backed implementation.
-2. Implement and test GNU/Linux Secret Service support, including KeePassXC's exposed collection.
+2. **Partially implemented (GNU/Linux):** Secret Service collection discovery and collection-scoped CRUD are implemented; the Preferences picker can select KeePassXC's exposed database collection. Live KeePassXC desktop prompt/lock/reopen interoperability tests remain.
 3. **Partially implemented:** libsodium Argon2id/XChaCha20-Poly1305 encrypted file vault and explicit plaintext file mode. The encrypted mode is selectable for GNU/Linux account-password persistence; the plaintext mode remains core-only and is not exposed in the application. The current CI coverage is GNU/Linux only; Windows, macOS, Android and HarmonyOS builds still need validation.
 4. Implement Windows KeePassXC CLI integration without secret-bearing command-line arguments.
 5. Implement Android Keystore wrapping and validate lock/invalidation behaviour on real devices.

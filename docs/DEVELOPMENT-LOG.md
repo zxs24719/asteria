@@ -2,6 +2,14 @@
 
 ## 2026-12-13
 
+### P1B: Clarify and expose KeePassXC database selection through Secret Service
+
+- The GNU/Linux Preferences selector now identifies the backend as Secret Service (desktop keyring / KeePassXC) and describes the selected item as a collection/database.
+- Added an inline explanation that KeePassXC exposes one Secret Service collection per open database; the database is selected in Asteria, while the exposed group is configured in KeePassXC.
+- Renamed controller and libsecret adapter diagnostics from "system keyring" to "Secret Service provider/collection" so errors also make sense when the implementation is KeePassXC. Updated matching D-Bus regression assertions.
+- KeePassXC uses the existing Secret Service adapter; no duplicate backend or unsafe CLI password-passing path was added on GNU/Linux. Live KeePassXC database lock/unlock/reopen and prompt interoperability still require manual validation.
+- CI validation for this change is pending.
+
 ### P1: Ask for a credential-provider choice on first run
 
 - Builds without the desktop Secret Service now show a modal first-run choice between the passphrase-encrypted vault and not saving account passwords. The choice is persisted and is not silently defaulted to one of those modes.
