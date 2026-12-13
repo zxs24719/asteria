@@ -73,12 +73,19 @@ struct HistoryBackupResult {
     QDateTime completedAtUtc;
 };
 
+void wipeQString(QString *value);
+
 struct SecretTaskResult {
     QString accountJid;
     QString password;
     QString error;
     bool success = false;
     bool found = false;
+
+    ~SecretTaskResult()
+    {
+        wipeQString(&password);
+    }
 };
 
 struct SecureSecretBytes {
@@ -1509,6 +1516,7 @@ void ChatController::requestRememberedPassword(const QString &jid,
                 }
                 emit rememberedPasswordRetrieved(account, result.password,
                                                  result.found, result.error);
+                wipeQString(&result.password);
                 if (!result.error.isEmpty())
                     setStatus(tr("Could not retrieve a saved password: %1").arg(result.error));
             });
