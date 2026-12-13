@@ -23,6 +23,57 @@ ApplicationWindow {
     LayoutMirroring.enabled: Qt.locale().textDirection === Qt.RightToLeft
     LayoutMirroring.childrenInherit: true
 
+    Component.onCompleted: {
+        if (chat.credentialProviderChoiceRequired)
+            firstRunCredentialProviderDialog.open()
+    }
+
+    Dialog {
+        id: firstRunCredentialProviderDialog
+        title: qsTr("Choose account password storage")
+        modal: true
+        focus: true
+        closePolicy: Popup.NoAutoClose
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(window.width - 36, 460)
+        standardButtons: Dialog.NoButton
+        background: Rectangle { color: "white"; radius: 18; border.color: "#e7eaf1" }
+
+        contentItem: ColumnLayout {
+            spacing: 12
+
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Asteria does not save account passwords by default. Choose whether it may use a passphrase-encrypted local vault, or whether passwords should never be saved.")
+                color: window.ink
+                wrapMode: Text.WordWrap
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Choosing the vault does not enable password saving. You must still opt in separately when signing in. The vault passphrase is requested for each operation and is never stored by Asteria.")
+                color: window.muted
+                wrapMode: Text.WordWrap
+                font.pixelSize: 11
+            }
+            Button {
+                Layout.fillWidth: true
+                text: qsTr("Use passphrase-encrypted vault")
+                onClicked: {
+                    chat.setCredentialProvider("passphrase-vault")
+                    firstRunCredentialProviderDialog.close()
+                }
+            }
+            Button {
+                Layout.fillWidth: true
+                text: qsTr("Do not save account passwords")
+                onClicked: {
+                    chat.setCredentialProvider("disabled")
+                    firstRunCredentialProviderDialog.close()
+                }
+            }
+        }
+    }
+
     property color ink: "#1f2937"
     property color muted: "#718096"
     property color accent: "#6658d3"
