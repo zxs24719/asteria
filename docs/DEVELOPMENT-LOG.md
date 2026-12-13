@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-13
+
+### P1: Bind remembered-password results to the selected account
+
+- A user edit of the XMPP JID now invalidates any in-flight remembered-password lookup and clears the password field immediately. The existing result handler also checks that the dialog remains open and that the result's bare JID still matches the current field.
+- Added best-effort clearing for temporary C++ password results: stale results are wiped before being discarded, the completion callback wipes its local copy immediately after emitting the signal, and `SecretTaskResult` wipes its owned password string on destruction.
+- The request epoch also remains invalidated on dialog close, credential-provider or Secret Service collection changes, password-saving opt-out, a newer lookup and a forget operation. Invalidating a result does not interrupt synchronous provider I/O already in progress.
+- This protects against a password loaded for one account being reused after changing the JID. It cannot guarantee zeroisation of Qt/QML copies, allocator-held buffers or application-managed copies outside the result object.
+- CI validation for the current `main` revision is pending; the preceding request-epoch implementation passed all 25 CTest targets in run #48700288870.
+
 ## 2026-12-11
 
 ### P1: Clear credential inputs when sensitive dialogs close

@@ -1,6 +1,6 @@
 # Asteria Roadmap
 
-**Last reviewed: 2026-12-11**
+**Last reviewed: 2026-12-13**
 
 Asteria's long-term goal is to become a capable, privacy-respecting, free-software XMPP client across GNU/Linux, Microsoft Windows, Apple macOS, Android and Huawei HarmonyOS NEXT. The ambition is broad enough to make Asteria a practical alternative to clients such as Gajim, Dino, Kaidan, Psi+, Conversations, monocles and Cheogram. This is a direction, not a claim that Asteria currently matches their feature sets.
 
@@ -82,6 +82,7 @@ This is a prerequisite for OMEMO and future remembered-account sign-in. Account 
 - Still provide a broader lock/idle policy, live desktop keyring prompt validation, migration for additional accounts/secret purposes and non-GNU/Linux providers. Continue auditing all secret-buffer lifetimes, and never emit secret material to logs, crash reports, history or JSONL exports.
 
 - **Implemented (credential-input lifecycle cleanup):** account sign-in, credential migration and vault-passphrase rotation dialogs clear their password/passphrase fields when closed, including cancellation. This is best-effort UI clearing; Qt/QML does not guarantee zeroisation of every internal or copied string.
+- **Implemented (remembered-password account-switch isolation):** each asynchronous lookup has a request epoch, and results are discarded when superseded or invalidated by closing sign-in, changing provider/collection, disabling password saving, forgetting the password or editing the account JID. Editing the JID also clears the existing password field so a previous account's password cannot be submitted for the newly selected account. Temporary C++ result strings are wiped after signal delivery, on stale-result discard and when the result object is destroyed. This is best-effort clearing of Asteria-owned `QString` buffers; it does not cancel an already-running backend operation or guarantee zeroisation of Qt/QML copies and allocator memory.
 
 **Exit criteria:** each selectable provider has a real end-to-end implementation and platform test; the selected provider and default match the documented policy; secrets survive restart only through the chosen backend; provider failure never silently downgrades; independent security review is complete. The GNU/Linux keyring and file-vault integration are covered by current CI; the platform-neutral file-vault path has not yet been validated on Windows, macOS, Android or HarmonyOS NEXT. Android Keystore, KeePassXC integration and OMEMO secret persistence are not implemented.
 
