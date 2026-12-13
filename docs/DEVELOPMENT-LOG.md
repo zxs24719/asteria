@@ -16,6 +16,7 @@
 - Selecting the vault does not turn on password saving. The existing sign-in opt-in remains separate, and the vault passphrase is requested for each operation.
 - GNU/Linux retains the system-keyring default. The current prompt intentionally does not offer plaintext; a dedicated high-risk warning/confirmation flow and platform validation remain outstanding.
 - Added a pure provider-policy helper and four Qt Test cases covering first-run prompting, saved choices, the GNU/Linux default and an explicit do-not-save decision.
+- Fixed the QML build regression found by CI: the first-run provider prompt and automatic sign-in now share the single `ApplicationWindow.Component.onCompleted` handler. Closing the mandatory provider prompt schedules sign-in only after the choice has been persisted.
 - CI validation for the new wizard is pending.
 
 ### P1: Bind remembered-password results to the selected account

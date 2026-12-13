@@ -23,17 +23,16 @@ ApplicationWindow {
     LayoutMirroring.enabled: Qt.locale().textDirection === Qt.RightToLeft
     LayoutMirroring.childrenInherit: true
 
-    Component.onCompleted: {
-        if (chat.credentialProviderChoiceRequired)
-            firstRunCredentialProviderDialog.open()
-    }
-
     Dialog {
         id: firstRunCredentialProviderDialog
         title: qsTr("Choose account password storage")
         modal: true
         focus: true
         closePolicy: Popup.NoAutoClose
+        onClosed: {
+            if (!chat.connected)
+                Qt.callLater(function() { loginDialog.open() })
+        }
         anchors.centerIn: Overlay.overlay
         width: Math.min(window.width - 36, 460)
         standardButtons: Dialog.NoButton
@@ -2125,6 +2124,9 @@ ApplicationWindow {
     }
 
     Component.onCompleted: {
-        if (!chat.connected) loginDialog.open()
+        if (chat.credentialProviderChoiceRequired)
+            firstRunCredentialProviderDialog.open()
+        else if (!chat.connected)
+            loginDialog.open()
     }
 }
