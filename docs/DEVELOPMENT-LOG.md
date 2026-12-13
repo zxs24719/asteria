@@ -2,6 +2,14 @@
 
 ## 2026-12-13
 
+### P1: Ask for a credential-provider choice on first run
+
+- Builds without the desktop Secret Service now show a modal first-run choice between the passphrase-encrypted vault and not saving account passwords. The choice is persisted and is not silently defaulted to one of those modes.
+- Selecting the vault does not turn on password saving. The existing sign-in opt-in remains separate, and the vault passphrase is requested for each operation.
+- GNU/Linux retains the system-keyring default. The current prompt intentionally does not offer plaintext; a dedicated high-risk warning/confirmation flow and platform validation remain outstanding.
+- Added a pure provider-policy helper and four Qt Test cases covering first-run prompting, saved choices, the GNU/Linux default and an explicit do-not-save decision.
+- CI validation for the new wizard is pending.
+
 ### P1: Bind remembered-password results to the selected account
 
 - A user edit of the XMPP JID now invalidates any in-flight remembered-password lookup and clears the password field immediately. The existing result handler also checks that the dialog remains open and that the result's bare JID still matches the current field.
