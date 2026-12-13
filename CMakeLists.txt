@@ -44,6 +44,7 @@ qt_add_executable(AsteriaXMPP
     src/ChatController.cpp
     src/ChatController.h
     src/CredentialRequestEpoch.h
+    src/CredentialProviderPolicy.h
     src/ConnectionPreferences.h
     src/HistoryBackupPolicy.h
     src/ChatHistoryStore.cpp
