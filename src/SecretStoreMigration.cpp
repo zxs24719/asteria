@@ -69,6 +69,62 @@ bool secretsMatch(QByteArrayView first, QByteArrayView second)
 }
 } // namespace
 
+bool collectExistingSecretIdentifiers(
+    SecretStore &source,
+    QByteArrayView sourceUnlockCredential,
+    const QStringList &candidateIdentifiers,
+    MissingSecretErrorPredicate sourceReportsMissingSecret,
+    QStringList *existingIdentifiers,
+    QString *error)
+{
+    if (error)
+        error->clear();
+    if (existingIdentifiers)
+        existingIdentifiers->clear();
+
+    if (!existingIdentifiers || candidateIdentifiers.isEmpty()
+        || !sourceReportsMissingSecret) {
+        setMigrationError(error, QStringLiteral(
+            "A non-empty candidate list, output list and source missing-entry policy are required"));
+        return false;
+    }
+
+    QSet<QString> uniqueIdentifiers;
+    for (const QString &identifier : candidateIdentifiers) {
+        if (identifier.trimmed().isEmpty() || uniqueIdentifiers.contains(identifier)) {
+            setMigrationError(error, QStringLiteral(
+                "The candidate identifier list is empty or contains duplicates"));
+            return false;
+        }
+        uniqueIdentifiers.insert(identifier);
+    }
+
+    if (sodium_init() < 0) {
+        setMigrationError(error, QStringLiteral(
+            "The cryptographic library could not be initialised"));
+        return false;
+    }
+
+    for (const QString &identifier : candidateIdentifiers) {
+        WipingSecret sourceValue;
+        QString sourceError;
+        if (!source.secret(identifier, sourceUnlockCredential,
+                           &sourceValue.value, &sourceError)) {
+            if (sourceReportsMissingSecret(sourceError))
+                continue;
+
+            existingIdentifiers->clear();
+            setMigrationError(error, QStringLiteral(
+                "Could not inspect a source credential: %1").arg(sourceError));
+            return false;
+        }
+
+        existingIdentifiers->append(identifier);
+    }
+
+    return true;
+}
+
 SecretMigrationOutcome migrateSecrets(
     SecretStore &source,
     QByteArrayView sourceUnlockCredential,

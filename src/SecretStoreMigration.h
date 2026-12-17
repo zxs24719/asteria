@@ -12,6 +12,16 @@ enum class SecretMigrationOutcome {
     DestinationVerifiedSourceRetained
 };
 
+// Probe a candidate list and return only identifiers that exist in the source.
+// Missing entries are skipped; any other provider error aborts and clears the result.
+bool collectExistingSecretIdentifiers(
+    SecretStore &source,
+    QByteArrayView sourceUnlockCredential,
+    const QStringList &candidateIdentifiers,
+    MissingSecretErrorPredicate sourceReportsMissingSecret,
+    QStringList *existingIdentifiers,
+    QString *error = nullptr);
+
 // Stage and verify every destination copy before removing any source entry.
 // If source cleanup fails, sourceCleanupPending receives the failed and
 // not-yet-attempted identifiers so the caller can retry only those entries.

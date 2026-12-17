@@ -134,6 +134,32 @@ private slots:
                                     QStringLiteral("bob@example.org")).size(), 1);
     }
 
+    void listsDistinctBareAccountJidsForCredentialMigration()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+
+        ChatHistoryStore store;
+        QString error;
+        QVERIFY2(store.open(databasePath(directory), &error), qPrintable(error));
+
+        const auto timestamp = QDateTime::currentDateTimeUtc();
+        QVERIFY2(store.saveMessage(QStringLiteral("zeta@example.org"),
+                                   sampleMessage(QStringLiteral("z1"), QStringLiteral("one"), timestamp),
+                                   &error), qPrintable(error));
+        QVERIFY2(store.saveMessage(QStringLiteral("alpha@example.org/mobile"),
+                                   sampleMessage(QStringLiteral("a1"), QStringLiteral("two"), timestamp),
+                                   &error), qPrintable(error));
+        QVERIFY2(store.saveMessage(QStringLiteral("alpha@example.org/desktop"),
+                                   sampleMessage(QStringLiteral("a2"), QStringLiteral("three"), timestamp),
+                                   &error), qPrintable(error));
+
+        QCOMPARE(store.accountJids(&error),
+                 QStringList({QStringLiteral("alpha@example.org"),
+                              QStringLiteral("zeta@example.org")}));
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+    }
+
     void searchesLiteralTextWithinOneAccountAndConversation()
     {
         QTemporaryDir directory;

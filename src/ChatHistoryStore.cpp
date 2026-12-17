@@ -1307,6 +1307,32 @@ bool ChatHistoryStore::importMessages(const QString &expectedAccountJid,
     return true;
 }
 
+QStringList ChatHistoryStore::accountJids(QString *error) const
+{
+    if (error)
+        error->clear();
+    if (!isOpen()) {
+        setError(error, QStringLiteral("The local history database is not open"));
+        return {};
+    }
+
+    QSqlQuery query(m_database);
+    if (!query.exec(QStringLiteral(
+            "SELECT DISTINCT account_jid FROM messages ORDER BY account_jid"))) {
+        setError(error, query.lastError().text());
+        return {};
+    }
+
+    QStringList accounts;
+    while (query.next()) {
+        const QString account = bareJid(query.value(0).toString());
+        if (!account.isEmpty() && !accounts.contains(account))
+            accounts.append(account);
+    }
+    accounts.sort(Qt::CaseSensitive);
+    return accounts;
+}
+
 int ChatHistoryStore::schemaVersion(QString *error) const
 {
     if (error)

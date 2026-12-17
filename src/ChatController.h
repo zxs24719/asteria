@@ -61,6 +61,7 @@ class ChatController final : public QObject
     Q_PROPERTY(bool credentialVaultExists READ credentialVaultExists NOTIFY credentialProviderChanged)
     Q_PROPERTY(bool rememberAccountPassword READ rememberAccountPassword NOTIFY rememberAccountPasswordChanged)
     Q_PROPERTY(QString lastAccountJid READ lastAccountJid NOTIFY lastAccountJidChanged)
+    Q_PROPERTY(int knownAccountCount READ knownAccountCount NOTIFY knownAccountJidsChanged)
     Q_PROPERTY(bool selectedIsRoom READ selectedIsRoom NOTIFY selectedIsRoomChanged)
     Q_PROPERTY(QVariantList roomParticipants READ roomParticipants NOTIFY roomParticipantsChanged)
     Q_PROPERTY(QString roomSubject READ roomSubject NOTIFY roomDetailsChanged)
@@ -123,6 +124,7 @@ public:
     bool credentialVaultExists() const;
     bool rememberAccountPassword() const { return m_rememberAccountPassword; }
     QString lastAccountJid() const { return m_lastAccountJid; }
+    int knownAccountCount() const;
     bool selectedIsRoom() const { return m_selectedIsRoom; }
     QVariantList roomParticipants() const { return m_roomParticipants; }
     QString roomSubject() const { return m_roomSubject; }
@@ -202,9 +204,9 @@ public:
     Q_INVOKABLE void invalidateRememberedPasswordLookup();
     Q_INVOKABLE void forgetRememberedPassword(const QString &jid,
                                               const QString &unlockCredential = QString());
-    Q_INVOKABLE void migrateRememberedAccountPassword(const QString &sourceVaultPassphrase,
-                                                       const QString &targetVaultPassphrase,
-                                                       const QString &targetVaultConfirmation);
+    Q_INVOKABLE void migrateRememberedAccountPasswords(const QString &sourceVaultPassphrase,
+                                                        const QString &targetVaultPassphrase,
+                                                        const QString &targetVaultConfirmation);
     Q_INVOKABLE void changeCredentialVaultPassphrase(const QString &currentPassphrase,
                                                      const QString &newPassphrase,
                                                      const QString &confirmation);
@@ -235,6 +237,7 @@ signals:
     void secretServiceCollectionPathChanged();
     void rememberAccountPasswordChanged();
     void lastAccountJidChanged();
+    void knownAccountJidsChanged();
     void rememberedPasswordRetrieved(const QString &jid, const QString &password,
                                      bool found, const QString &error);
     void secretStorageOperationFinished(const QString &operation, const QString &jid,
@@ -297,6 +300,7 @@ private:
     void joinRoomInternal(const QString &roomJid, const QString &nickname,
                           const QString &password);
     void removeRoomInvitation(const QString &roomJid);
+    QStringList knownAccountJids() const;
     void persistPendingAccountPassword();
     void clearPendingAccountPassword();
 

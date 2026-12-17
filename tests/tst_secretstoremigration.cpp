@@ -103,6 +103,56 @@ class tst_SecretStoreMigration final : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
+    void collectionSkipsMissingSourceEntriesAndKeepsExistingIdentifiers()
+    {
+        MemorySecretStore source;
+        source.values.insert(QStringLiteral("account/alice/password"),
+                             QByteArray("alice secret"));
+        source.values.insert(QStringLiteral("account/carol/password"),
+                             QByteArray("carol secret"));
+        QStringList existing{QStringLiteral("stale")};
+        QString error;
+
+        QVERIFY2(collectExistingSecretIdentifiers(
+                     source, {},
+                     {QStringLiteral("account/alice/password"),
+                      QStringLiteral("account/bob/password"),
+                      QStringLiteral("account/carol/password")},
+                     isMissingEntry, &existing, &error), qPrintable(error));
+        QCOMPARE(existing, QStringList({QStringLiteral("account/alice/password"),
+                                        QStringLiteral("account/carol/password")}));
+        QVERIFY(error.isEmpty());
+    }
+
+    void collectionDoesNotTreatProviderFailureAsMissing()
+    {
+        MemorySecretStore source;
+        source.failReads = true;
+        QStringList existing{QStringLiteral("stale")};
+        QString error;
+
+        QVERIFY(!collectExistingSecretIdentifiers(
+            source, {}, {QStringLiteral("account/alice/password")},
+            isMissingEntry, &existing, &error));
+        QVERIFY(existing.isEmpty());
+        QVERIFY(error.contains(QStringLiteral("provider read failure")));
+    }
+
+    void collectionRejectsDuplicateCandidateIdentifiers()
+    {
+        MemorySecretStore source;
+        QStringList existing{QStringLiteral("stale")};
+        QString error;
+
+        QVERIFY(!collectExistingSecretIdentifiers(
+            source, {},
+            {QStringLiteral("account/alice/password"),
+             QStringLiteral("account/alice/password")},
+            isMissingEntry, &existing, &error));
+        QVERIFY(existing.isEmpty());
+        QVERIFY(error.contains(QStringLiteral("duplicates")));
+    }
+
     void migrationVerifiesDestinationBeforeRemovingSource()
     {
         MemorySecretStore source;

@@ -81,6 +81,7 @@ struct SecretTaskResult {
     QString error;
     bool success = false;
     bool found = false;
+    int migratedCount = 0;
 
     ~SecretTaskResult()
     {
@@ -324,34 +325,50 @@ bool isFileVaultMissingEntry(const QString &error)
     return error == QStringLiteral("The requested secret does not exist");
 }
 
-SecretMigrationOutcome migrateAccountPasswordBetweenProviders(
+SecretMigrationOutcome migrateAccountPasswordsBetweenProviders(
     const QString &sourceProvider, const QString &targetProvider,
-    const QString &account, QByteArrayView sourceUnlockCredential,
-    QByteArrayView targetUnlockCredential, QString *error,
-    const QString &collectionObjectPath)
+    const QStringList &accounts, QByteArrayView sourceUnlockCredential,
+    QByteArrayView targetUnlockCredential, int *migratedCount,
+    QString *error, const QString &collectionObjectPath)
 {
     if (error)
         error->clear();
+    if (migratedCount)
+        *migratedCount = 0;
+
     const bool sourceUsesVault = sourceProvider == QStringLiteral("passphrase-vault");
     const bool targetUsesVault = targetProvider == QStringLiteral("passphrase-vault");
     const bool sourceUsesKeyring = sourceProvider == QStringLiteral("system-keyring");
     const bool targetUsesKeyring = targetProvider == QStringLiteral("system-keyring");
     if (sourceUsesVault == targetUsesVault || sourceUsesKeyring == targetUsesKeyring) {
-        setCredentialError(error, QStringLiteral("Migration requires two different supported credential providers"));
+        setCredentialError(error, QStringLiteral(
+            "Migration requires two different supported credential providers"));
         return SecretMigrationOutcome::Failed;
     }
 #if !defined(Q_OS_LINUX) || defined(Q_OS_ANDROID)
     if (sourceUsesKeyring || targetUsesKeyring) {
-        setCredentialError(error, QStringLiteral("The Secret Service provider is unavailable in this build"));
+        setCredentialError(error, QStringLiteral(
+            "The Secret Service provider is unavailable in this build"));
         return SecretMigrationOutcome::Failed;
     }
 #endif
-
-    const QString identifier = secretIdentifierForAccount(
-        account, QStringLiteral("xmpp-password"));
-    if (identifier.isEmpty()) {
-        setCredentialError(error, QStringLiteral("The account credential identifier is invalid"));
+    if (accounts.isEmpty()) {
+        setCredentialError(error, QStringLiteral("There are no known accounts to migrate"));
         return SecretMigrationOutcome::Failed;
+    }
+
+    QStringList candidateIdentifiers;
+    candidateIdentifiers.reserve(accounts.size());
+    for (const QString &account : accounts) {
+        const QString identifier = secretIdentifierForAccount(
+            account.trimmed().section(u'/', 0, 0), QStringLiteral("xmpp-password"));
+        if (identifier.isEmpty()) {
+            setCredentialError(error, QStringLiteral(
+                "A known account has an invalid credential identifier"));
+            return SecretMigrationOutcome::Failed;
+        }
+        if (!candidateIdentifiers.contains(identifier))
+            candidateIdentifiers.append(identifier);
     }
 
     QMutexLocker locker(&credentialVaultMutex);
@@ -360,7 +377,8 @@ SecretMigrationOutcome migrateAccountPasswordBetweenProviders(
     if (sourceUsesVault || targetUsesVault) {
         path = credentialVaultFilePath();
         if (path.isEmpty()) {
-            setCredentialError(error, QStringLiteral("The application data directory is unavailable"));
+            setCredentialError(error, QStringLiteral(
+                "The application data directory is unavailable"));
             return SecretMigrationOutcome::Failed;
         }
         if (!ensureCredentialVaultDirectory(path, error))
@@ -377,13 +395,13 @@ SecretMigrationOutcome migrateAccountPasswordBetweenProviders(
         setCredentialError(error, QStringLiteral("The source credential vault does not exist"));
         return SecretMigrationOutcome::Failed;
     }
-
     if (QFileInfo::exists(path) && (sourceUsesVault || targetUsesVault)) {
         FileSecretStore::ProtectionMode mode;
         if (!vault.protectionMode(&mode, error))
             return SecretMigrationOutcome::Failed;
         if (mode != FileSecretStore::ProtectionMode::Passphrase) {
-            setCredentialError(error, QStringLiteral("Provider migration only accepts a passphrase-encrypted vault"));
+            setCredentialError(error, QStringLiteral(
+                "Provider migration only accepts a passphrase-encrypted vault"));
             return SecretMigrationOutcome::Failed;
         }
     }
@@ -401,18 +419,23 @@ SecretMigrationOutcome migrateAccountPasswordBetweenProviders(
     SecretStore *targetStore = &vault;
 #endif
 
-    // Confirm the source entry exists before creating a new destination vault.
-    SecureSecretBytes sourceCheck;
-    QString sourceError;
-    if (!sourceStore->secret(identifier, sourceUnlockCredential,
-                             &sourceCheck.value, &sourceError)) {
-        if (error)
-            *error = QStringLiteral("Could not read the source credential: %1").arg(sourceError);
+    const MissingSecretErrorPredicate sourceMissing =
+        sourceUsesVault ? isFileVaultMissingEntry : isSecretServiceMissingEntry;
+    QStringList existingIdentifiers;
+    if (!collectExistingSecretIdentifiers(
+            *sourceStore, sourceUnlockCredential, candidateIdentifiers,
+            sourceMissing, &existingIdentifiers, error))
+        return SecretMigrationOutcome::Failed;
+
+    if (existingIdentifiers.isEmpty()) {
+        setCredentialError(error, QStringLiteral(
+            "No saved account passwords were found among the known accounts; "
+            "the selected provider was not changed"));
         return SecretMigrationOutcome::Failed;
     }
-    if (!sourceCheck.value.isEmpty())
-        sodium_memzero(sourceCheck.value.data(), static_cast<size_t>(sourceCheck.value.size()));
 
+    // Do not create an empty destination vault until there is at least one
+    // real source credential to migrate.
     if (targetUsesVault && !QFileInfo::exists(path)) {
         if (!vault.create(FileSecretStore::ProtectionMode::Passphrase,
                           targetUnlockCredential, error))
@@ -421,9 +444,12 @@ SecretMigrationOutcome migrateAccountPasswordBetweenProviders(
 
     const MissingSecretErrorPredicate destinationMissing =
         targetUsesVault ? isFileVaultMissingEntry : isSecretServiceMissingEntry;
-    return migrateSecret(*sourceStore, sourceUnlockCredential,
-                         *targetStore, targetUnlockCredential,
-                         identifier, destinationMissing, error);
+    const SecretMigrationOutcome outcome = migrateSecrets(
+        *sourceStore, sourceUnlockCredential, *targetStore, targetUnlockCredential,
+        existingIdentifiers, destinationMissing, nullptr, error);
+    if (outcome == SecretMigrationOutcome::Migrated && migratedCount)
+        *migratedCount = existingIdentifiers.size();
+    return outcome;
 }
 
 QString bareAccountJid(const QString &jid)
@@ -627,6 +653,7 @@ ChatController::ChatController(QObject *parent)
         m_connectedAccountJid = m_ownJid;
         setConnecting(false);
         setConnected(true);
+        emit knownAccountJidsChanged();
         refreshMucServices();
         setStatus(tr("Connected securely; waiting for roster"));
         persistPendingAccountPassword();
@@ -1258,6 +1285,7 @@ void ChatController::connectAccount(const QString &jid, const QString &password,
         m_lastAccountJid = nextOwnJid;
         QSettings().setValue(QStringLiteral("accounts/lastJid"), m_lastAccountJid);
         emit lastAccountJidChanged();
+        emit knownAccountJidsChanged();
     }
     clearPendingAccountPassword();
     m_pendingCredentialRemember = m_rememberAccountPassword
@@ -1335,6 +1363,22 @@ void ChatController::setAutomaticReconnectEnabled(bool enabled)
     QSettings settings;
     Asteria::storeAutomaticReconnectPreference(settings, enabled);
     emit automaticReconnectEnabledChanged();
+}
+
+QStringList ChatController::knownAccountJids() const
+{
+    QStringList accounts = m_historyStore.accountJids();
+    const QString lastAccount = bareAccountJid(m_lastAccountJid);
+    if (!lastAccount.isEmpty() && !accounts.contains(lastAccount))
+        accounts.append(lastAccount);
+    accounts.removeDuplicates();
+    accounts.sort(Qt::CaseSensitive);
+    return accounts;
+}
+
+int ChatController::knownAccountCount() const
+{
+    return knownAccountJids().size();
 }
 
 bool ChatController::credentialVaultExists() const
@@ -1612,23 +1656,22 @@ void ChatController::forgetRememberedPassword(const QString &jid,
     }));
 }
 
-void ChatController::migrateRememberedAccountPassword(
+void ChatController::migrateRememberedAccountPasswords(
     const QString &sourceVaultPassphrase,
     const QString &targetVaultPassphrase,
     const QString &targetVaultConfirmation)
 {
     const auto reportFailure = [this](const QString &message) {
-        emit secretStorageOperationFinished(QStringLiteral("migrate"), m_ownJid,
-                                            false, message);
+        emit secretStorageOperationFinished(QStringLiteral("migrate"), {}, false, message);
         setStatus(message);
     };
 
     if (!m_connected || m_ownJid.isEmpty()) {
-        reportFailure(tr("Connect an account before migrating a saved password"));
+        reportFailure(tr("Connect an account before migrating saved passwords"));
         return;
     }
     if (!m_rememberAccountPassword) {
-        reportFailure(tr("Enable password saving before migrating a saved credential"));
+        reportFailure(tr("Enable password saving before migrating saved credentials"));
         return;
     }
 
@@ -1650,7 +1693,7 @@ void ChatController::migrateRememberedAccountPassword(
     targetBytes->value = targetVaultPassphrase.toUtf8();
 
     if (sourceUsesVault && sourceBytes->value.size() < 12) {
-        reportFailure(tr("Enter the current vault passphrase to migrate the saved password"));
+        reportFailure(tr("Enter the current vault passphrase to migrate saved passwords"));
         return;
     }
     if (targetUsesVault && targetBytes->value.size() < 12) {
@@ -1663,11 +1706,15 @@ void ChatController::migrateRememberedAccountPassword(
         return;
     }
 
-    const QString account = m_ownJid;
+    const QStringList accounts = knownAccountJids();
+    if (accounts.isEmpty()) {
+        reportFailure(tr("There are no known accounts to migrate"));
+        return;
+    }
     const QString collectionObjectPath = m_secretServiceCollectionPath;
     auto *watcher = new QFutureWatcher<SecretTaskResult>(this);
     connect(watcher, &QFutureWatcher<SecretTaskResult>::finished, this,
-            [this, watcher, account, targetProvider] {
+            [this, watcher, targetProvider] {
                 const SecretTaskResult result = watcher->result();
                 watcher->deleteLater();
                 if (result.success) {
@@ -1675,24 +1722,28 @@ void ChatController::migrateRememberedAccountPassword(
                     QSettings().setValue(QStringLiteral("security/credentialProvider"),
                                          targetProvider);
                     emit credentialProviderChanged();
-                    setStatus(tr("The saved account password was migrated successfully"));
+                    setStatus(tr("Migrated %1 saved account passwords successfully")
+                                  .arg(result.migratedCount));
                 } else {
-                    setStatus(tr("Could not migrate the saved account password: %1")
+                    setStatus(tr("Could not migrate saved account passwords: %1")
                                   .arg(result.error));
                 }
-                emit secretStorageOperationFinished(QStringLiteral("migrate"), account,
+                emit secretStorageOperationFinished(QStringLiteral("migrate"), {},
                                                     result.success, result.error);
             });
     watcher->setFuture(QtConcurrent::run(
-        [sourceProvider, targetProvider, account, sourceBytes, targetBytes, collectionObjectPath] {
+        [sourceProvider, targetProvider, accounts, sourceBytes, targetBytes,
+         collectionObjectPath] {
             SecretTaskResult result;
-            result.accountJid = account;
+            int migratedCount = 0;
             QString error;
-            const SecretMigrationOutcome outcome = migrateAccountPasswordBetweenProviders(
-                sourceProvider, targetProvider, account,
+            const SecretMigrationOutcome outcome = migrateAccountPasswordsBetweenProviders(
+                sourceProvider, targetProvider, accounts,
                 QByteArrayView(sourceBytes->value),
-                QByteArrayView(targetBytes->value), &error, collectionObjectPath);
+                QByteArrayView(targetBytes->value), &migratedCount,
+                &error, collectionObjectPath);
             result.success = outcome == SecretMigrationOutcome::Migrated;
+            result.migratedCount = migratedCount;
             result.error = result.success ? QString() : error;
             return result;
         }));

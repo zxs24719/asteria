@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-12-17
+
+### P1B: Migrate saved passwords for all known accounts
+
+- Added a read-only `ChatHistoryStore::accountJids()` query that returns distinct bare account JIDs in local history. The migration scope is those accounts plus the most recently used JID; only the account count is exposed to QML.
+- Added `collectExistingSecretIdentifiers()` to probe source entries safely. Missing credentials are skipped, while locked/unavailable providers and other errors stop the operation. Probe buffers are wiped after each read.
+- Preferences now invokes the provider-neutral batch migration core for all known account password identifiers. It stages and verifies every destination copy before any source deletion; conflicting destination passwords are never overwritten. The provider preference changes only after full success.
+- Tests cover distinct account enumeration, skipping accounts without saved passwords, aborting on provider failures and rejecting duplicate identifiers.
+- Partial source cleanup is still not transactional; its pending suffix must be retried before changing provider. Accounts with saved credentials but no local-history entry and not equal to the last-used JID cannot be discovered by this registry.
+- CI validation for this change is pending.
+
 ## 2026-12-13
 
 ### P1B: Clarify and expose KeePassXC database selection through Secret Service

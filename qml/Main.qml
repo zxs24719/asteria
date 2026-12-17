@@ -1092,7 +1092,7 @@ ApplicationWindow {
             }
             Label {
                 Layout.fillWidth: true
-                text: qsTr("Changing providers manually does not move existing credentials. Use the migration workflow while connected to move the active account's saved password.")
+                text: qsTr("Changing providers manually does not move existing credentials. While connected, migrate saved passwords for known accounts from local history and the most recently used account.")
                 color: window.muted; wrapMode: Text.WordWrap; font.pixelSize: 10
             }
             Button {
@@ -1100,7 +1100,7 @@ ApplicationWindow {
                 visible: chat.connected && chat.rememberAccountPassword
                     && chat.systemKeyringSupported
                     && chat.credentialProvider !== "disabled"
-                text: qsTr("Migrate saved password…")
+                text: qsTr("Migrate saved passwords…")
                 onClicked: {
                     settingsPopup.close()
                     migrateCredentialDialog.open()
@@ -1120,7 +1120,7 @@ ApplicationWindow {
 
     Dialog {
         id: migrateCredentialDialog
-        title: qsTr("Migrate saved account password")
+        title: qsTr("Migrate saved account passwords")
         modal: true
         focus: true
         anchors.centerIn: Overlay.overlay
@@ -1134,7 +1134,7 @@ ApplicationWindow {
         property string sourceProviderLabel: sourceIsVault
             ? qsTr("passphrase-encrypted vault") : qsTr("Secret Service provider")
         property string targetProviderLabel: targetIsVault
-            ? qsTr("passphrase-encrypted vault") : qsTr("desktop system keyring")
+            ? qsTr("passphrase-encrypted vault") : qsTr("Secret Service provider")
         background: Rectangle { color: "white"; radius: 18; border.color: "#e7eaf1" }
         onOpened: {
             sourceVaultPassphraseField.clear()
@@ -1154,8 +1154,8 @@ ApplicationWindow {
             spacing: 12
             Label {
                 Layout.fillWidth: true
-                text: qsTr("Move the saved password for %1 from %2 to %3. A different password already stored at the destination will never be overwritten.")
-                    .arg(chat.ownJid).arg(migrateCredentialDialog.sourceProviderLabel)
+                text: qsTr("Move any saved passwords for %1 known accounts from %2 to %3. Accounts without a source password are skipped. A different password already stored at the destination is never overwritten.")
+                    .arg(chat.knownAccountCount).arg(migrateCredentialDialog.sourceProviderLabel)
                     .arg(migrateCredentialDialog.targetProviderLabel)
                 color: window.muted
                 wrapMode: Text.WordWrap
@@ -1190,7 +1190,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 visible: operationStatus.length > 0
                 text: operationStatus
-                color: operationStatus.startsWith(qsTr("Saved account password migrated successfully."))
+                color: operationStatus.startsWith(qsTr("Migrated"))
                     ? "#2f7d55" : window.muted
                 wrapMode: Text.WordWrap
             }
@@ -1203,7 +1203,7 @@ ApplicationWindow {
                     onClicked: migrateCredentialDialog.close()
                 }
                 Button {
-                    text: qsTr("Migrate password")
+                    text: qsTr("Migrate passwords")
                     enabled: !migrateCredentialDialog.migrationInProgress
                         && (!migrateCredentialDialog.sourceIsVault
                             || sourceVaultPassphraseField.text.length >= 12)
@@ -1214,8 +1214,8 @@ ApplicationWindow {
                                         === targetVaultConfirmationField.text)))
                     onClicked: {
                         migrateCredentialDialog.migrationInProgress = true
-                        operationStatus = qsTr("Migrating saved account password…")
-                        chat.migrateRememberedAccountPassword(
+                        operationStatus = qsTr("Migrating saved account passwords…")
+                        chat.migrateRememberedAccountPasswords(
                             sourceVaultPassphraseField.text,
                             targetVaultPassphraseField.text,
                             targetVaultConfirmationField.text)
@@ -1233,8 +1233,8 @@ ApplicationWindow {
                     return
                 migrateCredentialDialog.migrationInProgress = false
                 migrateCredentialDialog.operationStatus = success
-                    ? qsTr("Saved account password migrated successfully.")
-                    : qsTr("Could not migrate the saved password: %1").arg(error)
+                    ? qsTr("Migrated saved account passwords successfully.")
+                    : qsTr("Could not migrate saved account passwords: %1").arg(error)
             }
         }
     }

@@ -4,6 +4,7 @@
 
 #include <QSqlDatabase>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 class ChatHistoryStore final
@@ -63,6 +64,9 @@ public:
     bool importMessages(const QString &expectedAccountJid, const QString &filePath,
                         int *importedCount = nullptr, int *duplicateCount = nullptr,
                         QString *error = nullptr);
+
+    // Returns distinct bare account JIDs present in local history.
+    QStringList accountJids(QString *error = nullptr) const;
 
     int schemaVersion(QString *error = nullptr) const;
 
