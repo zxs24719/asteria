@@ -5,8 +5,8 @@
 #include <QList>
 #include <QMutex>
 #include <QString>
-#include <QXmppAtmTrustStorage>
-#include <QXmppTrustMessageKeyOwner>
+#include <QXmppAtmTrustStorage.h>
+#include <QXmppTrustMessageKeyOwner.h>
 
 #include <functional>
 

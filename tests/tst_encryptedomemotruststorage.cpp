@@ -1,6 +1,6 @@
 #include "EncryptedOmemoTrustStorage.h"
 #include "OmemoDataFile.h"
-#include <QXmppTrustMessageKeyOwner>
+#include <QXmppTrustMessageKeyOwner.h>
 
 #include <QFile>
 #include <QFileInfo>
