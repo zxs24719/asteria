@@ -1,3 +1,9 @@
+### P1C: Use the public QXmpp API for incoming OMEMO decryption status
+
+- The first incoming-decryption UI attempt used `QXmppMessage::omemoElement()`, which is not part of QXmpp 1.17.2's public API; the build caught that mistake in the archive, direct-message and room receive paths.
+- Replaced it with a tested helper using the public XEP-0380 encryption-method namespace, the empty sensitive message body and the public E2EE fallback body. It excludes non-OMEMO messages, successfully decrypted text, messages without a fallback body and session-initiation messages without an EME marker. ATM trust-control messages are excluded too.
+- Registered a dedicated Qt test covering these classification cases. The previous code did not reach CTest because Asteria compilation failed; the corrected build and tests are pending.
+
 ### P1C: Recipient OMEMO readiness gate and incoming decryption-failure state
 
 - Strengthened the one-to-one send gate for every recipient, not only contacts needing a manual PEP subscription. Asteria explicitly checks the per-JID device-list request result, runs QXmpp `buildMissingSessions()`, checks both encrypted stores and confirms a non-empty local device list before releasing any queued direct message to `sendSensitive()`.

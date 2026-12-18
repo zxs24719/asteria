@@ -14,6 +14,7 @@
 #if ASTERIA_WITH_QXMPP_OMEMO
 #include "EncryptedOmemoStorage.h"
 #include "EncryptedOmemoTrustStorage.h"
+#include "OmemoReceiveStatus.h"
 #endif
 #include "SecretStoreMigration.h"
 #include "CredentialVaultFileLock.h"
@@ -4778,8 +4779,11 @@ QString messageBodyWithOutOfBandUrl(const QXmppMessage &message)
 
 void ChatController::appendArchivedMessage(const QXmppMessage &message, const QString &peer)
 {
-    const auto omemoElement = message.omemoElement();
-    const bool undecryptableOmemo = omemoElement.has_value() && !omemoElement->payload().isEmpty();
+    #if ASTERIA_WITH_QXMPP_OMEMO
+    const bool undecryptableOmemo = Asteria::isUndecryptableOmemoTextMessage(message);
+#else
+    const bool undecryptableOmemo = false;
+#endif
     QString body = messageBodyWithOutOfBandUrl(message);
     if (body.isEmpty() && undecryptableOmemo)
         body = tr("Encrypted message could not be decrypted on this device");
@@ -4821,8 +4825,11 @@ void ChatController::handleIncomingMessage(const QXmppMessage &message)
         return;
     }
 
-    const auto omemoElement = message.omemoElement();
-    const bool undecryptableOmemo = omemoElement.has_value() && !omemoElement->payload().isEmpty();
+    #if ASTERIA_WITH_QXMPP_OMEMO
+    const bool undecryptableOmemo = Asteria::isUndecryptableOmemoTextMessage(message);
+#else
+    const bool undecryptableOmemo = false;
+#endif
     QString body = messageBodyWithOutOfBandUrl(message);
     if (body.isEmpty() && undecryptableOmemo)
         body = tr("Encrypted message could not be decrypted on this device");
@@ -4920,8 +4927,11 @@ void ChatController::markMessageDisplayed(const QString &senderJid,
 void ChatController::handleRoomMessage(const QString &roomJid, const QXmppMessage &message)
 {
 #if ASTERIA_WITH_QXMPP
-    const auto omemoElement = message.omemoElement();
-    const bool undecryptableOmemo = omemoElement.has_value() && !omemoElement->payload().isEmpty();
+    #if ASTERIA_WITH_QXMPP_OMEMO
+    const bool undecryptableOmemo = Asteria::isUndecryptableOmemoTextMessage(message);
+#else
+    const bool undecryptableOmemo = false;
+#endif
     QString body = messageBodyWithOutOfBandUrl(message);
     if (body.isEmpty() && undecryptableOmemo)
         body = tr("Encrypted message could not be decrypted on this device");

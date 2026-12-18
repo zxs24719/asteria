@@ -92,6 +92,7 @@ target_compile_definitions(AsteriaXMPP PRIVATE ASTERIA_VERSION="${PROJECT_VERSIO
 if(ASTERIA_WITH_QXMPP_OMEMO)
     target_sources(AsteriaXMPP PRIVATE
         src/OmemoBuildCheck.cpp
+        src/OmemoReceiveStatus.h
         src/OmemoIdentityKey.h
         src/OmemoDeviceReadiness.h
         src/OmemoDataFile.cpp
