@@ -1100,6 +1100,8 @@ void ChatController::sendChatState(const QString &peer, Asteria::LocalChatState 
     QXmppMessage stanza;
     stanza.setTo(peer);
     stanza.setType(QXmppMessage::Chat);
+    stanza.addHint(QXmppMessage::NoStore);
+    stanza.addHint(QXmppMessage::NoPermanentStore);
     switch (state) {
     case Asteria::LocalChatState::Active:
         stanza.setState(QXmppMessage::Active);
@@ -5013,8 +5015,11 @@ void ChatController::handleIncomingMessage(const QXmppMessage &message)
     if (message.type() == QXmppMessage::Chat && message.state() != QXmppMessage::None) {
         updateRemoteChatState(message.from().section(u'/', 0, 0),
                               static_cast<int>(message.state()));
-        if (message.body().isEmpty() && message.outOfBandUrl().isEmpty())
+        if (message.body().isEmpty() && message.outOfBandUrl().isEmpty()
+            && message.e2eeFallbackBody().isEmpty()
+            && !message.trustMessageElement().has_value()) {
             return;
+        }
     }
 
     #if ASTERIA_WITH_QXMPP_OMEMO

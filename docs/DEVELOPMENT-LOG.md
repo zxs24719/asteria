@@ -1,3 +1,9 @@
+### P1A: Harden XEP-0085 transient state exchange
+
+- Pure chat-state stanzas now carry XEP-0334 `no-store` and `no-permanent-store` processing hints so servers should not retain transient typing notifications as conversation history.
+- Incoming chat-state-only frames are consumed before history storage, but a stanza with an EME fallback body is not discarded: it continues into the OMEMO decryption-failure path even when it also contains a chat-state element.
+- The local transition policy and direct-chat UI were merged in commit `f0a0e6b`; the hint/fallback hardening is in this follow-up. Full build and CTest validation is pending.
+
 ### P1C: Surface per-conversation OMEMO readiness
 
 - Exposed a conversation-scoped status derived from the existing recipient device-readiness state machine. The conversation header distinguishes offline, unsupported group-chat encryption, unavailable local engine, unknown recipient readiness, preparation in progress, prepared recipient devices/sessions and explicit preparation failure.
