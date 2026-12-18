@@ -2,7 +2,7 @@
 
 #include <QFileInfo>
 #include <QMutexLocker>
-#include <QXmppPromise>
+#include <QXmppPromise.h>
 #include <sodium.h>
 
 #include <utility>
