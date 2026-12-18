@@ -4,7 +4,7 @@
 
 - Qt 6.8 or newer with Core, Gui, Network, Sql, QML, Quick, Quick Controls 2 and LinguistTools. The Qt SQLite SQL driver plugin is required at runtime. Qt 6.12 is a suggested baseline for supported desktop and Android kits.
 - C++20 compiler, CMake 3.24+, Ninja (recommended) and pkg-config.
-- QXmpp 1.16+ built for the same target platform, Qt version/ABI and compiler toolchain. For OMEMO development, build QXmpp 1.17.2+ with its optional OMEMO component enabled.
+- QXmpp 1.16+ built for the same target platform, Qt version/ABI and compiler toolchain. For OMEMO development, build QXmpp 1.17.2+ with its optional OMEMO component enabled; QXmpp installs the optional Qt 6 package as `QXmppOmemoQt6`.
 - A working TLS backend provided by the Qt/QXmpp build.
 - libsodium (development headers and library), used by the file-backed encrypted secret vault.
 - For the OMEMO-enabled QXmpp build: OpenSSL development files (libssl-dev), libomemo-c-dev, libqca-qt6-dev and the Qt 6 QCA plugins on Debian GNU/Linux.
@@ -143,4 +143,4 @@ This source tree does not include a vendor SDK, signing credentials, application
 - **QML module not found:** install the matching Qt Quick and Quick Controls 2 modules and use Qt 6.8+.
 - **SQLite driver not found:** install the Qt SQLite SQL driver plugin for the same Qt installation; on Debian this is provided by `libqt6sql6-sqlite`.
 - **Certificate/TLS errors:** verify the server hostname, system trust store and Qt TLS backend. Do not disable certificate validation as a workaround.
-- **OMEMO build check fails:** verify that QXmpp was built with -DBUILD_OMEMO=ON, that its CMake package is visible via CMAKE_PREFIX_PATH, and that libomemo-c / QCA development dependencies were present during the QXmpp build. Passing this check confirms dependency and public API availability only; the Asteria application workflow is still not implemented.
+- **OMEMO build check fails:** verify that QXmpp was built with `-DWITH_ENCRYPTION=ON -DBUILD_OMEMO=ON`, that `QXmppOmemoQt6Config.cmake` is visible via `CMAKE_PREFIX_PATH`, and that OpenSSL, libomemo-c and QCA development dependencies were present during the QXmpp build. Passing this check confirms dependency and public API availability only; the Asteria application workflow is still not implemented.

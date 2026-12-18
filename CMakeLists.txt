@@ -44,7 +44,9 @@ endif()
 # from the core pkg-config module: require the exported target explicitly.
 set(ASTERIA_WITH_QXMPP_OMEMO OFF)
 if(QXMPP_FOUND)
-    find_package(QXmpp CONFIG QUIET COMPONENTS Omemo)
+    # QXmpp 1.17.2 installs its optional module as the separate
+    # QXmppOmemoQt6 package (QXmppOmemoQt6Config.cmake).
+    find_package(QXmppOmemoQt6 CONFIG QUIET)
     if(TARGET QXmpp::Omemo)
         set(ASTERIA_WITH_QXMPP_OMEMO ON)
     endif()
@@ -52,7 +54,8 @@ endif()
 if(ASTERIA_REQUIRE_QXMPP_OMEMO AND NOT ASTERIA_WITH_QXMPP_OMEMO)
     message(FATAL_ERROR
         "QXmpp's OMEMO component was not found. Rebuild QXmpp with "
-        "-DBUILD_OMEMO=ON and install its Qt 6 CMake package. See docs/BUILDING.md.")
+        "-DBUILD_OMEMO=ON and make QXmppOmemoQt6Config.cmake visible "
+        "through CMAKE_PREFIX_PATH. See docs/BUILDING.md.")
 endif()
 
 qt_add_executable(AsteriaXMPP

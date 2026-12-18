@@ -2,7 +2,7 @@
 
 - CI now installs Debian's libomemo-c and Qt Cryptographic Architecture development dependencies and builds QXmpp 1.17.2 with BUILD_OMEMO=ON.
 - Asteria detects the exported QXmpp::Omemo component, can require it with ASTERIA_REQUIRE_QXMPP_OMEMO=ON, and compiles a small public-API probe for QXmpp's OMEMO manager, device/session storage and ATM trust-storage interface.
-- The first CI attempt exposed QXmpp's additional WITH_ENCRYPTION=ON requirement. The workflow now installs OpenSSL development files and enables that option explicitly; the corrected run is pending.
+- The first CI attempt exposed QXmpp's additional `WITH_ENCRYPTION=ON` requirement, which was added with OpenSSL development files. The next run built and installed QXmpp's OMEMO library successfully but showed that the package is exported separately as `QXmppOmemoQt6Config.cmake`; Asteria had incorrectly tried to load a `QXmpp` package. CMake now finds the installed `QXmppOmemoQt6` package. The corrected Asteria configure/build is pending.
 - This is a build/dependency milestone only. No OMEMO or ATM manager is registered with the live client, key material is not yet stored, and no messages are encrypted. The CI result for this commit is pending.
 
 ## 2026-12-18
