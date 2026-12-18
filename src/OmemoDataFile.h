@@ -16,6 +16,7 @@ public:
     bool load(QXmppOmemoStorage::OmemoData *data,
               QByteArrayView masterKey, QString *error = nullptr) const;
     bool remove(QString *error = nullptr) const;
+    QString filePath() const { return m_filePath; }
 private:
     QString m_filePath;
     QString m_accountBareJid;

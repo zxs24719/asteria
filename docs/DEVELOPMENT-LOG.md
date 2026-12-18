@@ -7,7 +7,14 @@
 
 - Added `OmemoDataFile`, a versioned XChaCha20-Poly1305 encrypted file format for QXmpp OMEMO own-device identity data, signed/one-time pre-keys, contact device records and ratchet sessions. The account bare JID is authenticated as associated data so a valid file cannot be reused under another account.
 - The binary codec bounds collections and individual fields, checks identifiers/JIDs/dates, rejects duplicates and trailing bytes, and only publishes decoded data after authentication and full validation. Writes use QSaveFile without direct-write fallback, owner-only file/directory permissions and a process lock.
-- Tests cover full-record round-trip, wrong master key, account mismatch, ciphertext tampering, truncated file, invalid inputs and preservation of the last committed file after a rejected update. The master key is supplied by the caller; key provisioning, live QXmpp storage-adapter wiring and persistent trust/ATM decisions remain outstanding.
+- Tests cover full-record round-trip, wrong master key, account mismatch, ciphertext tampering, truncated file, invalid inputs and preservation of the last committed file after a rejected update. The master key is supplied by the caller.
+
+### P1C: QXmpp encrypted OMEMO storage adapter
+
+- Added `EncryptedOmemoStorage`, an implementation of QXmpp 1.17.2's complete `QXmppOmemoStorage` interface backed by `OmemoDataFile`.
+- The adapter opens an existing account-bound store before use, or starts with an empty in-memory snapshot for a new account. Every mutation writes an encrypted atomic replacement before publishing the new snapshot. Failed writes preserve the last committed state and invoke an optional error callback; QXmpp's storage API returns `QXmppTask<void>` without an error result, so the future client integration must connect this callback to a fail-closed encryption shutdown path.
+- Tests cover persisted identity/pre-key/device/session records across reopen, all removal paths and reset, cross-account/wrong-key rejection, and failed mutation preserving both disk and memory snapshots.
+- This adapter is not yet registered with `QXmppClient`. Master-key provisioning, durable trust/ATM storage and the client login/load/setup lifecycle remain prerequisites to enabling OMEMO.
 
 ## 2026-12-18
 

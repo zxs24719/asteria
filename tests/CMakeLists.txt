@@ -206,4 +206,17 @@ if(ASTERIA_WITH_QXMPP_OMEMO)
         Qt6::Core Qt6::Test PkgConfig::SODIUM QXmpp::Omemo
     )
     add_test(NAME omemo-data-file COMMAND tst_omemodatafile)
+
+    qt_add_executable(tst_encryptedomemostorage
+        tst_encryptedomemostorage.cpp
+        ../src/EncryptedOmemoStorage.cpp
+        ../src/EncryptedOmemoStorage.h
+        ../src/OmemoDataFile.cpp
+        ../src/OmemoDataFile.h
+    )
+    target_include_directories(tst_encryptedomemostorage PRIVATE ../src)
+    target_link_libraries(tst_encryptedomemostorage PRIVATE
+        Qt6::Core Qt6::Test PkgConfig::SODIUM QXmpp::Omemo
+    )
+    add_test(NAME encrypted-omemo-storage COMMAND tst_encryptedomemostorage)
 endif()
