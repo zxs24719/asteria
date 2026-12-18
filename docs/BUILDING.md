@@ -7,7 +7,7 @@
 - QXmpp 1.16+ built for the same target platform, Qt version/ABI and compiler toolchain. For OMEMO development, build QXmpp 1.17.2+ with its optional OMEMO component enabled.
 - A working TLS backend provided by the Qt/QXmpp build.
 - libsodium (development headers and library), used by the file-backed encrypted secret vault.
-- For the OMEMO-enabled QXmpp build: libomemo-c-dev, libqca-qt6-dev and the Qt 6 QCA plugins on Debian GNU/Linux.
+- For the OMEMO-enabled QXmpp build: OpenSSL development files (libssl-dev), libomemo-c-dev, libqca-qt6-dev and the Qt 6 QCA plugins on Debian GNU/Linux.
 - On GNU/Linux, libsecret development files (Freedesktop Secret Service adapter).
 - To run the GNU/Linux Secret Service D-Bus integration test, install `dbus-daemon`; CI installs it automatically. This is a test runtime dependency, not an application runtime dependency.
 
@@ -36,6 +36,7 @@ cmake -S qxmpp-1.17.2 -B qxmpp-build -G Ninja \
   -DBUILD_DOCUMENTATION=OFF \
   -DBUILD_EXAMPLES=OFF \
   -DBUILD_TESTS=OFF \
+  -DWITH_ENCRYPTION=ON \
   -DBUILD_OMEMO=ON \
   -DWITH_GSTREAMER=OFF
 cmake --build qxmpp-build
@@ -69,7 +70,7 @@ For a system package on Debian Unstable, check whether the available QXmpp build
 sudo apt install build-essential cmake ninja-build pkg-config \
   qt6-base-dev qt6-declarative-dev qt6-tools-dev qt6-tools-dev-tools \
   libqt6sql6-sqlite libqxmppqt6-dev libsodium-dev libsecret-1-dev \
-  libomemo-c-dev libqca-qt6-dev libqca-qt6-plugins
+  libssl-dev libomemo-c-dev libqca-qt6-dev libqca-qt6-plugins
 ~~~
 
 Other distributions may split Qt Quick Controls 2, LinguistTools and QXmpp into different development packages. Install the development packages for all CMake components listed in CMakeLists.txt.
