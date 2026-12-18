@@ -852,6 +852,9 @@ ChatController::ChatController(QObject *parent)
     });
     connect(m_client, &QXmppClient::disconnected, this, [this] {
         ++m_sessionGeneration;
+        for (const QString &jid : m_omemoDeviceListSubscriptionsInFlight)
+            m_omemoDeviceListSubscriptionErrors.remove(jid);
+        m_omemoDeviceListSubscriptionsInFlight.clear();
         if (!m_connectedAccountJid.isEmpty())
             requeueSendingMessages(m_connectedAccountJid);
         m_connectedAccountJid.clear();
@@ -904,6 +907,9 @@ ChatController::ChatController(QObject *parent)
     });
     connect(m_client, &QXmppClient::error, this, [this](QXmppClient::Error error) {
         ++m_sessionGeneration;
+        for (const QString &jid : m_omemoDeviceListSubscriptionsInFlight)
+            m_omemoDeviceListSubscriptionErrors.remove(jid);
+        m_omemoDeviceListSubscriptionsInFlight.clear();
         if (!m_connectedAccountJid.isEmpty())
             requeueSendingMessages(m_connectedAccountJid);
         m_connectedAccountJid.clear();
@@ -2455,8 +2461,10 @@ void ChatController::refreshOmemoDeviceListSubscriptions()
     if (jids.isEmpty())
         return;
 
-    for (const QString &jid : jids)
+    for (const QString &jid : jids) {
         m_omemoDeviceListSubscriptionsInFlight.insert(jid);
+        m_omemoDeviceListSubscriptionErrors.remove(jid);
+    }
 
     const quint64 generation = m_sessionGeneration;
     auto *manager = m_omemoManager;
@@ -2842,6 +2850,7 @@ void ChatController::refreshOmemoDevices()
                     m_omemoDeviceListSubscriptionErrors.insert(peer, error->description);
                     failRequest(tr("Could not subscribe to this contact's device list: %1")
                                     .arg(error->description));
+                    flushQueuedMessages();
                     return;
                 }
                 break;
@@ -2850,10 +2859,12 @@ void ChatController::refreshOmemoDevices()
                 const QString error = tr("The server returned no result for the device-list subscription");
                 m_omemoDeviceListSubscriptionErrors.insert(peer, error);
                 failRequest(error);
+                flushQueuedMessages();
                 return;
             }
             m_omemoDeviceListSubscriptions.insert(peer);
             m_omemoDeviceListSubscriptionErrors.remove(peer);
+            flushQueuedMessages();
             requestAndLoadDevices();
         });
 #else
@@ -4113,14 +4124,20 @@ void ChatController::sendQueuedMessage(const ChatMessage &message)
 
     const auto markQueued = [this, message, peer] {
         if (!m_historyStore.isOpen()) {
-            setStatus(tr("Local message history is unavailable; refusing to send before OMEMO device discovery"));
+            const QString reason = tr("Local message history is unavailable; the message was not sent");
+            m_messages.setMessageStatus(peer, message.id, ChatMessageStatus::Failed, reason);
+            m_historySearchResults.setMessageStatus(peer, message.id, ChatMessageStatus::Failed, reason);
+            setStatus(reason);
             return false;
         }
         QString historyError;
         if (!m_historyStore.updateMessageStatus(
                 m_ownJid, peer, message.id, ChatMessageStatus::Queued, &historyError)) {
-            setStatus(tr("Could not defer message until OMEMO device discovery completes: %1")
-                          .arg(historyError));
+            const QString reason = tr("Could not defer message until OMEMO device discovery completes: %1")
+                                       .arg(historyError);
+            m_messages.setMessageStatus(peer, message.id, ChatMessageStatus::Failed, reason);
+            m_historySearchResults.setMessageStatus(peer, message.id, ChatMessageStatus::Failed, reason);
+            setStatus(reason);
             return false;
         }
         m_messages.setMessageStatus(peer, message.id, ChatMessageStatus::Queued);

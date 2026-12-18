@@ -27,6 +27,13 @@
 - The runtime wiring is merged to `main`; CI run #50264855988 was superseded while this lifecycle hardening was prepared. The preceding master-key provisioner and test suite passed in workflow #50262125143.
 - Recovery hardening: an existing record/trust pair whose QXmpp `load()` operation returns false now fails closed rather than being treated as a new device and reinitialised. The passphrase-vault prompt is required only when the user opted in to saving the XMPP account password; OMEMO's GNU/Linux master key uses the independent default Secret Service collection.
 
+### P1C: Close queue wake-up and reconnect edge cases
+
+- The device-inspection panel can initiate a PEP subscription while a direct message is already waiting for that peer. Its success callback now wakes the durable queue; failures also wake it so waiting messages receive the stored per-contact error instead of remaining stuck.
+- On transport disconnect or XMPP connection error, in-flight subscription flags are cleared and their transient error entries removed. A later roster refresh can safely retry subscriptions whose callbacks belonged to the previous connection generation.
+- If a message cannot be durably returned to `Queued` while device discovery is pending, the UI now marks it `Failed` rather than leaving a misleading `Sending` state. No network send is attempted.
+- Build and unit-test validation is pending.
+
 ### P1C: Gate direct sends on recipient device-list readiness
 
 - The subscription lifecycle revealed a send-order race: the connection-level roster subscription is asynchronous, while the offline queue can start flushing as soon as the local OMEMO engine is ready. Contacts without an incoming presence subscription therefore need a recipient-specific gate.
