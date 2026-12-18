@@ -2729,7 +2729,7 @@ void ChatController::searchLocalHistory(
         for (const QString &contact : std::as_const(m_contacts)) {
             const QString peer = bareJid(contact);
             if (!peer.isEmpty() && !m_joinedRooms.contains(peer)
-                && !conversations.contains(peer))
+                && !m_knownRoomJids.contains(peer) && !conversations.contains(peer))
                 conversations.append(peer);
         }
     }
@@ -2783,7 +2783,10 @@ int ChatController::openLocalHistorySearchResult(qint64 historyRowId)
     QString conversation = m_historySearchResults.conversationForHistoryRowId(historyRowId);
     if (conversation.isEmpty())
         conversation = m_selectedPeer;
-    if (conversation != m_selectedPeer && !m_contacts.contains(conversation)) {
+    const bool knownDirectConversation = conversation == m_selectedPeer
+        || (m_contacts.contains(conversation) && !m_joinedRooms.contains(conversation)
+            && !m_knownRoomJids.contains(conversation));
+    if (!knownDirectConversation) {
         setStatus(tr("The search result is not a known direct conversation"));
         return -1;
     }
