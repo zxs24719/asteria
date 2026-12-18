@@ -1480,7 +1480,8 @@ void ChatController::connectAccount(const QString &jid, const QString &password,
         setStatus(tr("Enter both a JID and a password"));
         return;
     }
-    if (m_credentialProvider == QStringLiteral("passphrase-vault")) {
+    if (m_rememberAccountPassword
+        && m_credentialProvider == QStringLiteral("passphrase-vault")) {
         const QByteArray encodedPassphrase = vaultPassphrase.toUtf8();
         if (encodedPassphrase.size() < 12) {
             setStatus(tr("Use a vault passphrase containing at least 12 bytes"));
@@ -1660,11 +1661,13 @@ void ChatController::connectAccount(const QString &jid, const QString &password,
                         return;
                     }
 
-                    m_omemoNeedsSetup = !loaded;
                     if (!loaded) {
-                        setOmemoReady(false);
-                        setStatus(tr("OMEMO storage is ready; connecting before first-device setup…"));
-                        m_client->connectToServer(configuration, initialPresence);
+                        // Existing local OMEMO state was expected to load.
+                        // Treat failure as corruption or a lifecycle problem,
+                        // never as permission to replace the current identity.
+                        m_omemoFailureReason = tr(
+                            "Existing OMEMO state could not be loaded; refusing to initialise a replacement identity");
+                        connectWithoutOmemo();
                         return;
                     }
 
