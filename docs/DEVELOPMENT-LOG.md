@@ -1,3 +1,10 @@
+### P1C: Surface per-conversation OMEMO readiness
+
+- Exposed a conversation-scoped status derived from the existing recipient device-readiness state machine. The conversation header distinguishes offline, unsupported group-chat encryption, unavailable local engine, unknown recipient readiness, preparation in progress, prepared recipient devices/sessions and explicit preparation failure.
+- The status updates when the selected peer or chat type changes, when the local engine connects/disconnects, when trust/device changes invalidate readiness, and when an outbound message triggers background recipient preparation.
+- The wording deliberately says "devices and sessions are prepared" rather than "this conversation is verified" or "every message is encrypted". Actual encryption is still enforced at each outgoing send and failures are surfaced instead of plaintext fallback. The room notice states that the current MUC path is not E2EE.
+- The preceding public-API incoming decryption-status fix and its classification/history tests passed the full QXmpp 1.17.2 build, Asteria build and CTest suite in workflow #50288314774.
+
 ### P1C: Use the public QXmpp API for incoming OMEMO decryption status
 
 - The first incoming-decryption UI attempt used `QXmppMessage::omemoElement()`, which is not part of QXmpp 1.17.2's public API; the build caught that mistake in the archive, direct-message and room receive paths.

@@ -1096,6 +1096,34 @@ void ChatController::setOmemoReady(bool ready)
         return;
     m_omemoReady = ready;
     emit omemoReadyChanged();
+    emit omemoDevicesChanged();
+}
+
+QString ChatController::omemoConversationStatus() const
+{
+    if (m_selectedPeer.isEmpty())
+        return tr("Select a contact to view its OMEMO readiness");
+    if (m_selectedIsRoom)
+        return tr("Group-chat messages are not end-to-end encrypted by Asteria");
+    if (!m_connected)
+        return tr("Offline; outgoing direct messages remain queued");
+    if (!m_omemoReady || !m_omemoManager || m_omemoStorageFailed)
+        return tr("This account's OMEMO engine is unavailable; direct sends are blocked");
+    if (m_omemoTrustDecisionLoading)
+        return tr("Updating this contact's OMEMO trust decisions…");
+
+    switch (m_omemoDeviceReadiness.phase(m_selectedPeer)) {
+    case Asteria::OmemoDeviceReadiness::Phase::Unknown:
+        return tr("Recipient devices and sessions have not been checked yet");
+    case Asteria::OmemoDeviceReadiness::Phase::Preparing:
+        return tr("Preparing recipient OMEMO devices and sessions…");
+    case Asteria::OmemoDeviceReadiness::Phase::Ready:
+        return tr("Recipient devices and sessions are prepared; outgoing direct messages require OMEMO encryption");
+    case Asteria::OmemoDeviceReadiness::Phase::Failed:
+        return tr("OMEMO preparation failed for this contact: %1")
+            .arg(m_omemoDeviceReadiness.error(m_selectedPeer));
+    }
+    return tr("Recipient OMEMO readiness is unknown");
 }
 
 void ChatController::clearOmemoExtensions()
@@ -1123,6 +1151,7 @@ void ChatController::clearOmemoExtensions()
     m_omemoTrustDecisionLoading = false;
     clearOmemoDevices(tr("OMEMO devices are unavailable until the protected engine is ready"));
     m_omemoDeviceReadiness.reset();
+    emit omemoDevicesChanged();
     m_omemoDeviceListSubscriptions.clear();
     m_omemoDeviceListSubscriptionsInFlight.clear();
     m_omemoDeviceListSubscriptionErrors.clear();
@@ -1411,6 +1440,7 @@ void ChatController::setConnected(bool connected)
     const bool wasCarbonEnabled = carbonEnabled();
     m_connected = connected;
     emit connectedChanged();
+    emit omemoDevicesChanged();
     if (wasCarbonEnabled != carbonEnabled())
         emit carbonEnabledChanged();
 }
@@ -1479,6 +1509,7 @@ void ChatController::setSelectedIsRoom(bool isRoom)
     if (m_selectedIsRoom != isRoom) {
         m_selectedIsRoom = isRoom;
         emit selectedIsRoomChanged();
+        emit omemoDevicesChanged();
     }
     if (!isRoom) {
         setRoomParticipants({});
@@ -1690,7 +1721,7 @@ void ChatController::connectAccount(const QString &jid, const QString &password,
                     [this](const QMultiHash<QString, QByteArray> &modifiedKeys) {
                 bool selectedPeerChanged = false;
                 for (const QString &peer : modifiedKeys.uniqueKeys()) {
-                    m_omemoDeviceReadiness.invalidate(peer);
+                    invalidateOmemoDeviceReadiness(peer);
                     selectedPeerChanged = selectedPeerChanged || peer == m_selectedPeer;
                 }
                 if (selectedPeerChanged)
@@ -2738,9 +2769,17 @@ void ChatController::selectContact(const QString &jid)
         restoreLocalHistory(m_selectedPeer);
         emit archiveDateFiltersChanged();
         emit selectedPeerChanged();
+        emit omemoDevicesChanged();
     }
     setHistoryHasMore(m_archiveHasMoreByPeer.value(bareJid, false));
     setSelectedIsRoom(m_joinedRooms.contains(bareJid));
+}
+
+void ChatController::invalidateOmemoDeviceReadiness(const QString &peer)
+{
+    m_omemoDeviceReadiness.invalidate(peer);
+    if (peer == m_selectedPeer)
+        emit omemoDevicesChanged();
 }
 
 void ChatController::refreshOmemoDevicesIfSelected(const QString &peer)
@@ -2749,7 +2788,7 @@ void ChatController::refreshOmemoDevicesIfSelected(const QString &peer)
     if (peer.isEmpty())
         return;
 
-    m_omemoDeviceReadiness.invalidate(peer);
+    invalidateOmemoDeviceReadiness(peer);
     if (peer != m_selectedPeer) {
         flushQueuedMessages();
         return;
@@ -2879,7 +2918,7 @@ void ChatController::makeOmemoDeviceTrustDecision(
             setStatus(authenticate
                 ? tr("OMEMO identity key authenticated for %1").arg(peer)
                 : tr("OMEMO identity key distrusted for %1").arg(peer));
-            m_omemoDeviceReadiness.invalidate(peer);
+            invalidateOmemoDeviceReadiness(peer);
 
             if (peer == m_selectedPeer)
                 refreshOmemoDevices();
@@ -2916,7 +2955,7 @@ void ChatController::refreshOmemoDevices()
         emit omemoDevicesChanged();
         return;
     }
-    m_omemoDeviceReadiness.invalidate(peer);
+    invalidateOmemoDeviceReadiness(peer);
     const quint64 preparationToken = m_omemoDeviceReadiness.beginPreparation(peer);
     if (preparationToken == 0)
         return;
@@ -3068,7 +3107,7 @@ void ChatController::refreshOmemoDevices()
     }
 
     if (m_omemoDeviceListSubscriptionsInFlight.contains(peer)) {
-        m_omemoDeviceReadiness.invalidate(peer);
+        invalidateOmemoDeviceReadiness(peer);
         m_omemoDevicesLoading = false;
         m_omemoDevicesStatus = tr("The roster device-list subscription is still in progress; refresh again shortly");
         emit omemoDevicesChanged();
@@ -3881,7 +3920,7 @@ bool ChatController::retryMessage(const QString &messageId)
 
     // A deliberate manual retry starts a fresh retry budget.
     m_omemoDeviceListSubscriptionErrors.remove(m_selectedPeer);
-    m_omemoDeviceReadiness.invalidate(m_selectedPeer);
+    invalidateOmemoDeviceReadiness(m_selectedPeer);
     m_pendingAutomaticRetries.remove(messageId);
     m_automaticRetryDueMs.remove(messageId);
     m_automaticRetryAttempts.remove(messageId);
@@ -4392,6 +4431,8 @@ void ChatController::sendQueuedMessage(const ChatMessage &message)
         m_historySearchResults.setMessageStatus(peer, message.id,
                                                 ChatMessageStatus::Failed, boundedReason);
         setStatus(tr("Could not prepare OMEMO for %1: %2").arg(peer, boundedReason));
+        if (peer == m_selectedPeer)
+            emit omemoDevicesChanged();
     };
 
     if (m_omemoDeviceReadiness.phase(peer) == Asteria::OmemoDeviceReadiness::Phase::Ready) {
@@ -4433,6 +4474,8 @@ void ChatController::prepareOmemoRecipient(const QString &peer)
     const quint64 token = m_omemoDeviceReadiness.beginPreparation(peer);
     if (token == 0)
         return;
+    if (peer == m_selectedPeer)
+        emit omemoDevicesChanged();
 
     const quint64 generation = m_sessionGeneration;
     auto *manager = m_omemoManager;
@@ -4446,6 +4489,8 @@ void ChatController::prepareOmemoRecipient(const QString &peer)
     const auto failPreparation = [this, peer, token, isCurrent](const QString &reason) {
         if (!isCurrent() || !m_omemoDeviceReadiness.failPreparation(peer, token, reason))
             return;
+        if (peer == m_selectedPeer)
+            emit omemoDevicesChanged();
         setStatus(tr("Could not prepare OMEMO devices for %1: %2")
                       .arg(peer, reason.simplified().left(512)));
         flushQueuedMessages();
@@ -4505,6 +4550,8 @@ void ChatController::prepareOmemoRecipient(const QString &peer)
 
                                 if (!m_omemoDeviceReadiness.completePreparation(peer, token))
                                     return;
+                                if (peer == m_selectedPeer)
+                                    emit omemoDevicesChanged();
                                 setStatus(tr("OMEMO device list and sessions are ready for %1").arg(peer));
                                 flushQueuedMessages();
                             });
@@ -4523,7 +4570,7 @@ void ChatController::prepareOmemoRecipient(const QString &peer)
     // A roster-wide subscription may already be in flight. Its completion
     // wakes the queue, which can then request the actual list and build sessions.
     if (m_omemoDeviceListSubscriptionsInFlight.contains(peer)) {
-        m_omemoDeviceReadiness.invalidate(peer);
+        invalidateOmemoDeviceReadiness(peer);
         return;
     }
 

@@ -341,6 +341,14 @@ ApplicationWindow {
                             text: qsTr("Multi-device message synchronisation enabled")
                             color: window.muted; font.pixelSize: 9
                         }
+                        Label {
+                            visible: chat.selectedPeer.length > 0
+                            text: chat.omemoConversationStatus
+                            color: window.muted
+                            font.pixelSize: 9
+                            wrapMode: Text.WordWrap
+                            Layout.maximumWidth: 420
+                        }
                     }
                     Item { Layout.fillWidth: true }
                     ToolButton {

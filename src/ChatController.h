@@ -46,6 +46,7 @@ class ChatController final : public QObject
     Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
     Q_PROPERTY(bool connecting READ connecting NOTIFY connectingChanged)
     Q_PROPERTY(bool omemoReady READ omemoReady NOTIFY omemoReadyChanged)
+    Q_PROPERTY(QString omemoConversationStatus READ omemoConversationStatus NOTIFY omemoDevicesChanged)
     Q_PROPERTY(QVariantList omemoDevices READ omemoDevices NOTIFY omemoDevicesChanged)
     Q_PROPERTY(bool omemoDevicesLoading READ omemoDevicesLoading NOTIFY omemoDevicesChanged)
     Q_PROPERTY(QString omemoDevicesStatus READ omemoDevicesStatus NOTIFY omemoDevicesChanged)
@@ -109,6 +110,7 @@ public:
     bool automaticReconnectEnabled() const { return m_automaticReconnectEnabled; }
     bool connecting() const { return m_connecting; }
     bool omemoReady() const { return m_omemoReady; }
+    QString omemoConversationStatus() const;
     QVariantList omemoDevices() const { return m_omemoDevices; }
     bool omemoDevicesLoading() const { return m_omemoDevicesLoading; }
     QString omemoDevicesStatus() const { return m_omemoDevicesStatus; }
@@ -303,6 +305,7 @@ private:
     void setConnecting(bool connecting);
     void setOmemoReady(bool ready);
     void clearOmemoDevices(const QString &status = QString());
+    void invalidateOmemoDeviceReadiness(const QString &peer);
     void refreshOmemoDevicesIfSelected(const QString &peer);
     void refreshOmemoDeviceListSubscriptions();
     void disconnectFromServerAfterOmemoUnsubscribe(quint64 connectionRequest);
