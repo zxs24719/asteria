@@ -43,6 +43,7 @@ class ChatController final : public QObject
     Q_PROPERTY(bool historyLoading READ historyLoading NOTIFY historyLoadingChanged)
     Q_PROPERTY(bool historyHasMore READ historyHasMore NOTIFY historyHasMoreChanged)
     Q_PROPERTY(bool historySearchActive READ historySearchActive NOTIFY historySearchChanged)
+    Q_PROPERTY(bool historySearchAcrossConversations READ historySearchAcrossConversations NOTIFY historySearchChanged)
     Q_PROPERTY(bool historyContextActive READ historyContextActive NOTIFY historyContextChanged)
     Q_PROPERTY(int historyRetentionDays READ historyRetentionDays NOTIFY historyRetentionChanged)
     Q_PROPERTY(bool scheduledHistoryBackupEnabled READ scheduledHistoryBackupEnabled NOTIFY scheduledHistoryBackupChanged)
@@ -99,6 +100,7 @@ public:
     bool historyLoading() const { return m_historyLoading; }
     bool historyHasMore() const { return m_historyHasMore; }
     bool historySearchActive() const { return m_historySearchActive; }
+    bool historySearchAcrossConversations() const { return m_historySearchAcrossConversations; }
     bool historyContextActive() const { return m_historyContextActive; }
     int historyRetentionDays() const { return m_historyRetentionDays; }
     bool scheduledHistoryBackupEnabled() const { return m_scheduledHistoryBackupEnabled; }
@@ -181,7 +183,8 @@ public:
     Q_INVOKABLE void fetchArchivedHistoryForRange(const QString &startDate,
                                                   const QString &endDate);
     Q_INVOKABLE void loadOlderHistory();
-    Q_INVOKABLE void searchLocalHistory(const QString &searchText);
+    Q_INVOKABLE void searchLocalHistory(const QString &searchText,
+                                         bool acrossDirectConversations = false);
     Q_INVOKABLE void clearLocalHistorySearch();
     Q_INVOKABLE int openLocalHistorySearchResult(qint64 historyRowId);
     Q_INVOKABLE void returnToRecentHistory();
@@ -382,6 +385,7 @@ private:
     bool m_historyLoading = false;
     bool m_historyHasMore = false;
     bool m_historySearchActive = false;
+    bool m_historySearchAcrossConversations = false;
     bool m_historyContextActive = false;
     int m_historyRetentionDays = 0;
     bool m_scheduledHistoryBackupEnabled = false;

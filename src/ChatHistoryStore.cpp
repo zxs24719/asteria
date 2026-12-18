@@ -368,10 +368,23 @@ QVector<ChatMessage> ChatHistoryStore::loadMessages(const QString &accountJid,
     return messages;
 }
 
-QVector<ChatMessage> ChatHistoryStore::searchMessages(const QString &accountJid,
-                                                      const QString &conversationJid,
-                                                      const QString &searchText,
-                                                      int limit, QString *error)
+QVector<ChatMessage> ChatHistoryStore::searchMessages(
+    const QString &accountJid, const QString &conversationJid,
+    const QString &searchText, int limit, QString *error)
+{
+    const QString conversation = bareJid(conversationJid);
+    if (conversation.isEmpty()) {
+        if (error)
+            *error = QStringLiteral("A conversation JID is required for a scoped history search");
+        return {};
+    }
+    return searchMessagesForConversations(accountJid, QStringList{conversation},
+                                          searchText, limit, error);
+}
+
+QVector<ChatMessage> ChatHistoryStore::searchMessagesForConversations(
+    const QString &accountJid, const QStringList &conversationJids,
+    const QString &searchText, int limit, QString *error)
 {
     if (error)
         error->clear();
@@ -383,14 +396,25 @@ QVector<ChatMessage> ChatHistoryStore::searchMessages(const QString &accountJid,
     }
 
     const QString account = bareJid(accountJid);
-    const QString conversation = bareJid(conversationJid);
     const QString needle = searchText.trimmed();
-    if (account.isEmpty() || conversation.isEmpty()) {
-        setError(error, QStringLiteral("A message history search needs an account and conversation JID"));
+    if (account.isEmpty() || conversationJids.isEmpty()) {
+        setError(error, QStringLiteral(
+            "A message history search needs an account and at least one conversation"));
         return messages;
     }
     if (needle.isEmpty())
         return messages;
+
+    QStringList conversations;
+    for (const QString &jid : conversationJids) {
+        const QString conversation = bareJid(jid);
+        if (!conversation.isEmpty() && !conversations.contains(conversation))
+            conversations.append(conversation);
+    }
+    if (conversations.isEmpty()) {
+        setError(error, QStringLiteral("No valid direct conversations were supplied"));
+        return messages;
+    }
 
     // Treat %, _ and backslash as literal characters, not LIKE wildcards.
     QString escapedNeedle = needle;
@@ -399,20 +423,27 @@ QVector<ChatMessage> ChatHistoryStore::searchMessages(const QString &accountJid,
     escapedNeedle.replace(u'_', QStringLiteral("\\_"));
     const QString pattern = QStringLiteral("%") + escapedNeedle + QStringLiteral("%");
 
+    QStringList placeholders;
+    placeholders.reserve(conversations.size());
+    for (qsizetype i = 0; i < conversations.size(); ++i)
+        placeholders.append(QStringLiteral("?"));
+
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral(
-        "SELECT sender_jid, recipient_jid, body, message_id, sent_at_utc, "
+        "SELECT conversation_jid, sender_jid, recipient_jid, body, message_id, sent_at_utc, "
         "outgoing, delivered, archived, out_of_band_url, status, "
         "displayed, markable, marker_sent, marker_id, failure_reason, row_id "
-        "FROM messages WHERE account_jid = ? AND conversation_jid = ? "
-        "AND (body LIKE ? ESCAPE '\\' COLLATE NOCASE "
-        "OR out_of_band_url LIKE ? ESCAPE '\\' COLLATE NOCASE) "
-        "ORDER BY sent_at_utc DESC, row_id DESC LIMIT ?"));
+        "FROM messages WHERE account_jid = ? AND conversation_jid IN (%1) "
+        "AND (body LIKE ? ESCAPE char(92) COLLATE NOCASE "
+        "OR out_of_band_url LIKE ? ESCAPE char(92) COLLATE NOCASE) "
+        "ORDER BY sent_at_utc DESC, row_id DESC LIMIT ?")
+            .arg(placeholders.join(QStringLiteral(", "))));
     query.addBindValue(account);
-    query.addBindValue(conversation);
+    for (const QString &conversation : conversations)
+        query.addBindValue(conversation);
     query.addBindValue(pattern);
     query.addBindValue(pattern);
-    query.addBindValue(qBound(1, limit, 500));
+    query.addBindValue(qBound(1, limit, 200));
 
     if (!query.exec()) {
         setError(error, query.lastError().text());
@@ -421,24 +452,24 @@ QVector<ChatMessage> ChatHistoryStore::searchMessages(const QString &accountJid,
 
     while (query.next()) {
         ChatMessage message;
-        message.from = query.value(0).toString();
-        message.to = query.value(1).toString();
-        message.body = query.value(2).toString();
-        message.id = query.value(3).toString();
-        message.timestamp = QDateTime::fromString(query.value(4).toString(),
+        message.conversationJid = bareJid(query.value(0).toString());
+        message.from = query.value(1).toString();
+        message.to = query.value(2).toString();
+        message.body = query.value(3).toString();
+        message.id = query.value(4).toString();
+        message.timestamp = QDateTime::fromString(query.value(5).toString(),
                                                   Qt::ISODateWithMs);
-        message.outgoing = query.value(5).toBool();
-        message.delivered = query.value(6).toBool();
-        message.archived = query.value(7).toBool();
-        message.conversationJid = conversation;
-        message.outOfBandUrl = query.value(8).toString();
-        message.status = static_cast<ChatMessageStatus>(query.value(9).toInt());
-        message.displayed = query.value(10).toBool();
-        message.markable = query.value(11).toBool();
-        message.markerSent = query.value(12).toBool();
-        message.markerId = query.value(13).toString();
-        message.failureReason = query.value(14).toString();
-        message.historyRowId = query.value(15).toLongLong();
+        message.outgoing = query.value(6).toBool();
+        message.delivered = query.value(7).toBool();
+        message.archived = query.value(8).toBool();
+        message.outOfBandUrl = query.value(9).toString();
+        message.status = static_cast<ChatMessageStatus>(query.value(10).toInt());
+        message.displayed = query.value(11).toBool();
+        message.markable = query.value(12).toBool();
+        message.markerSent = query.value(13).toBool();
+        message.markerId = query.value(14).toString();
+        message.failureReason = query.value(15).toString();
+        message.historyRowId = query.value(16).toLongLong();
         messages.append(std::move(message));
     }
 

@@ -1,6 +1,6 @@
 # Sensitive-data storage design
 
-**Status: file-backed encrypted/plaintext storage core implemented; GNU/Linux account-password integration supports the system keyring, opt-in passphrase vault, passphrase rotation and verified active-account migration between the two providers; other platform adapters and OMEMO integration remain incomplete.**
+**Status: file-backed encrypted/plaintext storage core implemented; GNU/Linux account-password integration supports the system keyring, opt-in passphrase vault, passphrase rotation and CI-verified migration across known accounts; other platform adapters and OMEMO integration remain incomplete.**
 
 ## Current implementation status
 

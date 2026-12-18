@@ -34,6 +34,9 @@ public:
                                         const QString &searchText,
                                         int limit = 200,
                                         QString *error = nullptr);
+    QVector<ChatMessage> searchMessagesForConversations(
+        const QString &accountJid, const QStringList &conversationJids,
+        const QString &searchText, int limit = 200, QString *error = nullptr);
     QVector<ChatMessage> loadContextMessages(const QString &accountJid,
                                              const QString &conversationJid,
                                              qint64 historyRowId,

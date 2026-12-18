@@ -1,3 +1,14 @@
+## 2026-12-18
+
+### P1A: Search local history across direct conversations
+
+- Extended local SQLite history search to accept an explicit allow-list of direct-conversation JIDs while retaining the original single-conversation API.
+- Added an account-wide mode in the search bar. It searches only the current XMPP account and the current roster's direct contacts; group chats and non-roster historical peers are excluded rather than guessed from incomplete schema metadata.
+- Search result models now expose each result's conversation JID. Selecting a result switches to its conversation and opens the existing bounded context window around the match.
+- Tests verify cross-conversation results, conversation attribution, duplicate/resource normalisation, group-chat exclusion through the allow-list and account isolation.
+- The preceding known-account password migration commit passed CI run #50081988119, including QXmpp, Asteria build and Unit tests.
+- CI validation for account-wide history search is pending.
+
 # Development log
 
 ## 2026-12-17

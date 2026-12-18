@@ -2704,12 +2704,13 @@ void ChatController::fetchArchivedHistoryForRange(const QString &startDate,
 #endif
 }
 
-void ChatController::searchLocalHistory(const QString &searchText)
+void ChatController::searchLocalHistory(
+    const QString &searchText, bool acrossDirectConversations)
 {
     const QString needle = searchText.trimmed();
     if (needle.isEmpty()) {
         clearLocalHistorySearch();
-        setStatus(tr("Enter text to search this conversation"));
+        setStatus(tr("Enter text to search local conversation history"));
         return;
     }
     if (m_historyContextActive)
@@ -2723,34 +2724,51 @@ void ChatController::searchLocalHistory(const QString &searchText)
         return;
     }
 
+    QStringList conversations{m_selectedPeer};
+    if (acrossDirectConversations) {
+        for (const QString &contact : std::as_const(m_contacts)) {
+            const QString peer = bareJid(contact);
+            if (!peer.isEmpty() && !m_joinedRooms.contains(peer)
+                && !conversations.contains(peer))
+                conversations.append(peer);
+        }
+    }
+
     QString error;
-    const auto results = m_historyStore.searchMessages(m_ownJid, m_selectedPeer,
-                                                       needle, 200, &error);
+    const auto results = m_historyStore.searchMessagesForConversations(
+        m_ownJid, conversations, needle, 200, &error);
     if (!error.isEmpty()) {
         setStatus(tr("Could not search local history: %1").arg(error));
         return;
     }
 
-    m_historySearchResults.setConversation(m_selectedPeer);
+    m_historySearchResults.setConversation(QString());
     m_historySearchResults.clearAll();
     for (const auto &message : results)
         m_historySearchResults.append(message);
 
-    if (!m_historySearchActive) {
-        m_historySearchActive = true;
+    const bool stateChanged = !m_historySearchActive
+        || m_historySearchAcrossConversations != acrossDirectConversations;
+    m_historySearchAcrossConversations = acrossDirectConversations;
+    m_historySearchActive = true;
+    if (stateChanged)
         emit historySearchChanged();
-    }
-    setStatus(tr("Found %1 matching messages in local history").arg(results.size()));
+
+    setStatus(acrossDirectConversations
+        ? tr("Found %1 matching messages across this account's direct conversations")
+              .arg(results.size())
+        : tr("Found %1 matching messages in this conversation").arg(results.size()));
 }
 
 void ChatController::clearLocalHistorySearch()
 {
     m_historySearchResults.clearAll();
     m_historySearchResults.setConversation(QString());
-    if (!m_historySearchActive)
-        return;
+    const bool changed = m_historySearchActive || m_historySearchAcrossConversations;
     m_historySearchActive = false;
-    emit historySearchChanged();
+    m_historySearchAcrossConversations = false;
+    if (changed)
+        emit historySearchChanged();
 }
 
 
@@ -2762,9 +2780,17 @@ int ChatController::openLocalHistorySearchResult(qint64 historyRowId)
         return -1;
     }
 
+    QString conversation = m_historySearchResults.conversationForHistoryRowId(historyRowId);
+    if (conversation.isEmpty())
+        conversation = m_selectedPeer;
+    if (conversation != m_selectedPeer && !m_contacts.contains(conversation)) {
+        setStatus(tr("The search result is not a known direct conversation"));
+        return -1;
+    }
+
     QString error;
     const auto context = m_historyStore.loadContextMessages(
-        m_ownJid, m_selectedPeer, historyRowId, 25, 25, &error);
+        m_ownJid, conversation, historyRowId, 25, 25, &error);
     if (!error.isEmpty()) {
         setStatus(tr("Could not open the selected history message: %1").arg(error));
         return -1;
@@ -2782,7 +2808,15 @@ int ChatController::openLocalHistorySearchResult(qint64 historyRowId)
         return -1;
     }
 
-    m_messages.setConversation(m_selectedPeer);
+    if (m_selectedPeer != conversation) {
+        m_selectedPeer = conversation;
+        emit selectedPeerChanged();
+        emit archiveDateFiltersChanged();
+        setHistoryHasMore(m_archiveHasMoreByPeer.value(conversation, false));
+        setSelectedIsRoom(false);
+    }
+
+    m_messages.setConversation(conversation);
     m_messages.clearAll();
     for (const auto &message : context)
         m_messages.append(message);

@@ -12,6 +12,7 @@ ApplicationWindow {
     minimumHeight: 520
     property bool compact: width < 760
     property bool historySearchBarOpen: false
+    property bool searchAllDirectConversations: false
     property bool archiveDateFilterBarOpen: false
     property url pendingUploadFile: ""
     property url pendingDownloadUrl: ""
@@ -354,6 +355,7 @@ ApplicationWindow {
                                 historySearchField.forceActiveFocus()
                             } else {
                                 historySearchField.text = ""
+                                window.searchAllDirectConversations = false
                                 chat.clearLocalHistorySearch()
                             }
                         }
@@ -367,6 +369,7 @@ ApplicationWindow {
                             window.archiveDateFilterBarOpen = !window.archiveDateFilterBarOpen
                             if (window.archiveDateFilterBarOpen) {
                                 window.historySearchBarOpen = false
+                                window.searchAllDirectConversations = false
                                 historySearchField.text = ""
                                 chat.clearLocalHistorySearch()
                                 archiveStartDateField.forceActiveFocus()
@@ -401,12 +404,12 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         placeholderText: qsTr("Search messages and shared links")
                         selectByMouse: true
-                        onAccepted: chat.searchLocalHistory(text)
+                        onAccepted: chat.searchLocalHistory(text, window.searchAllDirectConversations)
                     }
                     Button {
                         text: qsTr("Search")
                         enabled: historySearchField.text.trim().length > 0
-                        onClicked: chat.searchLocalHistory(historySearchField.text)
+                        onClicked: chat.searchLocalHistory(historySearchField.text, window.searchAllDirectConversations)
                     }
                     ToolButton {
                         text: "×"
@@ -419,10 +422,19 @@ ApplicationWindow {
                     }
                 }
 
+                CheckBox {
+                    visible: window.historySearchBarOpen && chat.selectedPeer.length > 0
+                    text: qsTr("Search all direct conversations in this account")
+                    checked: window.searchAllDirectConversations
+                    onToggled: window.searchAllDirectConversations = checked
+                }
+
                 Label {
                     Layout.fillWidth: true
                     visible: chat.historySearchActive
-                    text: qsTr("Select a result to view the surrounding conversation.")
+                    text: chat.historySearchAcrossConversations
+                        ? qsTr("Results are limited to this account’s local direct-conversation history. Select a result to open that conversation.")
+                        : qsTr("Select a result to view the surrounding conversation.")
                     color: window.muted
                     font.pixelSize: 10
                     wrapMode: Text.WordWrap
@@ -558,6 +570,7 @@ ApplicationWindow {
                         required property bool displayed
                         required property bool markerSent
                         required property var historyRowId
+                        required property string conversationJid
                         function shouldSendDisplayedMarker() {
                             const intersectsViewport = y + height > messageList.contentY
                                 && y < messageList.contentY + messageList.height
@@ -588,6 +601,15 @@ ApplicationWindow {
                                 anchors.fill: parent
                                 anchors.margins: 10
                                 spacing: 5
+                                Text {
+                                    Layout.fillWidth: true
+                                    visible: chat.historySearchAcrossConversations
+                                    text: conversationJid
+                                    color: outgoing ? "#dedbff" : window.accent
+                                    font.pixelSize: 10
+                                    font.bold: true
+                                    textFormat: Text.PlainText
+                                }
                                 Text {
                                     id: messageText
                                     Layout.fillWidth: true

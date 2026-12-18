@@ -95,6 +95,7 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
     case MarkerIdRole: return message.markerId;
     case FailureReasonRole: return message.failureReason;
     case HistoryRowIdRole: return QVariant::fromValue<qlonglong>(message.historyRowId);
+    case ConversationJidRole: return message.conversationJid;
     default: return {};
     }
 }
@@ -117,8 +118,21 @@ QHash<int, QByteArray> MessageModel::roleNames() const
         {MarkerSentRole, "markerSent"},
         {MarkerIdRole, "markerId"},
         {FailureReasonRole, "failureReason"},
-        {HistoryRowIdRole, "historyRowId"}
+        {HistoryRowIdRole, "historyRowId"},
+        {ConversationJidRole, "conversationJid"}
     };
+}
+
+QString MessageModel::conversationForHistoryRowId(qint64 historyRowId) const
+{
+    if (historyRowId <= 0)
+        return {};
+
+    for (const ChatMessage &message : m_messages) {
+        if (message.historyRowId == historyRowId)
+            return message.conversationJid.section(u'/', 0, 0);
+    }
+    return {};
 }
 
 void MessageModel::setConversation(const QString &bareJid)

@@ -54,7 +54,8 @@ public:
         MarkerSentRole,
         MarkerIdRole,
         FailureReasonRole,
-        HistoryRowIdRole
+        HistoryRowIdRole,
+        ConversationJidRole
     };
     Q_ENUM(Roles)
 
@@ -65,6 +66,7 @@ public:
     QHash<int, QByteArray> roleNames() const override;
 
     void setConversation(const QString &bareJid);
+    QString conversationForHistoryRowId(qint64 historyRowId) const;
     bool append(ChatMessage message);
     bool markDelivered(const QString &peerJid, const QString &messageId);
     bool markDisplayed(const QString &peerJid, const QString &messageId);

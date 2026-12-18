@@ -229,6 +229,57 @@ private slots:
         QCOMPARE(urlResults.last().id, QStringLiteral("non-match"));
     }
 
+    void searchesAcrossOnlyTheSuppliedDirectConversations()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+
+        ChatHistoryStore store;
+        QString error;
+        QVERIFY2(store.open(databasePath(directory), &error), qPrintable(error));
+
+        const auto timestamp = QDateTime::currentDateTimeUtc();
+        ChatMessage first = sampleMessage(QStringLiteral("alice-hit"),
+                                          QStringLiteral("Needle in Alice chat"), timestamp);
+        first.conversationJid = QStringLiteral("alice@example.org");
+        first.to = QStringLiteral("alice@example.org");
+        ChatMessage second = sampleMessage(QStringLiteral("bob-hit"),
+                                           QStringLiteral("Needle in Bob chat"), timestamp.addSecs(1));
+        second.conversationJid = QStringLiteral("bob@example.org");
+        second.to = QStringLiteral("bob@example.org");
+        ChatMessage room = sampleMessage(QStringLiteral("room-hit"),
+                                          QStringLiteral("Needle in room chat"), timestamp.addSecs(2));
+        room.conversationJid = QStringLiteral("room@conference.example.org");
+        room.to = QStringLiteral("room@conference.example.org");
+        ChatMessage otherAccount = sampleMessage(QStringLiteral("other-hit"),
+                                                  QStringLiteral("Needle in another account"), timestamp.addSecs(3));
+        otherAccount.conversationJid = QStringLiteral("alice@example.org");
+        otherAccount.to = QStringLiteral("alice@example.org");
+
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), first, &error), qPrintable(error));
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), second, &error), qPrintable(error));
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), room, &error), qPrintable(error));
+        QVERIFY2(store.saveMessage(QStringLiteral("other@example.org"), otherAccount, &error), qPrintable(error));
+
+        const auto results = store.searchMessagesForConversations(
+            QStringLiteral("me@example.org"),
+            {QStringLiteral("alice@example.org/mobile"),
+             QStringLiteral("bob@example.org"),
+             QStringLiteral("alice@example.org")},
+            QStringLiteral("needle"), 20, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QCOMPARE(results.size(), 2);
+        QCOMPARE(results.at(0).id, QStringLiteral("alice-hit"));
+        QCOMPARE(results.at(0).conversationJid, QStringLiteral("alice@example.org"));
+        QCOMPARE(results.at(1).id, QStringLiteral("bob-hit"));
+        QCOMPARE(results.at(1).conversationJid, QStringLiteral("bob@example.org"));
+
+        const auto emptyScope = store.searchMessagesForConversations(
+            QStringLiteral("me@example.org"), {}, QStringLiteral("needle"), 20, &error);
+        QVERIFY(emptyScope.isEmpty());
+        QVERIFY(!error.isEmpty());
+    }
+
     void searchReturnsChronologicalResultsAndHonoursLimit()
     {
         QTemporaryDir directory;
