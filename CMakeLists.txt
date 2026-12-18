@@ -88,7 +88,10 @@ qt_add_executable(AsteriaXMPP
 target_compile_definitions(AsteriaXMPP PRIVATE ASTERIA_VERSION="${PROJECT_VERSION}")
 
 if(ASTERIA_WITH_QXMPP_OMEMO)
-    target_sources(AsteriaXMPP PRIVATE src/OmemoBuildCheck.cpp)
+    target_sources(AsteriaXMPP PRIVATE
+        src/OmemoBuildCheck.cpp
+        src/OmemoDataFile.cpp
+        src/OmemoDataFile.h)
     target_link_libraries(AsteriaXMPP PRIVATE QXmpp::Omemo)
     target_compile_definitions(AsteriaXMPP PRIVATE ASTERIA_WITH_QXMPP_OMEMO=1)
 else()

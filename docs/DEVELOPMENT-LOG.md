@@ -1,9 +1,13 @@
 ### P1C: QXmpp OMEMO build foundation
 
-- CI now installs Debian's libomemo-c and Qt Cryptographic Architecture development dependencies and builds QXmpp 1.17.2 with BUILD_OMEMO=ON.
-- Asteria detects the exported QXmpp::Omemo component, can require it with ASTERIA_REQUIRE_QXMPP_OMEMO=ON, and compiles a small public-API probe for QXmpp's OMEMO manager, device/session storage and ATM trust-storage interface.
-- The first CI attempt exposed QXmpp's additional `WITH_ENCRYPTION=ON` requirement, which was added with OpenSSL development files. The next run built and installed QXmpp's OMEMO library successfully but showed that the package is exported separately as `QXmppOmemoQt6Config.cmake`; Asteria had incorrectly tried to load a `QXmpp` package. CMake now finds the installed `QXmppOmemoQt6` package. The corrected Asteria configure/build is pending.
-- This is a build/dependency milestone only. No OMEMO or ATM manager is registered with the live client, key material is not yet stored, and no messages are encrypted. The CI result for this commit is pending.
+- CI builds QXmpp 1.17.2 with OpenSSL encryption and its optional OMEMO module, discovers the separately installed QXmppOmemoQt6 package, links QXmpp::Omemo, compiles Asteria and passes the full CTest suite in workflow #50251986169.
+- This confirms dependency and build/API availability only. No OMEMO or ATM manager is registered with the live client, and the client does not yet encrypt messages.
+
+### P1C: Account-bound encrypted OMEMO data file
+
+- Added `OmemoDataFile`, a versioned XChaCha20-Poly1305 encrypted file format for QXmpp OMEMO own-device identity data, signed/one-time pre-keys, contact device records and ratchet sessions. The account bare JID is authenticated as associated data so a valid file cannot be reused under another account.
+- The binary codec bounds collections and individual fields, checks identifiers/JIDs/dates, rejects duplicates and trailing bytes, and only publishes decoded data after authentication and full validation. Writes use QSaveFile without direct-write fallback, owner-only file/directory permissions and a process lock.
+- Tests cover full-record round-trip, wrong master key, account mismatch, ciphertext tampering, truncated file, invalid inputs and preservation of the last committed file after a rejected update. The master key is supplied by the caller; key provisioning, live QXmpp storage-adapter wiring and persistent trust/ATM decisions remain outstanding.
 
 ## 2026-12-18
 

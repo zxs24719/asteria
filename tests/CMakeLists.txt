@@ -194,3 +194,16 @@ qt_add_executable(tst_credentialproviderpolicy
 target_include_directories(tst_credentialproviderpolicy PRIVATE ../src)
 target_link_libraries(tst_credentialproviderpolicy PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME credential-provider-policy COMMAND tst_credentialproviderpolicy)
+
+if(ASTERIA_WITH_QXMPP_OMEMO)
+    qt_add_executable(tst_omemodatafile
+        tst_omemodatafile.cpp
+        ../src/OmemoDataFile.cpp
+        ../src/OmemoDataFile.h
+    )
+    target_include_directories(tst_omemodatafile PRIVATE ../src)
+    target_link_libraries(tst_omemodatafile PRIVATE
+        Qt6::Core Qt6::Test PkgConfig::SODIUM QXmpp::Omemo
+    )
+    add_test(NAME omemo-data-file COMMAND tst_omemodatafile)
+endif()
