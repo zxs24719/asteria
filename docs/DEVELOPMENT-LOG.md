@@ -27,6 +27,13 @@
 - The runtime wiring is merged to `main`; CI run #50264855988 was superseded while this lifecycle hardening was prepared. The preceding master-key provisioner and test suite passed in workflow #50262125143.
 - Recovery hardening: an existing record/trust pair whose QXmpp `load()` operation returns false now fails closed rather than being treated as a new device and reinitialised. The passphrase-vault prompt is required only when the user opted in to saving the XMPP account password; OMEMO's GNU/Linux master key uses the independent default Secret Service collection.
 
+### P1C: On-demand OMEMO device inspection
+
+- Added a per-contact device inspector backed by QXmpp 1.17.2: it requests the selected contact's device list, builds missing sessions and then queries the locally known devices.
+- The read-only view shows each device label, public long-term key ID and QXmpp trust level. Request callbacks are guarded by both account-session generation and a per-request serial so results from an old contact or connection cannot replace the current view.
+- The UI explicitly distinguishes locally stored trust metadata from independent identity verification. No trust level can be changed from this panel; authenticated status still requires a genuine verification workflow.
+- Automatic device-list subscriptions, device-change refresh, per-device encryption outcomes, QR/SAS verification and independent-client interoperability remain outstanding. CI validation is pending.
+
 ### P1C: Correct the placement of the direct-message OMEMO gate
 
 - CI run #50265290697 successfully built QXmpp 1.17.2 and configured Asteria, but Asteria compilation stopped in `ChatController::setOwnPresence()`: a duplicate direct-message guard had been inserted into this unrelated `void` method, where `isRoom` is undefined and `return false` is invalid.

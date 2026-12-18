@@ -350,6 +350,17 @@ ApplicationWindow {
                         ToolTip.text: qsTr("Request presence subscription")
                     }
                     ToolButton {
+                        visible: chat.selectedPeer.length > 0 && !chat.selectedIsRoom
+                        enabled: chat.connected && chat.omemoReady && !chat.omemoDevicesLoading
+                        text: qsTr("Devices")
+                        onClicked: {
+                            chat.refreshOmemoDevices()
+                            omemoDevicesDialog.open()
+                        }
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Inspect this contact's OMEMO devices and trust levels")
+                    }
+                    ToolButton {
                         visible: chat.selectedIsRoom
                         text: "⚙"
                         onClicked: {
@@ -1951,6 +1962,83 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Item { Layout.fillWidth: true }
                 Button { text: qsTr("Close"); onClicked: roomDirectoryDialog.close() }
+            }
+        }
+    }
+
+    Dialog {
+        id: omemoDevicesDialog
+        title: qsTr("OMEMO devices for %1").arg(chat.selectedPeer)
+        modal: true
+        standardButtons: Dialog.Close
+        width: Math.min(window.width - 40, 620)
+
+        contentItem: ColumnLayout {
+            spacing: 10
+
+            Label {
+                Layout.fillWidth: true
+                text: chat.omemoDevicesStatus
+                color: window.muted
+                wrapMode: Text.WordWrap
+            }
+            BusyIndicator {
+                Layout.alignment: Qt.AlignHCenter
+                running: chat.omemoDevicesLoading
+                visible: running
+            }
+            ListView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: chat.omemoDevices.length > 0 ? 280 : 0
+                visible: chat.omemoDevices.length > 0
+                clip: true
+                model: chat.omemoDevices
+                spacing: 8
+
+                delegate: Frame {
+                    required property var modelData
+                    width: ListView.view.width
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        Label {
+                            Layout.fillWidth: true
+                            text: modelData.label + " · " + modelData.trustLevel
+                            color: window.ink
+                            wrapMode: Text.WordWrap
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: qsTr("Public key ID: %1").arg(modelData.keyId)
+                            color: window.muted
+                            font.family: "monospace"
+                            font.pixelSize: 10
+                            wrapMode: Text.WrapAnywhere
+                            selectByMouse: true
+                        }
+                    }
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("This list shows devices currently known to this client. A trust level is local key-management metadata, not proof that the person or device has been independently verified.")
+                color: window.muted
+                wrapMode: Text.WordWrap
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Automatic or manual trust is not the same as authenticated identity. Do not treat a device as authenticated unless its key has been verified through an appropriate independent process.")
+                color: window.muted
+                wrapMode: Text.WordWrap
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Button {
+                    text: qsTr("Refresh device list")
+                    enabled: chat.connected && chat.omemoReady && !chat.omemoDevicesLoading
+                    onClicked: chat.refreshOmemoDevices()
+                }
             }
         }
     }

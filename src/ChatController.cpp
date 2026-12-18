@@ -1057,6 +1057,15 @@ QVariantList ChatController::languages() const
     return asteriaLanguageCatalog();
 }
 
+void ChatController::clearOmemoDevices(const QString &status)
+{
+    ++m_omemoDeviceRequestSerial;
+    m_omemoDevices.clear();
+    m_omemoDevicesLoading = false;
+    m_omemoDevicesStatus = status;
+    emit omemoDevicesChanged();
+}
+
 void ChatController::setOmemoReady(bool ready)
 {
     if (m_omemoReady == ready)
@@ -1086,6 +1095,7 @@ void ChatController::clearOmemoExtensions()
     m_omemoStorageFailed = false;
     m_omemoFailureReason.clear();
     setOmemoReady(false);
+    clearOmemoDevices(tr("OMEMO devices are unavailable until the protected engine is ready"));
 }
 
 void ChatController::setStatus(const QString &status)
@@ -2371,6 +2381,7 @@ void ChatController::refuseSubscriptionRequest(const QString &jid)
 void ChatController::disconnectAccount()
 {
     ++m_sessionGeneration;
+    clearOmemoDevices(tr("Disconnected; reconnect to inspect OMEMO devices"));
     ++m_accountConnectionRequest;
     clearPendingAccountPassword();
 #if ASTERIA_WITH_QXMPP
@@ -2553,6 +2564,7 @@ void ChatController::selectContact(const QString &jid)
             emit historyContextChanged();
         }
         ++m_historyRequestSerial;
+        clearOmemoDevices(tr("Select a contact and refresh to inspect its OMEMO devices"));
         setHistoryLoading(false);
         m_selectedPeer = bareJid;
         m_messages.setConversation(m_selectedPeer);
@@ -2562,6 +2574,112 @@ void ChatController::selectContact(const QString &jid)
     }
     setHistoryHasMore(m_archiveHasMoreByPeer.value(bareJid, false));
     setSelectedIsRoom(m_joinedRooms.contains(bareJid));
+}
+
+void ChatController::refreshOmemoDevices()
+{
+#if ASTERIA_WITH_QXMPP_OMEMO
+    const QString peer = m_selectedPeer;
+    if (!m_client || !m_client->isConnected() || !m_omemoManager
+        || !m_omemoReady || m_omemoStorageFailed) {
+        m_omemoDevicesLoading = false;
+        m_omemoDevicesStatus = tr("The protected OMEMO engine is not ready for device inspection");
+        emit omemoDevicesChanged();
+        return;
+    }
+    if (peer.isEmpty() || m_selectedIsRoom || peer == m_ownJid) {
+        clearOmemoDevices(tr("Select a direct contact to inspect its OMEMO devices"));
+        return;
+    }
+
+    const quint64 request = ++m_omemoDeviceRequestSerial;
+    const quint64 generation = m_sessionGeneration;
+    m_omemoDevices.clear();
+    m_omemoDevicesLoading = true;
+    m_omemoDevicesStatus = tr("Requesting the OMEMO device list for %1…").arg(peer);
+    emit omemoDevicesChanged();
+
+    const auto isCurrentRequest = [this, peer, request, generation] {
+        return request == m_omemoDeviceRequestSerial
+            && generation == m_sessionGeneration
+            && peer == m_selectedPeer
+            && m_omemoManager && m_client && m_client->isConnected();
+    };
+
+    // Request the current list first. QXmpp stores the result locally; sessions
+    // are then built before asking for devices with their associated key IDs.
+    m_omemoManager->requestDeviceLists({peer}).then(
+        this, [this, peer, isCurrentRequest](auto result) {
+            Q_UNUSED(result)
+            if (!isCurrentRequest())
+                return;
+
+            m_omemoManager->buildMissingSessions({peer}).then(
+                this, [this, peer, isCurrentRequest] {
+                    if (!isCurrentRequest())
+                        return;
+
+                    m_omemoManager->devices({peer}).then(
+                        this, [this, peer, isCurrentRequest](auto devices) {
+                            if (!isCurrentRequest())
+                                return;
+
+                            QVariantList rows;
+                            rows.reserve(devices.size());
+                            for (const auto &device : devices) {
+                                QString trust;
+                                switch (device.trustLevel()) {
+                                case QXmpp::TrustLevel::Undecided:
+                                    trust = tr("Undecided");
+                                    break;
+                                case QXmpp::TrustLevel::AutomaticallyDistrusted:
+                                    trust = tr("Automatically distrusted");
+                                    break;
+                                case QXmpp::TrustLevel::ManuallyDistrusted:
+                                    trust = tr("Manually distrusted");
+                                    break;
+                                case QXmpp::TrustLevel::AutomaticallyTrusted:
+                                    trust = tr("Automatically trusted");
+                                    break;
+                                case QXmpp::TrustLevel::ManuallyTrusted:
+                                    trust = tr("Manually trusted");
+                                    break;
+                                case QXmpp::TrustLevel::Authenticated:
+                                    trust = tr("Authenticated");
+                                    break;
+                                default:
+                                    trust = tr("Unknown trust level");
+                                    break;
+                                }
+
+                                const QByteArray keyId = device.keyId();
+                                rows.append(QVariantMap{
+                                    {QStringLiteral("label"),
+                                     device.label().isEmpty()
+                                         ? tr("Unnamed device") : device.label()},
+                                    {QStringLiteral("keyId"),
+                                     keyId.isEmpty()
+                                         ? tr("Not available")
+                                         : QString::fromLatin1(keyId.toHex())},
+                                    {QStringLiteral("trustLevel"), trust}
+                                });
+                            }
+
+                            m_omemoDevices = std::move(rows);
+                            m_omemoDevicesLoading = false;
+                            m_omemoDevicesStatus = devices.isEmpty()
+                                ? tr("No OMEMO devices were returned for this contact")
+                                : tr("Showing %1 locally known OMEMO device(s)")
+                                      .arg(devices.size());
+                            emit omemoDevicesChanged();
+                        });
+                });
+        });
+#else
+    m_omemoDevicesLoading = false;
+    m_omemoDevicesStatus = tr("This build does not include QXmpp OMEMO support");
+    emit omemoDevicesChanged();
+#endif
 }
 
 void ChatController::refreshRoomState()
