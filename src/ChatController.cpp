@@ -7,6 +7,11 @@
 #include "MessageRetryPolicy.h"
 #include "PresenceSnapshot.h"
 #include "SecretStore.h"
+#include "OmemoMasterKeyStore.h"
+#if ASTERIA_WITH_QXMPP_OMEMO
+#include "EncryptedOmemoStorage.h"
+#include "EncryptedOmemoTrustStorage.h"
+#endif
 #include "SecretStoreMigration.h"
 #include "CredentialVaultFileLock.h"
 
@@ -24,6 +29,8 @@
 #include <QNetworkCookieJar>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QMetaObject>
+#include <QPointer>
 #include <QSaveFile>
 #include <QSettings>
 #include <QSysInfo>
@@ -36,6 +43,7 @@
 #include <sodium.h>
 #include <algorithm>
 #include <optional>
+#include <functional>
 #include <memory>
 #include <QUuid>
 
@@ -57,6 +65,11 @@
 #include <QXmppRosterIq.h>
 #include <QXmppRosterManager.h>
 #include <QXmppVersionManager.h>
+#if ASTERIA_WITH_QXMPP_OMEMO
+#include <QXmppAtmManager.h>
+#include <QXmppOmemoManager.h>
+#include <QXmppPubSubManager.h>
+#endif
 #endif
 
 #include <utility>
@@ -324,6 +337,98 @@ bool isFileVaultMissingEntry(const QString &error)
 {
     return error == QStringLiteral("The requested secret does not exist");
 }
+
+#if ASTERIA_WITH_QXMPP_OMEMO
+struct OmemoPreparationResult
+{
+    bool success = false;
+    bool needsSetup = false;
+    QString error;
+    std::shared_ptr<EncryptedOmemoStorage> dataStorage;
+    std::shared_ptr<EncryptedOmemoTrustStorage> trustStorage;
+};
+
+OmemoPreparationResult prepareOmemoStorage(
+    const QString &account,
+    const std::function<void(const QString &)> &errorHandler)
+{
+    OmemoPreparationResult result;
+    const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    if (appData.isEmpty()) {
+        result.error = QStringLiteral("The application data directory is unavailable");
+        return result;
+    }
+
+    const QByteArray accountDigest = QCryptographicHash::hash(
+        account.toUtf8(), QCryptographicHash::Sha256).toHex();
+    const QString keyLockPath = QDir(appData).filePath(
+        QStringLiteral("omemo/locks/%1-master-key.lock")
+            .arg(QString::fromLatin1(accountDigest)));
+
+    SecureSecretBytes masterKey;
+    QString error;
+    bool keyReady = false;
+    OmemoMasterKeyStore::Result keyResult = OmemoMasterKeyStore::Result::Existing;
+
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    // OMEMO key storage is intentionally independent of the user's XMPP
+    // password-saving preference and the selected password collection.
+    // A provider change must never silently create a second device identity.
+    SecretServiceStore store;
+    keyReady = OmemoMasterKeyStore::loadOrCreate(
+        store, account, keyLockPath, {}, &masterKey.value, &keyResult, &error);
+#else
+    result.error = QStringLiteral(
+        "A protected platform key store for OMEMO is not available in this build");
+    return result;
+#endif
+
+    if (!keyReady) {
+        result.error = error.isEmpty()
+            ? QStringLiteral("The protected OMEMO master-key provider failed")
+            : error;
+        return result;
+    }
+
+    const QString accountDirectory = QDir(appData).filePath(
+        QStringLiteral("omemo/%1").arg(QString::fromLatin1(accountDigest)));
+    const QString recordFile = QDir(accountDirectory).filePath(QStringLiteral("records.omemo"));
+    const QString trustFile = QDir(accountDirectory).filePath(QStringLiteral("trust.omemo"));
+    const bool hasRecordFile = QFileInfo::exists(recordFile);
+    const bool hasTrustFile = QFileInfo::exists(trustFile);
+    if (hasRecordFile != hasTrustFile) {
+        result.error = QStringLiteral(
+            "The OMEMO record and trust stores are incomplete; refusing to create a replacement identity");
+        return result;
+    }
+    if (!hasRecordFile && keyResult == OmemoMasterKeyStore::Result::Existing) {
+        result.error = QStringLiteral(
+            "The existing OMEMO master key has no matching local record stores; refusing to create a replacement identity");
+        return result;
+    }
+    result.needsSetup = !hasRecordFile;
+    auto dataStorage = std::make_shared<EncryptedOmemoStorage>(
+        recordFile, account, masterKey.value, errorHandler);
+    auto trustStorage = std::make_shared<EncryptedOmemoTrustStorage>(
+        trustFile, account, masterKey.value, errorHandler);
+
+    if (!dataStorage->open(&error)) {
+        result.error = QStringLiteral("The encrypted OMEMO record store could not be opened: %1")
+                           .arg(error);
+        return result;
+    }
+    if (!trustStorage->open(&error)) {
+        result.error = QStringLiteral("The encrypted OMEMO trust store could not be opened: %1")
+                           .arg(error);
+        return result;
+    }
+
+    result.dataStorage = std::move(dataStorage);
+    result.trustStorage = std::move(trustStorage);
+    result.success = true;
+    return result;
+}
+#endif
 
 SecretMigrationOutcome migrateAccountPasswordsBetweenProviders(
     const QString &sourceProvider, const QString &targetProvider,
@@ -655,10 +760,93 @@ ChatController::ChatController(QObject *parent)
         setConnected(true);
         emit knownAccountJidsChanged();
         refreshMucServices();
-        setStatus(tr("Connected securely; waiting for roster"));
         persistPendingAccountPassword();
-        flushQueuedMessages();
         runScheduledHistoryBackup();
+
+#if ASTERIA_WITH_QXMPP_OMEMO
+        if (m_omemoStorageFailed || !m_omemoManager) {
+            setOmemoReady(false);
+            setStatus(m_omemoFailureReason.isEmpty()
+                ? tr("Connected, but OMEMO storage is unavailable; direct messages are blocked")
+                : tr("Connected, but OMEMO is unavailable: %1").arg(m_omemoFailureReason));
+            return;
+        }
+
+        if (m_omemoNeedsSetup) {
+            const quint64 connectionRequest = m_accountConnectionRequest;
+            setOmemoReady(false);
+            setStatus(tr("Connected; setting up this device's OMEMO identity…"));
+            m_omemoManager->setUp(QStringLiteral("Asteria")).then(
+                this, [this, connectionRequest](bool success) {
+                    if (connectionRequest != m_accountConnectionRequest
+                        || !m_client || !m_client->isConnected())
+                        return;
+                    const QString dataError = m_omemoStorage
+                        ? m_omemoStorage->lastError() : tr("The OMEMO record store is unavailable");
+                    const QString trustError = m_omemoTrustStorage
+                        ? m_omemoTrustStorage->lastError() : tr("The OMEMO trust store is unavailable");
+                    if (!success || m_omemoStorageFailed
+                        || !dataError.isEmpty() || !trustError.isEmpty()) {
+                        m_omemoStorageFailed = true;
+                        m_omemoFailureReason = !dataError.isEmpty() ? dataError
+                            : !trustError.isEmpty() ? trustError
+                            : tr("The server could not initialise this device's OMEMO identity");
+                        setOmemoReady(false);
+                        m_client->setEncryptionExtension(nullptr);
+                        setStatus(tr("Connected, but OMEMO setup failed; direct messages are blocked: %1")
+                                      .arg(m_omemoFailureReason));
+                        return;
+                    }
+
+                    m_omemoNeedsSetup = false;
+                    m_omemoManager->setSecurityPolicy(QXmpp::Toakafa).then(
+                        this, [this, connectionRequest]() {
+                            if (connectionRequest != m_accountConnectionRequest
+                                || !m_client || !m_client->isConnected())
+                                return;
+                            const QString trustError = m_omemoTrustStorage
+                                ? m_omemoTrustStorage->lastError() : tr("The OMEMO trust store is unavailable");
+                            const QString dataError = m_omemoStorage
+                                ? m_omemoStorage->lastError() : tr("The OMEMO record store is unavailable");
+                            if (m_omemoStorageFailed || !trustError.isEmpty()
+                                || !dataError.isEmpty()) {
+                                m_omemoStorageFailed = true;
+                                m_omemoFailureReason = !trustError.isEmpty()
+                                    ? trustError : dataError;
+                                setOmemoReady(false);
+                                m_client->setEncryptionExtension(nullptr);
+                                setStatus(tr("Connected, but OMEMO storage failed; direct messages are blocked: %1")
+                                              .arg(m_omemoFailureReason));
+                                return;
+                            }
+                            setOmemoReady(true);
+                            setStatus(tr("Connected · OMEMO engine ready"));
+                            flushQueuedMessages();
+                        });
+                });
+            return;
+        }
+
+        const QString dataError = m_omemoStorage
+            ? m_omemoStorage->lastError() : tr("The OMEMO record store is unavailable");
+        const QString trustError = m_omemoTrustStorage
+            ? m_omemoTrustStorage->lastError() : tr("The OMEMO trust store is unavailable");
+        if (m_omemoStorageFailed || !dataError.isEmpty() || !trustError.isEmpty()) {
+            m_omemoStorageFailed = true;
+            m_omemoFailureReason = !dataError.isEmpty() ? dataError : trustError;
+            setOmemoReady(false);
+            m_client->setEncryptionExtension(nullptr);
+            setStatus(tr("Connected, but OMEMO storage failed; direct messages are blocked: %1")
+                          .arg(m_omemoFailureReason));
+            return;
+        }
+        setOmemoReady(true);
+        setStatus(tr("Connected · OMEMO engine ready"));
+        flushQueuedMessages();
+#else
+        setOmemoReady(false);
+        setStatus(tr("Connected; this build has no OMEMO support, so direct messages are blocked"));
+#endif
     });
     connect(m_client, &QXmppClient::disconnected, this, [this] {
         ++m_sessionGeneration;
@@ -852,6 +1040,7 @@ ChatController::ChatController(QObject *parent)
 
 ChatController::~ChatController()
 {
+    clearOmemoExtensions();
     clearPendingAccountPassword();
     cancelFileDownload();
     if (QCoreApplication::instance())
@@ -866,6 +1055,37 @@ void ChatController::setQmlEngine(QQmlEngine *engine)
 QVariantList ChatController::languages() const
 {
     return asteriaLanguageCatalog();
+}
+
+void ChatController::setOmemoReady(bool ready)
+{
+    if (m_omemoReady == ready)
+        return;
+    m_omemoReady = ready;
+    emit omemoReadyChanged();
+}
+
+void ChatController::clearOmemoExtensions()
+{
+#if ASTERIA_WITH_QXMPP_OMEMO
+    if (m_client) {
+        m_client->setEncryptionExtension(nullptr);
+        if (m_omemoManager) {
+            m_client->removeExtension(m_omemoManager);
+            m_omemoManager = nullptr;
+        }
+        if (m_atmManager) {
+            m_client->removeExtension(m_atmManager);
+            m_atmManager = nullptr;
+        }
+    }
+    m_omemoStorage.reset();
+    m_omemoTrustStorage.reset();
+#endif
+    m_omemoNeedsSetup = false;
+    m_omemoStorageFailed = false;
+    m_omemoFailureReason.clear();
+    setOmemoReady(false);
 }
 
 void ChatController::setStatus(const QString &status)
@@ -1254,13 +1474,13 @@ void ChatController::connectAccount(const QString &jid, const QString &password,
                                    const QString &vaultPassphraseConfirmation)
 {
     ++m_sessionGeneration;
+    const quint64 connectionRequest = ++m_accountConnectionRequest;
     const QString cleanJid = jid.trimmed();
     if (cleanJid.isEmpty() || password.isEmpty()) {
         setStatus(tr("Enter both a JID and a password"));
         return;
     }
-    if (m_rememberAccountPassword
-        && m_credentialProvider == QStringLiteral("passphrase-vault")) {
+    if (m_credentialProvider == QStringLiteral("passphrase-vault")) {
         const QByteArray encodedPassphrase = vaultPassphrase.toUtf8();
         if (encodedPassphrase.size() < 12) {
             setStatus(tr("Use a vault passphrase containing at least 12 bytes"));
@@ -1272,8 +1492,6 @@ void ChatController::connectAccount(const QString &jid, const QString &password,
         }
     }
 #if ASTERIA_WITH_QXMPP
-    if (m_client->state() != QXmppClient::DisconnectedState)
-        m_client->disconnectFromServer();
     clearLocalHistorySearch();
     if (m_historyContextActive) {
         m_historyContextActive = false;
@@ -1299,7 +1517,6 @@ void ChatController::connectAccount(const QString &jid, const QString &password,
             m_pendingCredentialPassphrase = vaultPassphrase;
     }
     if (m_ownJid != nextOwnJid) {
-        // Retry state is scoped to the active account, never carry it across accounts.
         m_messageRetryTimer.stop();
         m_pendingAutomaticRetries.clear();
         m_automaticRetryDueMs.clear();
@@ -1334,10 +1551,9 @@ void ChatController::connectAccount(const QString &jid, const QString &password,
     emit contactsChanged();
     setConnecting(true);
     setConnected(false);
-    setStatus(tr("Connecting to %1…").arg(m_ownJid));
-    // Pass the saved availability as the new stream's initial presence.
-    // Calling setClientPresence() while disconnected would trigger a reconnect
-    // with the previous connection configuration.
+    setOmemoReady(false);
+    setStatus(tr("Preparing protected OMEMO storage for %1…").arg(m_ownJid));
+
     QXmppPresence initialPresence(QXmppPresence::Available);
     initialPresence.setAvailableStatusType(
         parseAvailabilityStatus(m_ownPresenceStatus).value_or(QXmppPresence::Online));
@@ -1346,7 +1562,156 @@ void ChatController::connectAccount(const QString &jid, const QString &password,
     configuration.setJid(cleanJid);
     configuration.setPassword(password);
     configuration.setAutoReconnectionEnabled(m_automaticReconnectEnabled);
-    m_client->connectToServer(configuration, initialPresence);
+
+    auto connectWithoutOmemo = [this, connectionRequest, configuration, initialPresence] {
+        if (connectionRequest != m_accountConnectionRequest || !m_client)
+            return;
+        const QString failureReason = m_omemoFailureReason;
+        clearOmemoExtensions();
+        m_omemoStorageFailed = true;
+        m_omemoFailureReason = failureReason.isEmpty()
+            ? tr("Protected OMEMO storage could not be prepared")
+            : failureReason;
+        setOmemoReady(false);
+        setStatus(tr("Connecting without OMEMO; direct messages will remain blocked: %1")
+                      .arg(m_omemoFailureReason));
+        m_client->connectToServer(configuration, initialPresence);
+    };
+
+#if ASTERIA_WITH_QXMPP_OMEMO
+    QPointer<ChatController> guard(this);
+    const auto storageErrorHandler = [guard, connectionRequest](const QString &message) {
+        if (!guard)
+            return;
+        QMetaObject::invokeMethod(guard.data(), [guard, connectionRequest, message] {
+            if (!guard || connectionRequest != guard->m_accountConnectionRequest)
+                return;
+            guard->m_omemoStorageFailed = true;
+            guard->m_omemoFailureReason = message;
+            guard->setOmemoReady(false);
+            if (guard->m_client)
+                guard->m_client->setEncryptionExtension(nullptr);
+            guard->setStatus(guard->tr(
+                "OMEMO storage failed; direct messages are blocked: %1").arg(message));
+        }, Qt::QueuedConnection);
+    };
+
+    auto prepareAndConnect = [this, connectionRequest, nextOwnJid,
+                              configuration, initialPresence,
+                              storageErrorHandler, connectWithoutOmemo] {
+        if (connectionRequest != m_accountConnectionRequest || !m_client)
+            return;
+
+        clearOmemoExtensions();
+        setStatus(tr("Unlocking protected OMEMO storage for %1…").arg(nextOwnJid));
+        auto *watcher = new QFutureWatcher<OmemoPreparationResult>(this);
+        connect(watcher, &QFutureWatcher<OmemoPreparationResult>::finished,
+                this, [this, watcher, connectionRequest, configuration,
+                       initialPresence, storageErrorHandler, connectWithoutOmemo] {
+            const OmemoPreparationResult result = watcher->result();
+            watcher->deleteLater();
+            if (connectionRequest != m_accountConnectionRequest || !m_client)
+                return;
+            if (!result.success || !result.dataStorage || !result.trustStorage) {
+                m_omemoFailureReason = result.error.isEmpty()
+                    ? tr("The protected OMEMO stores could not be opened")
+                    : result.error;
+                connectWithoutOmemo();
+                return;
+            }
+
+            m_omemoStorage = result.dataStorage;
+            m_omemoTrustStorage = result.trustStorage;
+            if (!m_pubSubManager) {
+                m_pubSubManager = m_client->findExtension<QXmppPubSubManager>();
+                if (!m_pubSubManager)
+                    m_pubSubManager = m_client->addNewExtension<QXmppPubSubManager>();
+            }
+            m_atmManager = m_client->addNewExtension<QXmppAtmManager>(
+                m_omemoTrustStorage.get());
+            m_omemoManager = m_client->addNewExtension<QXmppOmemoManager>(
+                m_omemoStorage.get());
+            if (!m_pubSubManager || !m_atmManager || !m_omemoManager) {
+                m_omemoFailureReason = tr("QXmpp could not register the required OMEMO managers");
+                connectWithoutOmemo();
+                return;
+            }
+
+            m_client->setEncryptionExtension(m_omemoManager);
+            m_omemoNeedsSetup = result.needsSetup;
+            if (m_omemoNeedsSetup) {
+                setOmemoReady(false);
+                setStatus(tr("New OMEMO identity prepared; connecting before device setup…"));
+                m_client->connectToServer(configuration, initialPresence);
+                return;
+            }
+            m_omemoManager->load().then(
+                this, [this, connectionRequest, configuration, initialPresence,
+                       connectWithoutOmemo](bool loaded) {
+                    if (connectionRequest != m_accountConnectionRequest || !m_client)
+                        return;
+                    const QString dataError = m_omemoStorage
+                        ? m_omemoStorage->lastError() : tr("The OMEMO record store is unavailable");
+                    const QString trustError = m_omemoTrustStorage
+                        ? m_omemoTrustStorage->lastError() : tr("The OMEMO trust store is unavailable");
+                    if (m_omemoStorageFailed || !dataError.isEmpty() || !trustError.isEmpty()) {
+                        m_omemoFailureReason = !dataError.isEmpty() ? dataError : trustError;
+                        connectWithoutOmemo();
+                        return;
+                    }
+
+                    m_omemoNeedsSetup = !loaded;
+                    if (!loaded) {
+                        setOmemoReady(false);
+                        setStatus(tr("OMEMO storage is ready; connecting before first-device setup…"));
+                        m_client->connectToServer(configuration, initialPresence);
+                        return;
+                    }
+
+                    m_omemoManager->setSecurityPolicy(QXmpp::Toakafa).then(
+                        this, [this, connectionRequest, configuration,
+                               initialPresence, connectWithoutOmemo]() {
+                            if (connectionRequest != m_accountConnectionRequest || !m_client)
+                                return;
+                            const QString dataError = m_omemoStorage
+                                ? m_omemoStorage->lastError() : tr("The OMEMO record store is unavailable");
+                            const QString trustError = m_omemoTrustStorage
+                                ? m_omemoTrustStorage->lastError() : tr("The OMEMO trust store is unavailable");
+                            if (m_omemoStorageFailed || !dataError.isEmpty() || !trustError.isEmpty()) {
+                                m_omemoFailureReason = !dataError.isEmpty() ? dataError : trustError;
+                                connectWithoutOmemo();
+                                return;
+                            }
+                            setOmemoReady(true);
+                            setStatus(tr("OMEMO keys and trust state loaded; connecting…"));
+                            m_client->connectToServer(configuration, initialPresence);
+                        });
+                });
+        });
+        watcher->setFuture(QtConcurrent::run(
+            [nextOwnJid, storageErrorHandler] {
+                return prepareOmemoStorage(nextOwnJid, storageErrorHandler);
+            }));
+    };
+#else
+    auto prepareAndConnect = [this, connectionRequest, configuration, initialPresence] {
+        if (connectionRequest != m_accountConnectionRequest || !m_client)
+            return;
+        m_omemoFailureReason = tr("This build does not include QXmpp OMEMO");
+        m_omemoStorageFailed = true;
+        setOmemoReady(false);
+        m_client->connectToServer(configuration, initialPresence);
+    };
+#endif
+
+    if (m_client->state() == QXmppClient::DisconnectedState) {
+        prepareAndConnect();
+    } else {
+        connect(m_client, &QXmppClient::disconnected, this,
+                [prepareAndConnect] { prepareAndConnect(); },
+                Qt::SingleShotConnection);
+        m_client->disconnectFromServer();
+    }
 #else
     Q_UNUSED(password)
     Q_UNUSED(vaultPassphrase)
@@ -1354,7 +1719,6 @@ void ChatController::connectAccount(const QString &jid, const QString &password,
     setStatus(tr("QXmpp was not found at build time. Install QXmpp and rebuild."));
 #endif
 }
-
 void ChatController::setAutomaticReconnectEnabled(bool enabled)
 {
     if (m_automaticReconnectEnabled == enabled)
@@ -1887,6 +2251,11 @@ void ChatController::clearPendingAccountPassword()
 void ChatController::setOwnPresence(const QString &status, const QString &statusText)
 {
 #if ASTERIA_WITH_QXMPP
+    if (!isRoom && m_client && m_client->isConnected()
+        && (!m_omemoReady || !m_omemoManager || m_omemoStorageFailed)) {
+        setStatus(tr("OMEMO is not ready; refusing to send this direct message without end-to-end encryption"));
+        return false;
+    }
     if (!m_client || !m_client->isConnected()) {
         setStatus(tr("Connect an account before changing your presence"));
         return;
@@ -2004,6 +2373,7 @@ void ChatController::refuseSubscriptionRequest(const QString &jid)
 void ChatController::disconnectAccount()
 {
     ++m_sessionGeneration;
+    ++m_accountConnectionRequest;
     clearPendingAccountPassword();
 #if ASTERIA_WITH_QXMPP
     if (m_client)
@@ -2994,6 +3364,11 @@ bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QStri
     if (text.isEmpty() || peer.isEmpty())
         return false;
 #if ASTERIA_WITH_QXMPP
+    if (!isRoom && m_client && m_client->isConnected()
+        && (!m_omemoReady || !m_omemoManager || m_omemoStorageFailed)) {
+        setStatus(tr("OMEMO is not ready; refusing to send this direct message without end-to-end encryption"));
+        return false;
+    }
     if (!m_client || !m_client->isConnected()) {
         if (isRoom || m_knownRoomJids.contains(peer)) {
             setStatus(tr("Group messages cannot be queued while disconnected; rejoin the room first"));
@@ -3384,6 +3759,8 @@ void ChatController::scheduleAutomaticMessageRetry(const ChatMessage &message, i
 void ChatController::flushQueuedMessages()
 {
 #if ASTERIA_WITH_QXMPP
+    if (!m_omemoReady || !m_omemoManager || m_omemoStorageFailed)
+        return;
     if (!m_client || !m_client->isConnected() || m_ownJid.isEmpty()
         || !m_historyStore.isOpen()) {
         rescheduleAutomaticMessageRetries();
@@ -3415,6 +3792,11 @@ void ChatController::flushQueuedMessages()
 void ChatController::sendQueuedMessage(const ChatMessage &message)
 {
 #if ASTERIA_WITH_QXMPP
+    if (m_client && m_client->isConnected()
+        && (!m_omemoReady || !m_omemoManager || m_omemoStorageFailed)) {
+        setStatus(tr("OMEMO is not ready; refusing to send a queued direct message without end-to-end encryption"));
+        return;
+    }
     if (!m_client || !m_client->isConnected() || !message.outgoing
         || message.id.isEmpty() || message.to.isEmpty()
         || m_outgoingSendGenerations.contains(message.id))
@@ -3446,7 +3828,7 @@ void ChatController::sendQueuedMessage(const ChatMessage &message)
     if (!message.outOfBandUrl.isEmpty())
         stanza.setOutOfBandUrl(message.outOfBandUrl);
 
-    m_client->send(std::move(stanza)).then(
+    m_client->sendSensitive(std::move(stanza)).then(
         this, [this, peer, id = message.id, generation, message](auto result) {
             if (m_outgoingSendGenerations.value(id, 0) != generation)
                 return;

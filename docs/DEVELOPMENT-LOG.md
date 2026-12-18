@@ -1,7 +1,7 @@
 ### P1C: QXmpp OMEMO build foundation
 
 - CI builds QXmpp 1.17.2 with OpenSSL encryption and its optional OMEMO module, discovers the separately installed QXmppOmemoQt6 package, links QXmpp::Omemo, compiles Asteria and passes the full CTest suite in workflow #50251986169.
-- This confirms dependency and build/API availability only. No OMEMO or ATM manager is registered with the live client, and the client does not yet encrypt messages.
+- At the time of this build-only milestone, no OMEMO or ATM manager was registered with the live client. Runtime integration is recorded in the later P1C entry below.
 
 ### P1C: Account-bound encrypted OMEMO data file
 
@@ -14,8 +14,17 @@
 - Added `EncryptedOmemoStorage`, an implementation of QXmpp 1.17.2's complete `QXmppOmemoStorage` interface backed by `OmemoDataFile`.
 - The adapter opens an existing account-bound store before use, or starts with an empty in-memory snapshot for a new account. Every mutation writes an encrypted atomic replacement before publishing the new snapshot. Failed writes preserve the last committed state and invoke an optional error callback; QXmpp's storage API returns `QXmppTask<void>` without an error result, so the future client integration must connect this callback to a fail-closed encryption shutdown path.
 - Tests cover persisted identity/pre-key/device/session records across reopen, all removal paths and reset, cross-account/wrong-key rejection, and failed mutation preserving both disk and memory snapshots.
-- This adapter is not yet registered with `QXmppClient`. Master-key provisioning, durable trust/ATM storage and the client login/load/setup lifecycle remain prerequisites to enabling OMEMO.
+- At this storage-adapter milestone, the adapter was not yet registered with `QXmppClient`; later runtime work now wires both stores into the sign-in lifecycle.
 - CI run #50256856711 initially stopped at the first new adapter translation unit because the include was written as `QXmppPromise` while the installed QXmpp package exposes `QXmppPromise.h`. The include has been corrected in commit `71956345`; validation is pending in run #50257667775.
+
+### P1C: Runtime OMEMO lifecycle and fail-closed direct messaging
+
+- The GNU/Linux sign-in path now resolves the account's 32-byte OMEMO master key through the default Secret Service collection on a worker thread. This is deliberately independent of the user's XMPP password-saving opt-in and password collection picker.
+- The encrypted record and trust stores must be present together or absent together. Existing records are opened and passed to QXmpp before connection; a first-time account skips \`load()\` and calls \`setUp()\` only after successful authentication. If an existing master key is found without its matching local record/trust pair, or either file is damaged, the client refuses to create a replacement device identity.
+- QXmpp PubSub, ATM and OMEMO managers are registered before login. Existing state is loaded before \`connectToServer()\`, and the TOAKAFA security policy is applied. A first-time device becomes ready only after \`setUp()\` and policy persistence finish.
+- Direct one-to-one messages now use \`QXmppClient::sendSensitive()\`. New direct sends, manual queued sends and queue flushing are blocked unless the OMEMO manager is ready and the encrypted stores remain healthy. A storage error disables the encryption extension and blocks subsequent direct sends. Offline messages may still be queued, but cannot be transmitted until OMEMO is ready. Group-chat messages remain outside this direct-message encryption path.
+- The header displays local OMEMO-engine readiness. It does not yet represent per-contact trust or prove that every device of a recipient is reachable and trusted. Device discovery/verification UI, cross-client interoperability tests and independent security review remain outstanding.
+- The runtime wiring is merged to \`main\`; its CI workflow is pending. The preceding master-key provisioner and test suite passed in workflow #50262125143.
 
 ## 2026-12-18
 

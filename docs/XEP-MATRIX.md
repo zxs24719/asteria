@@ -39,7 +39,7 @@ The maturity shown below is the status of the XEP document, not the status of As
 | XEP-0369 | Mediated Information eXchange (MIX) | Experimental | Not implemented. |
 | XEP-0373 | OpenPGP for XMPP | Experimental | Not implemented. Optional future encryption interoperability after OMEMO. |
 | XEP-0374 | OpenPGP for XMPP Instant Messaging | Deferred | Not implemented. The documented IM profile does not provide forward secrecy. |
-| XEP-0384 | OMEMO Encryption | Experimental | Runtime feature not implemented. CI now builds QXmpp's optional OMEMO component, discovers the separate QXmppOmemoQt6 package and compiles manager/storage API checks; this does not register the manager or encrypt any message. Highest-priority encryption work; revision 0.9.1 (2026-04-06) must be tracked explicitly. |
+| XEP-0384 | OMEMO Encryption | Experimental | GNU/Linux runtime path now registers PubSub, ATM and OMEMO managers; loads existing encrypted identity/session and trust stores before connection; sets up new device state only after authentication; and routes direct messages through QXmpp's sensitive-send API. Direct sending and queued-message flushing are gated on OMEMO readiness. Runtime CI is pending; per-contact verification UI, device-list/session interoperability, archived-message testing and security review remain incomplete. Profile revision 0.9.1 (2026-04-06) must be tracked explicitly. |
 | XEP-0402 | PEP Native Bookmarks | Stable | Not implemented. |
 | XEP-0444 | Message Reactions | Experimental | Not implemented. |
 | XEP-0461 | Message Replies | Experimental | Not implemented. |

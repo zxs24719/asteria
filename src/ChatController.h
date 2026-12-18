@@ -25,6 +25,11 @@ class QSaveFile;
 class QXmppHttpUpload;
 class QXmppHttpUploadManager;
 class QXmppClient;
+class QXmppAtmManager;
+class QXmppOmemoManager;
+class QXmppPubSubManager;
+class EncryptedOmemoStorage;
+class EncryptedOmemoTrustStorage;
 class QXmppMessage;
 class QXmppMamManager;
 class QXmppMessageReceiptManager;
@@ -39,6 +44,7 @@ class ChatController final : public QObject
     Q_OBJECT
     Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
     Q_PROPERTY(bool connecting READ connecting NOTIFY connectingChanged)
+    Q_PROPERTY(bool omemoReady READ omemoReady NOTIFY omemoReadyChanged)
     Q_PROPERTY(bool automaticReconnectEnabled READ automaticReconnectEnabled NOTIFY automaticReconnectEnabledChanged)
     Q_PROPERTY(bool historyLoading READ historyLoading NOTIFY historyLoadingChanged)
     Q_PROPERTY(bool historyHasMore READ historyHasMore NOTIFY historyHasMoreChanged)
@@ -97,6 +103,7 @@ public:
     bool connected() const { return m_connected; }
     bool automaticReconnectEnabled() const { return m_automaticReconnectEnabled; }
     bool connecting() const { return m_connecting; }
+    bool omemoReady() const { return m_omemoReady; }
     bool historyLoading() const { return m_historyLoading; }
     bool historyHasMore() const { return m_historyHasMore; }
     bool historySearchActive() const { return m_historySearchActive; }
@@ -224,6 +231,7 @@ public:
 signals:
     void connectedChanged();
     void connectingChanged();
+    void omemoReadyChanged();
     void automaticReconnectEnabledChanged();
     void historyLoadingChanged();
     void historyHasMoreChanged();
@@ -278,6 +286,8 @@ private:
     void requeueSendingMessages(const QString &accountJid);
     void setConnected(bool connected);
     void setConnecting(bool connecting);
+    void setOmemoReady(bool ready);
+    void clearOmemoExtensions();
     void setHistoryLoading(bool loading);
     void setHistoryHasMore(bool hasMore);
     void retrieveArchivePage(const QString &peer, const QString &beforeCursor);
@@ -316,6 +326,11 @@ private:
     QXmppMucManagerV2 *m_mucManager = nullptr;
     QXmppDiscoveryManager *m_discoveryManager = nullptr;
     QXmppHttpUploadManager *m_httpUploadManager = nullptr;
+    QXmppPubSubManager *m_pubSubManager = nullptr;
+    QXmppAtmManager *m_atmManager = nullptr;
+    QXmppOmemoManager *m_omemoManager = nullptr;
+    std::shared_ptr<EncryptedOmemoStorage> m_omemoStorage;
+    std::shared_ptr<EncryptedOmemoTrustStorage> m_omemoTrustStorage;
     QNetworkAccessManager *m_networkAccessManager = nullptr;
     QNetworkInformation *m_networkInformation = nullptr;
     QNetworkReply *m_activeDownload = nullptr;
@@ -381,6 +396,10 @@ private:
     QQmlEngine *m_engine = nullptr;
     bool m_connected = false;
     bool m_connecting = false;
+    bool m_omemoReady = false;
+    bool m_omemoNeedsSetup = false;
+    bool m_omemoStorageFailed = false;
+    QString m_omemoFailureReason;
     bool m_automaticReconnectEnabled = true;
     bool m_historyLoading = false;
     bool m_historyHasMore = false;
@@ -400,6 +419,7 @@ private:
     bool m_uploading = false;
     bool m_downloading = false;
     quint64 m_sessionGeneration = 0;
+    quint64 m_accountConnectionRequest = 0;
     qreal m_uploadProgress = 0.0;
     qreal m_downloadProgress = 0.0;
 };

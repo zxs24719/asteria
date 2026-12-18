@@ -147,6 +147,28 @@ ApplicationWindow {
                     }
                 }
             }
+            Rectangle {
+                visible: chat.connected
+                radius: 12
+                color: chat.omemoReady ? "#e7f7ed" : "#fff6df"
+                implicitWidth: omemoStateLabel.implicitWidth + 24
+                implicitHeight: 32
+                RowLayout {
+                    anchors.centerIn: parent
+                    spacing: 7
+                    Rectangle {
+                        width: 7; height: 7; radius: 4
+                        color: chat.omemoReady ? "#299a58" : "#d79a19"
+                    }
+                    Label {
+                        id: omemoStateLabel
+                        text: chat.omemoReady ? qsTr("OMEMO engine ready") : qsTr("OMEMO unavailable")
+                        color: chat.omemoReady ? "#247b49" : "#94630d"
+                        font.pixelSize: 12
+                        font.bold: true
+                    }
+                }
+            }
             ToolButton {
                 text: "▤"
                 font.pixelSize: 19
@@ -2009,7 +2031,7 @@ ApplicationWindow {
                 id: vaultPassphraseConfirmationField
                 Layout.fillWidth: true
                 visible: chat.credentialProvider === "passphrase-vault"
-                    && !chat.credentialVaultExists && rememberPasswordCheck.checked
+                    && !chat.credentialVaultExists && rememberPasswordCheck.checked && rememberPasswordCheck.checked
                 placeholderText: qsTr("Confirm new vault passphrase")
                 echoMode: TextInput.Password
                 selectByMouse: true
