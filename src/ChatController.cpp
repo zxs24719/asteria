@@ -2727,7 +2727,7 @@ void ChatController::searchLocalHistory(
     QStringList conversations{m_selectedPeer};
     if (acrossDirectConversations) {
         for (const QString &contact : std::as_const(m_contacts)) {
-            const QString peer = bareJid(contact);
+            const QString peer = contact.trimmed().section(u'/', 0, 0);
             if (!peer.isEmpty() && !m_joinedRooms.contains(peer)
                 && !m_knownRoomJids.contains(peer) && !conversations.contains(peer))
                 conversations.append(peer);

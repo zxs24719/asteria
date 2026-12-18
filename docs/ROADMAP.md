@@ -1,6 +1,6 @@
 # Asteria Roadmap
 
-**Last reviewed: 2026-12-13**
+**Last reviewed: 2026-12-18**
 
 Asteria's long-term goal is to become a capable, privacy-respecting, free-software XMPP client across GNU/Linux, Microsoft Windows, Apple macOS, Android and Huawei HarmonyOS NEXT. The ambition is broad enough to make Asteria a practical alternative to clients such as Gajim, Dino, Kaidan, Psi+, Conversations, monocles and Cheogram. This is a direction, not a claim that Asteria currently matches their feature sets.
 
