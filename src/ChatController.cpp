@@ -857,6 +857,7 @@ ChatController::ChatController(QObject *parent)
         ++m_sessionGeneration;
         ++m_omemoTrustDecisionRequestSerial;
         m_omemoTrustDecisionLoading = false;
+        emit omemoDevicesChanged();
         for (const QString &jid : m_omemoDeviceListSubscriptionsInFlight)
             m_omemoDeviceListSubscriptionErrors.remove(jid);
         m_omemoDeviceListSubscriptionsInFlight.clear();
@@ -914,6 +915,7 @@ ChatController::ChatController(QObject *parent)
         ++m_sessionGeneration;
         ++m_omemoTrustDecisionRequestSerial;
         m_omemoTrustDecisionLoading = false;
+        emit omemoDevicesChanged();
         for (const QString &jid : m_omemoDeviceListSubscriptionsInFlight)
             m_omemoDeviceListSubscriptionErrors.remove(jid);
         m_omemoDeviceListSubscriptionsInFlight.clear();
@@ -1667,6 +1669,20 @@ void ChatController::connectAccount(const QString &jid, const QString &password,
                 connectWithoutOmemo();
                 return;
             }
+
+            connect(m_omemoManager, &QXmppOmemoManager::deviceAdded, this,
+                    [this](const QString &jid, quint32) { refreshOmemoDevicesIfSelected(jid); });
+            connect(m_omemoManager, &QXmppOmemoManager::deviceChanged, this,
+                    [this](const QString &jid, quint32) { refreshOmemoDevicesIfSelected(jid); });
+            connect(m_omemoManager, &QXmppOmemoManager::deviceRemoved, this,
+                    [this](const QString &jid, quint32) { refreshOmemoDevicesIfSelected(jid); });
+            connect(m_omemoManager, &QXmppOmemoManager::devicesRemoved, this,
+                    [this](const QString &jid) { refreshOmemoDevicesIfSelected(jid); });
+            connect(m_omemoManager, &QXmppOmemoManager::trustLevelsChanged, this,
+                    [this](const QMultiHash<QString, QByteArray> &modifiedKeys) {
+                if (modifiedKeys.contains(m_selectedPeer))
+                    refreshOmemoDevicesIfSelected(m_selectedPeer);
+            });
 
             m_client->setEncryptionExtension(m_omemoManager);
             m_omemoNeedsSetup = result.needsSetup;
@@ -2705,6 +2721,28 @@ void ChatController::selectContact(const QString &jid)
     setSelectedIsRoom(m_joinedRooms.contains(bareJid));
 }
 
+void ChatController::refreshOmemoDevicesIfSelected(const QString &peer)
+{
+#if ASTERIA_WITH_QXMPP_OMEMO
+    if (peer.isEmpty() || peer != m_selectedPeer
+        || !m_client || !m_client->isConnected()
+        || !m_omemoManager || !m_omemoReady || m_omemoStorageFailed
+        || m_omemoDevicesLoading || m_omemoTrustDecisionLoading) {
+        return;
+    }
+
+    QMetaObject::invokeMethod(this, [this, peer] {
+        if (peer == m_selectedPeer && m_client && m_client->isConnected()
+            && m_omemoManager && m_omemoReady && !m_omemoStorageFailed
+            && !m_omemoDevicesLoading && !m_omemoTrustDecisionLoading) {
+            refreshOmemoDevices();
+        }
+    }, Qt::QueuedConnection);
+#else
+    Q_UNUSED(peer)
+#endif
+}
+
 void ChatController::makeOmemoDeviceTrustDecision(
     const QString &peer, const QString &keyIdHex, bool authenticate, bool explicitlyConfirmed)
 {
@@ -2777,6 +2815,23 @@ void ChatController::makeOmemoDeviceTrustDecision(
         .then(this, [this, peer, authenticate, generation, request, manager] {
             if (request != m_omemoTrustDecisionRequestSerial
                 || generation != m_sessionGeneration || manager != m_atmManager) {
+                return;
+            }
+
+            const QString trustError = m_omemoTrustStorage
+                ? m_omemoTrustStorage->lastError()
+                : tr("The encrypted OMEMO trust store is unavailable");
+            if (m_omemoStorageFailed || !trustError.isEmpty()) {
+                m_omemoTrustDecisionLoading = false;
+                m_omemoStorageFailed = true;
+                m_omemoFailureReason = !trustError.isEmpty()
+                    ? trustError : tr("The encrypted OMEMO trust store reported a write failure");
+                if (m_client)
+                    m_client->setEncryptionExtension(nullptr);
+                setOmemoReady(false);
+                m_omemoDevicesStatus = tr("The trust decision could not be persisted; end-to-end messaging has been disabled");
+                emit omemoDevicesChanged();
+                setStatus(m_omemoDevicesStatus);
                 return;
             }
 

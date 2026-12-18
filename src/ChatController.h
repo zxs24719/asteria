@@ -301,6 +301,7 @@ private:
     void setConnecting(bool connecting);
     void setOmemoReady(bool ready);
     void clearOmemoDevices(const QString &status = QString());
+    void refreshOmemoDevicesIfSelected(const QString &peer);
     void refreshOmemoDeviceListSubscriptions();
     void disconnectFromServerAfterOmemoUnsubscribe(quint64 connectionRequest);
     void clearOmemoExtensions();

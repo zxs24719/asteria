@@ -1,10 +1,17 @@
+### P1C: Automatic OMEMO device refresh and trust-store failure handling
+
+- Connected QXmpp's device-added, device-changed, device-removed, devices-removed and trust-level-changed signals to a guarded refresh of the currently selected direct contact. Refreshes are queued onto the controller thread and suppressed while an existing device refresh or trust decision is in flight.
+- On transport loss, clearing the pending trust-decision flag now emits the device-state notification so the inspector's progress indicator cannot remain stuck.
+- After QXmpp ATM completes a trust decision, Asteria checks the encrypted trust store's last error. If the decision was not persisted, the encryption extension is removed, OMEMO readiness is cleared and direct messages remain blocked.
+- QXmpp build, Asteria build and all unit tests passed for the preceding manual-trust commit in workflow #50275007076. CI for this signal/persistence hardening is pending.
+
 ### P1C: Manual OMEMO identity-key authentication and distrust
 
 - Added explicit per-device **Authenticate** and **Distrust** controls to the device inspector. Both actions require a confirmation dialog; authentication additionally requires the user to confirm that the complete public IdentityKey has been compared through an independent authenticated channel.
 - The inspector labels the value accurately as the public IdentityKey encoded in hexadecimal. It does not invent an application-specific hash and call it an OMEMO fingerprint.
 - The controller strictly decodes and round-trips the selected hex value, confirms that the key still belongs to a currently listed device of the selected direct contact, then calls QXmpp ATM `makeTrustDecisions()` with that exact key ID. QXmpp updates the trust storage and handles trust messages to other authenticated endpoints.
 - Added unit tests for exact key decoding, uppercase hex, malformed/non-ASCII/odd-length input and oversized input.
-- The preceding queue-ordering/reconnect fix passed QXmpp build, Asteria build and all CTest tests in workflow #50272541280. CI for this new controller/UI/test change is pending. QR/SAS-based comparison and cross-client verification remain open.
+- The preceding queue-ordering/reconnect fix passed QXmpp build, Asteria build and all CTest tests in workflow #50272541280. The manual trust UI, controller code and identity-key decoder tests passed the same full CI sequence in workflow #50275007076. QR/SAS-based comparison and cross-client verification remain open.
 
 ### P1C: QXmpp OMEMO build foundation
 
