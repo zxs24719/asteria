@@ -93,7 +93,9 @@ if(ASTERIA_WITH_QXMPP_OMEMO)
         src/OmemoDataFile.cpp
         src/OmemoDataFile.h
         src/EncryptedOmemoStorage.cpp
-        src/EncryptedOmemoStorage.h)
+        src/EncryptedOmemoStorage.h
+        src/EncryptedOmemoTrustStorage.cpp
+        src/EncryptedOmemoTrustStorage.h)
     target_link_libraries(AsteriaXMPP PRIVATE QXmpp::Omemo)
     target_compile_definitions(AsteriaXMPP PRIVATE ASTERIA_WITH_QXMPP_OMEMO=1)
 else()

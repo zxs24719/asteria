@@ -15,6 +15,7 @@
 - The adapter opens an existing account-bound store before use, or starts with an empty in-memory snapshot for a new account. Every mutation writes an encrypted atomic replacement before publishing the new snapshot. Failed writes preserve the last committed state and invoke an optional error callback; QXmpp's storage API returns `QXmppTask<void>` without an error result, so the future client integration must connect this callback to a fail-closed encryption shutdown path.
 - Tests cover persisted identity/pre-key/device/session records across reopen, all removal paths and reset, cross-account/wrong-key rejection, and failed mutation preserving both disk and memory snapshots.
 - This adapter is not yet registered with `QXmppClient`. Master-key provisioning, durable trust/ATM storage and the client login/load/setup lifecycle remain prerequisites to enabling OMEMO.
+- CI run #50256856711 initially stopped at the first new adapter translation unit because the include was written as `QXmppPromise` while the installed QXmpp package exposes `QXmppPromise.h`. The include has been corrected in commit `71956345`; validation is pending in run #50257667775.
 
 ## 2026-12-18
 
