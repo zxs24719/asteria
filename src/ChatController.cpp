@@ -2927,7 +2927,7 @@ void ChatController::refreshOmemoDevices()
     m_omemoDevicesStatus = tr("Preparing the OMEMO device list for %1…").arg(peer);
     emit omemoDevicesChanged();
 
-    const auto isCurrentRequest = [this, peer, request, generation] {
+    const auto isCurrentRequest = [this, peer, request, generation, preparationToken] {
         return request == m_omemoDeviceRequestSerial
             && generation == m_sessionGeneration
             && peer == m_selectedPeer
