@@ -2945,13 +2945,13 @@ void ChatController::refreshOmemoDevices()
         flushQueuedMessages();
     };
 
-    const auto requestAndLoadDevices = [this, peer, isCurrentRequest, failRequest] {
+    const auto requestAndLoadDevices = [this, peer, preparationToken, isCurrentRequest, failRequest] {
         if (!isCurrentRequest())
             return;
         m_omemoDevicesStatus = tr("Requesting the OMEMO device list for %1…").arg(peer);
         emit omemoDevicesChanged();
         m_omemoManager->requestDeviceLists({peer}).then(
-            this, [this, peer, isCurrentRequest, failRequest](auto results) {
+            this, [this, peer, preparationToken, isCurrentRequest, failRequest](auto results) {
                 if (!isCurrentRequest())
                     return;
                 bool resultFound = false;
@@ -2971,7 +2971,7 @@ void ChatController::refreshOmemoDevices()
                     return;
                 }
                 m_omemoManager->buildMissingSessions({peer}).then(
-                    this, [this, peer, isCurrentRequest, failRequest] {
+                    this, [this, peer, preparationToken, isCurrentRequest, failRequest] {
                         if (!isCurrentRequest())
                             return;
                         m_omemoManager->devices({peer}).then(
