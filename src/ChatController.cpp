@@ -9,6 +9,9 @@
 #include "SecretStore.h"
 #include "OmemoMasterKeyStore.h"
 #if ASTERIA_WITH_QXMPP_OMEMO
+#include "OmemoIdentityKey.h"
+#endif
+#if ASTERIA_WITH_QXMPP_OMEMO
 #include "EncryptedOmemoStorage.h"
 #include "EncryptedOmemoTrustStorage.h"
 #endif
@@ -852,6 +855,8 @@ ChatController::ChatController(QObject *parent)
     });
     connect(m_client, &QXmppClient::disconnected, this, [this] {
         ++m_sessionGeneration;
+        ++m_omemoTrustDecisionRequestSerial;
+        m_omemoTrustDecisionLoading = false;
         for (const QString &jid : m_omemoDeviceListSubscriptionsInFlight)
             m_omemoDeviceListSubscriptionErrors.remove(jid);
         m_omemoDeviceListSubscriptionsInFlight.clear();
@@ -907,6 +912,8 @@ ChatController::ChatController(QObject *parent)
     });
     connect(m_client, &QXmppClient::error, this, [this](QXmppClient::Error error) {
         ++m_sessionGeneration;
+        ++m_omemoTrustDecisionRequestSerial;
+        m_omemoTrustDecisionLoading = false;
         for (const QString &jid : m_omemoDeviceListSubscriptionsInFlight)
             m_omemoDeviceListSubscriptionErrors.remove(jid);
         m_omemoDeviceListSubscriptionsInFlight.clear();
@@ -1103,6 +1110,8 @@ void ChatController::clearOmemoExtensions()
     m_omemoStorageFailed = false;
     m_omemoFailureReason.clear();
     setOmemoReady(false);
+    ++m_omemoTrustDecisionRequestSerial;
+    m_omemoTrustDecisionLoading = false;
     clearOmemoDevices(tr("OMEMO devices are unavailable until the protected engine is ready"));
     m_omemoDeviceListSubscriptions.clear();
     m_omemoDeviceListSubscriptionsInFlight.clear();
@@ -2696,6 +2705,102 @@ void ChatController::selectContact(const QString &jid)
     setSelectedIsRoom(m_joinedRooms.contains(bareJid));
 }
 
+void ChatController::makeOmemoDeviceTrustDecision(
+    const QString &peer, const QString &keyIdHex, bool authenticate, bool explicitlyConfirmed)
+{
+#if ASTERIA_WITH_QXMPP_OMEMO
+    if (!explicitlyConfirmed) {
+        setStatus(tr("Confirm the OMEMO device trust decision in the dialog first"));
+        return;
+    }
+    if (!m_client || !m_client->isConnected() || !m_omemoReady
+        || m_omemoStorageFailed || !m_omemoManager || !m_atmManager) {
+        setStatus(tr("The protected OMEMO engine is not ready for a trust decision"));
+        return;
+    }
+    if (peer.isEmpty() || peer != m_selectedPeer || m_selectedIsRoom || peer == m_ownJid) {
+        setStatus(tr("Select the same direct contact whose device key you are reviewing"));
+        return;
+    }
+    if (m_omemoTrustDecisionLoading) {
+        setStatus(tr("Another OMEMO trust decision is already being applied"));
+        return;
+    }
+
+    const auto decodedKey = Asteria::decodeOmemoIdentityKeyHex(keyIdHex);
+    if (!decodedKey) {
+        setStatus(tr("The selected OMEMO public IdentityKey is not valid hexadecimal"));
+        return;
+    }
+
+    QString currentTrustLevel;
+    bool keyIsCurrentlyListed = false;
+    for (const QVariant &entry : std::as_const(m_omemoDevices)) {
+        const QVariantMap device = entry.toMap();
+        if (device.value(QStringLiteral("keyId")).toString().compare(
+                keyIdHex, Qt::CaseInsensitive) == 0) {
+            keyIsCurrentlyListed = true;
+            currentTrustLevel = device.value(QStringLiteral("trustLevelCode")).toString();
+            break;
+        }
+    }
+    if (!keyIsCurrentlyListed) {
+        setStatus(tr("The selected public key is no longer in the current device list; refresh before changing trust"));
+        return;
+    }
+    if (authenticate && currentTrustLevel == QStringLiteral("Authenticated")) {
+        setStatus(tr("This OMEMO identity key is already authenticated"));
+        return;
+    }
+    if (!authenticate && currentTrustLevel == QStringLiteral("Manually distrusted")) {
+        setStatus(tr("This OMEMO identity key is already manually distrusted"));
+        return;
+    }
+
+    const QByteArray keyId = *decodedKey;
+    const QList<QByteArray> keysToAuthenticate =
+        authenticate ? QList<QByteArray>{keyId} : QList<QByteArray>{};
+    const QList<QByteArray> keysToDistrust =
+        authenticate ? QList<QByteArray>{} : QList<QByteArray>{keyId};
+    const quint64 generation = m_sessionGeneration;
+    const quint64 request = ++m_omemoTrustDecisionRequestSerial;
+    auto *manager = m_atmManager;
+
+    m_omemoTrustDecisionLoading = true;
+    m_omemoDevicesStatus = authenticate
+        ? tr("Authenticating the selected OMEMO identity key…")
+        : tr("Marking the selected OMEMO identity key as distrusted…");
+    emit omemoDevicesChanged();
+
+    manager->makeTrustDecisions(QStringLiteral("urn:xmpp:omemo:2"), peer,
+                                keysToAuthenticate, keysToDistrust)
+        .then(this, [this, peer, authenticate, generation, request, manager] {
+            if (request != m_omemoTrustDecisionRequestSerial
+                || generation != m_sessionGeneration || manager != m_atmManager) {
+                return;
+            }
+
+            m_omemoTrustDecisionLoading = false;
+            m_omemoDevicesStatus = authenticate
+                ? tr("The identity key was marked authenticated; refreshing device state…")
+                : tr("The identity key was marked manually distrusted; refreshing device state…");
+            emit omemoDevicesChanged();
+            setStatus(authenticate
+                ? tr("OMEMO identity key authenticated for %1").arg(peer)
+                : tr("OMEMO identity key distrusted for %1").arg(peer));
+
+            if (peer == m_selectedPeer)
+                refreshOmemoDevices();
+        });
+#else
+    Q_UNUSED(peer)
+    Q_UNUSED(keyIdHex)
+    Q_UNUSED(authenticate)
+    Q_UNUSED(explicitlyConfirmed)
+    setStatus(tr("This build does not include QXmpp OMEMO trust management"));
+#endif
+}
+
 void ChatController::refreshOmemoDevices()
 {
 #if ASTERIA_WITH_QXMPP_OMEMO
@@ -2771,24 +2876,31 @@ void ChatController::refreshOmemoDevices()
                                 rows.reserve(devices.size());
                                 for (const auto &device : devices) {
                                     QString trust;
+                                    QString trustLevelCode;
                                     switch (device.trustLevel()) {
                                     case QXmpp::TrustLevel::Undecided:
                                         trust = tr("Undecided");
+                                        trustLevelCode = QStringLiteral("Undecided");
                                         break;
                                     case QXmpp::TrustLevel::AutomaticallyDistrusted:
                                         trust = tr("Automatically distrusted");
+                                        trustLevelCode = QStringLiteral("Automatically distrusted");
                                         break;
                                     case QXmpp::TrustLevel::ManuallyDistrusted:
                                         trust = tr("Manually distrusted");
+                                        trustLevelCode = QStringLiteral("Manually distrusted");
                                         break;
                                     case QXmpp::TrustLevel::AutomaticallyTrusted:
                                         trust = tr("Automatically trusted");
+                                        trustLevelCode = QStringLiteral("Automatically trusted");
                                         break;
                                     case QXmpp::TrustLevel::ManuallyTrusted:
                                         trust = tr("Manually trusted");
+                                        trustLevelCode = QStringLiteral("Manually trusted");
                                         break;
                                     case QXmpp::TrustLevel::Authenticated:
                                         trust = tr("Authenticated");
+                                        trustLevelCode = QStringLiteral("Authenticated");
                                         break;
                                     default:
                                         trust = tr("Unknown trust level");
@@ -2803,7 +2915,8 @@ void ChatController::refreshOmemoDevices()
                                          keyId.isEmpty()
                                              ? tr("Not available")
                                              : QString::fromLatin1(keyId.toHex())},
-                                        {QStringLiteral("trustLevel"), trust}
+                                        {QStringLiteral("trustLevel"), trust},
+                                        {QStringLiteral("trustLevelCode"), trustLevelCode}
                                     });
                                 }
                                 m_omemoDevices = std::move(rows);

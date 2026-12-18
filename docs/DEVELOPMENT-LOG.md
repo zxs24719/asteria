@@ -1,3 +1,11 @@
+### P1C: Manual OMEMO identity-key authentication and distrust
+
+- Added explicit per-device **Authenticate** and **Distrust** controls to the device inspector. Both actions require a confirmation dialog; authentication additionally requires the user to confirm that the complete public IdentityKey has been compared through an independent authenticated channel.
+- The inspector labels the value accurately as the public IdentityKey encoded in hexadecimal. It does not invent an application-specific hash and call it an OMEMO fingerprint.
+- The controller strictly decodes and round-trips the selected hex value, confirms that the key still belongs to a currently listed device of the selected direct contact, then calls QXmpp ATM `makeTrustDecisions()` with that exact key ID. QXmpp updates the trust storage and handles trust messages to other authenticated endpoints.
+- Added unit tests for exact key decoding, uppercase hex, malformed/non-ASCII/odd-length input and oversized input.
+- The preceding queue-ordering/reconnect fix passed QXmpp build, Asteria build and all CTest tests in workflow #50272541280. CI for this new controller/UI/test change is pending. QR/SAS-based comparison and cross-client verification remain open.
+
 ### P1C: QXmpp OMEMO build foundation
 
 - CI builds QXmpp 1.17.2 with OpenSSL encryption and its optional OMEMO module, discovers the separately installed QXmppOmemoQt6 package, links QXmpp::Omemo, compiles Asteria and passes the full CTest suite in workflow #50251986169.
@@ -32,7 +40,7 @@
 - The device-inspection panel can initiate a PEP subscription while a direct message is already waiting for that peer. Its success callback now wakes the durable queue; failures also wake it so waiting messages receive the stored per-contact error instead of remaining stuck.
 - On transport disconnect or XMPP connection error, in-flight subscription flags are cleared and their transient error entries removed. A later roster refresh can safely retry subscriptions whose callbacks belonged to the previous connection generation.
 - If a message cannot be durably returned to `Queued` while device discovery is pending, the UI now marks it `Failed` rather than leaving a misleading `Sending` state. No network send is attempted.
-- Build and unit-test validation is pending.
+- QXmpp build, Asteria build and the full CTest suite passed in workflow #50272541280.
 
 ### P1C: Gate direct sends on recipient device-list readiness
 

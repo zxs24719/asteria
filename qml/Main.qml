@@ -17,6 +17,9 @@ ApplicationWindow {
     property url pendingUploadFile: ""
     property url pendingDownloadUrl: ""
     property string pendingKickNickname: ""
+    property string pendingOmemoDevicePeer: ""
+    property string pendingOmemoDeviceKeyId: ""
+    property string pendingOmemoTrustAction: ""
     property string activeInvitationRoom: ""
     visible: true
     title: qsTr("Asteria XMPP")
@@ -1984,7 +1987,7 @@ ApplicationWindow {
             }
             BusyIndicator {
                 Layout.alignment: Qt.AlignHCenter
-                running: chat.omemoDevicesLoading
+                running: chat.omemoDevicesLoading || chat.omemoTrustDecisionLoading
                 visible: running
             }
             ListView {
@@ -2009,12 +2012,39 @@ ApplicationWindow {
                         }
                         Label {
                             Layout.fillWidth: true
-                            text: qsTr("Public key ID: %1").arg(modelData.keyId)
+                            text: qsTr("Public IdentityKey (hex): %1").arg(modelData.keyId)
                             color: window.muted
                             font.family: "monospace"
                             font.pixelSize: 10
                             wrapMode: Text.WrapAnywhere
                             selectByMouse: true
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Button {
+                                text: qsTr("Authenticate")
+                                enabled: chat.connected && chat.omemoReady
+                                         && !chat.omemoTrustDecisionLoading
+                                         && modelData.trustLevelCode !== "Authenticated"
+                                onClicked: {
+                                    window.pendingOmemoDevicePeer = chat.selectedPeer
+                                    window.pendingOmemoDeviceKeyId = modelData.keyId
+                                    window.pendingOmemoTrustAction = "authenticate"
+                                    omemoTrustDecisionDialog.open()
+                                }
+                            }
+                            Button {
+                                text: qsTr("Distrust")
+                                enabled: chat.connected && chat.omemoReady
+                                         && !chat.omemoTrustDecisionLoading
+                                         && modelData.trustLevelCode !== "Manually distrusted"
+                                onClicked: {
+                                    window.pendingOmemoDevicePeer = chat.selectedPeer
+                                    window.pendingOmemoDeviceKeyId = modelData.keyId
+                                    window.pendingOmemoTrustAction = "distrust"
+                                    omemoTrustDecisionDialog.open()
+                                }
+                            }
                         }
                     }
                 }
@@ -2038,6 +2068,93 @@ ApplicationWindow {
                     text: qsTr("Refresh device list")
                     enabled: chat.connected && chat.omemoReady && !chat.omemoDevicesLoading
                     onClicked: chat.refreshOmemoDevices()
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: omemoTrustDecisionDialog
+        title: qsTr("OMEMO identity key decision")
+        modal: true
+        standardButtons: Dialog.NoButton
+        width: Math.min(window.width - 40, 560)
+        onOpened: independentVerificationCheck.checked = false
+
+        contentItem: ColumnLayout {
+            spacing: 12
+            Label {
+                Layout.fillWidth: true
+                text: window.pendingOmemoTrustAction === "authenticate"
+                    ? qsTr("Only authenticate this device after independently verifying that the complete public IdentityKey below matches the contact's key through a separate authenticated channel.")
+                    : qsTr("This marks the selected identity key as manually distrusted. QXmpp will exclude it from future OMEMO encryption decisions according to its trust policy.")
+                color: window.ink
+                wrapMode: Text.WordWrap
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Contact: %1").arg(window.pendingOmemoDevicePeer)
+                color: window.muted
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Public IdentityKey (hex):")
+                color: window.muted
+            }
+            Label {
+                Layout.fillWidth: true
+                text: window.pendingOmemoDeviceKeyId
+                color: window.ink
+                font.family: "monospace"
+                font.pixelSize: 10
+                wrapMode: Text.WrapAnywhere
+                selectByMouse: true
+            }
+            CheckBox {
+                id: independentVerificationCheck
+                Layout.fillWidth: true
+                visible: window.pendingOmemoTrustAction === "authenticate"
+                text: qsTr("The complete key matches.")
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: window.pendingOmemoTrustAction === "authenticate"
+                text: qsTr("Compare every character with the contact through an independent authenticated channel. Do not rely on the device label or an automatic trust level.")
+                color: window.muted
+                wrapMode: Text.WordWrap
+                font.pixelSize: 11
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("This is the exact public IdentityKey encoded as hexadecimal, not a locally invented hash fingerprint.")
+                color: window.muted
+                wrapMode: Text.WordWrap
+                font.pixelSize: 11
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Button {
+                    text: qsTr("Cancel")
+                    onClicked: omemoTrustDecisionDialog.close()
+                }
+                Button {
+                    text: window.pendingOmemoTrustAction === "authenticate"
+                        ? qsTr("Confirm authentication")
+                        : qsTr("Confirm distrust")
+                    enabled: !chat.omemoTrustDecisionLoading
+                             && window.pendingOmemoDevicePeer.length > 0
+                             && window.pendingOmemoDeviceKeyId.length > 0
+                             && (window.pendingOmemoTrustAction !== "authenticate"
+                                 || independentVerificationCheck.checked)
+                    onClicked: {
+                        chat.makeOmemoDeviceTrustDecision(
+                            window.pendingOmemoDevicePeer,
+                            window.pendingOmemoDeviceKeyId,
+                            window.pendingOmemoTrustAction === "authenticate",
+                            true)
+                        omemoTrustDecisionDialog.close()
+                    }
                 }
             }
         }

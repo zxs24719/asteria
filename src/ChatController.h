@@ -48,6 +48,7 @@ class ChatController final : public QObject
     Q_PROPERTY(QVariantList omemoDevices READ omemoDevices NOTIFY omemoDevicesChanged)
     Q_PROPERTY(bool omemoDevicesLoading READ omemoDevicesLoading NOTIFY omemoDevicesChanged)
     Q_PROPERTY(QString omemoDevicesStatus READ omemoDevicesStatus NOTIFY omemoDevicesChanged)
+    Q_PROPERTY(bool omemoTrustDecisionLoading READ omemoTrustDecisionLoading NOTIFY omemoDevicesChanged)
     Q_PROPERTY(bool automaticReconnectEnabled READ automaticReconnectEnabled NOTIFY automaticReconnectEnabledChanged)
     Q_PROPERTY(bool historyLoading READ historyLoading NOTIFY historyLoadingChanged)
     Q_PROPERTY(bool historyHasMore READ historyHasMore NOTIFY historyHasMoreChanged)
@@ -110,6 +111,7 @@ public:
     QVariantList omemoDevices() const { return m_omemoDevices; }
     bool omemoDevicesLoading() const { return m_omemoDevicesLoading; }
     QString omemoDevicesStatus() const { return m_omemoDevicesStatus; }
+    bool omemoTrustDecisionLoading() const { return m_omemoTrustDecisionLoading; }
     bool historyLoading() const { return m_historyLoading; }
     bool historyHasMore() const { return m_historyHasMore; }
     bool historySearchActive() const { return m_historySearchActive; }
@@ -174,6 +176,8 @@ public:
                                     const QString &vaultPassphraseConfirmation = QString());
     Q_INVOKABLE void setAutomaticReconnectEnabled(bool enabled);
     Q_INVOKABLE void refreshOmemoDevices();
+    Q_INVOKABLE void makeOmemoDeviceTrustDecision(const QString &peer, const QString &keyIdHex,
+                                                 bool authenticate, bool explicitlyConfirmed);
     Q_INVOKABLE void disconnectAccount();
     Q_INVOKABLE void selectContact(const QString &jid);
     Q_INVOKABLE bool isKnownRoomJid(const QString &jid) const;
@@ -346,7 +350,9 @@ private:
     QVariantList m_omemoDevices;
     QString m_omemoDevicesStatus;
     quint64 m_omemoDeviceRequestSerial = 0;
+    quint64 m_omemoTrustDecisionRequestSerial = 0;
     bool m_omemoDevicesLoading = false;
+    bool m_omemoTrustDecisionLoading = false;
     QNetworkAccessManager *m_networkAccessManager = nullptr;
     QNetworkInformation *m_networkInformation = nullptr;
     QNetworkReply *m_activeDownload = nullptr;
