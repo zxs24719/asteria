@@ -2975,7 +2975,7 @@ void ChatController::refreshOmemoDevices()
                         if (!isCurrentRequest())
                             return;
                         m_omemoManager->devices({peer}).then(
-                            this, [this, peer, isCurrentRequest, failRequest](auto devices) {
+                            this, [this, peer, preparationToken, isCurrentRequest, failRequest](auto devices) {
                                 if (!isCurrentRequest())
                                     return;
                                 const QString dataError = m_omemoStorage
