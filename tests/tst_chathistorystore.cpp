@@ -926,6 +926,8 @@ private slots:
         const QString path = databasePath(directory);
         QString error;
 
+        const QString incomingFailure =
+            QStringLiteral("This message arrived as OMEMO ciphertext, but this device could not decrypt it.");
         {
             ChatHistoryStore store;
             QVERIFY2(store.open(path, &error), qPrintable(error));
@@ -936,6 +938,19 @@ private slots:
             failed.failureReason = QStringLiteral("remote-server-timeout");
             QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), failed, &error),
                      qPrintable(error));
+
+            ChatMessage undecryptable = sampleMessage(
+                QStringLiteral("incoming-undecryptable"),
+                QStringLiteral("This message is encrypted with OMEMO but could not be decrypted"),
+                QDateTime::currentDateTimeUtc().addSecs(1));
+            undecryptable.from = QStringLiteral("bob@example.org/mobile");
+            undecryptable.to = QStringLiteral("alice@example.org");
+            undecryptable.outgoing = false;
+            undecryptable.status = ChatMessageStatus::Received;
+            undecryptable.outOfBandUrl.clear();
+            undecryptable.failureReason = incomingFailure;
+            QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), undecryptable, &error),
+                     qPrintable(error));
         }
 
         ChatHistoryStore reopened;
@@ -943,8 +958,11 @@ private slots:
         auto messages = reopened.loadMessages(QStringLiteral("me@example.org"),
                                               QStringLiteral("bob@example.org"), 50, &error);
         QVERIFY2(error.isEmpty(), qPrintable(error));
-        QCOMPARE(messages.size(), 1);
-        QCOMPARE(messages.constFirst().failureReason, QStringLiteral("remote-server-timeout"));
+        QCOMPARE(messages.size(), 2);
+        QCOMPARE(messages.at(0).failureReason, QStringLiteral("remote-server-timeout"));
+        QCOMPARE(messages.at(1).failureReason, incomingFailure);
+        QCOMPARE(messages.at(1).status, ChatMessageStatus::Received);
+        QVERIFY(!messages.at(1).outgoing);
 
         ChatMessage retried;
         QVERIFY2(reopened.requeueFailedMessage(QStringLiteral("me@example.org"),
@@ -955,8 +973,10 @@ private slots:
         messages = reopened.loadMessages(QStringLiteral("me@example.org"),
                                          QStringLiteral("bob@example.org"), 50, &error);
         QVERIFY2(error.isEmpty(), qPrintable(error));
-        QVERIFY(messages.constFirst().failureReason.isEmpty());
-        QCOMPARE(messages.constFirst().status, ChatMessageStatus::Queued);
+        QCOMPARE(messages.size(), 2);
+        QVERIFY(messages.at(0).failureReason.isEmpty());
+        QCOMPARE(messages.at(0).status, ChatMessageStatus::Queued);
+        QCOMPARE(messages.at(1).failureReason, incomingFailure);
     }
 
     void importsVersionOneHistoryWithoutFailureReason()

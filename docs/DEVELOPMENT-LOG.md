@@ -1,9 +1,16 @@
+### P1C: Recipient OMEMO readiness gate and incoming decryption-failure state
+
+- Strengthened the one-to-one send gate for every recipient, not only contacts needing a manual PEP subscription. Asteria explicitly checks the per-JID device-list request result, runs QXmpp `buildMissingSessions()`, checks both encrypted stores and confirms a non-empty local device list before releasing any queued direct message to `sendSensitive()`.
+- Added a per-contact readiness state machine with monotonic request tokens. It suppresses duplicate preparation, records explicit failures, and rejects stale callbacks after a device/trust change, manual retry, account reset or transport loss. Unit tests cover start-once semantics, completion/failure, bounded errors, invalidation and reset.
+- Full CI for the recipient-readiness state machine passed in workflow #50284871890: QXmpp 1.17.2 build, CMake configure, Asteria build and all CTest tests.
+- QXmpp removes its OMEMO element after successful decryption and retains it for a non-decryptable ciphertext. The current change uses that distinction (and ignores empty session-initiation payloads) to persist an explicit incoming decryption-failure reason, suppress displayed markers for undecryptable messages, and show the failure in the chat bubble. History regression coverage verifies that an incoming decryption-failure reason survives restart and is unaffected by retrying a separate outgoing message. CI for this receiver/UI change is pending.
+
 ### P1C: Automatic OMEMO device refresh and trust-store failure handling
 
 - Connected QXmpp's device-added, device-changed, device-removed, devices-removed and trust-level-changed signals to a guarded refresh of the currently selected direct contact. Refreshes are queued onto the controller thread and suppressed while an existing device refresh or trust decision is in flight.
 - On transport loss, clearing the pending trust-decision flag now emits the device-state notification so the inspector's progress indicator cannot remain stuck.
 - After QXmpp ATM completes a trust decision, Asteria checks the encrypted trust store's last error. If the decision was not persisted, the encryption extension is removed, OMEMO readiness is cleared and direct messages remain blocked.
-- QXmpp build, Asteria build and all unit tests passed for the preceding manual-trust commit in workflow #50275007076. CI for this signal/persistence hardening is pending.
+- QXmpp build, Asteria build and all unit tests passed for the preceding manual-trust commit in workflow #50275007076. QXmpp build, Asteria build and CTest passed for this signal/persistence hardening in workflow #50276591091.
 
 ### P1C: Manual OMEMO identity-key authentication and distrust
 

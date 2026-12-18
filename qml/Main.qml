@@ -674,13 +674,13 @@ ApplicationWindow {
                                     onClicked: chat.retryMessage(messageId)
                                 }
                                 Label {
-                                    visible: outgoing && messageStatus === "failed" && failureReason.length > 0
+                                    visible: failureReason.length > 0 && (!outgoing || messageStatus === "failed")
                                     Layout.fillWidth: true
                                     text: failureReason
                                     wrapMode: Text.WordWrap
                                     maximumLineCount: 4
                                     elide: Text.ElideRight
-                                    color: "#ffe3e3"
+                                    color: outgoing ? "#ffe3e3" : "#9a3412"
                                     font.pixelSize: 11
                                 }
                                 Button {

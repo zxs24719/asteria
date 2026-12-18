@@ -4778,7 +4778,11 @@ QString messageBodyWithOutOfBandUrl(const QXmppMessage &message)
 
 void ChatController::appendArchivedMessage(const QXmppMessage &message, const QString &peer)
 {
-    const QString body = messageBodyWithOutOfBandUrl(message);
+    const auto omemoElement = message.omemoElement();
+    const bool undecryptableOmemo = omemoElement.has_value() && !omemoElement->payload().isEmpty();
+    QString body = messageBodyWithOutOfBandUrl(message);
+    if (body.isEmpty() && undecryptableOmemo)
+        body = tr("Encrypted message could not be decrypted on this device");
     if (body.isEmpty())
         return;
 
@@ -4788,9 +4792,13 @@ void ChatController::appendArchivedMessage(const QXmppMessage &message, const QS
            : (message.stanzaIds().isEmpty() ? QString() : message.stanzaIds().constFirst().id));
     const QDateTime timestamp = message.stamp().isValid()
         ? message.stamp() : QDateTime::currentDateTimeUtc();
-    appendMessage({message.from(), message.to(), body, stableId,
-                       timestamp, message.from().section(u'/', 0, 0) == m_ownJid,
-                       false, true, peer, message.outOfBandUrl()});
+    ChatMessage archived {message.from(), message.to(), body, stableId,
+                          timestamp, message.from().section(u'/', 0, 0) == m_ownJid,
+                          false, true, peer, message.outOfBandUrl()};
+    if (undecryptableOmemo) {
+        archived.failureReason = tr("This message arrived as OMEMO ciphertext, but this device could not decrypt it. The original content is unavailable.");
+    }
+    appendMessage(std::move(archived));
 }
 
 void ChatController::handleIncomingMessage(const QXmppMessage &message)
@@ -4813,7 +4821,11 @@ void ChatController::handleIncomingMessage(const QXmppMessage &message)
         return;
     }
 
-    const QString body = messageBodyWithOutOfBandUrl(message);
+    const auto omemoElement = message.omemoElement();
+    const bool undecryptableOmemo = omemoElement.has_value() && !omemoElement->payload().isEmpty();
+    QString body = messageBodyWithOutOfBandUrl(message);
+    if (body.isEmpty() && undecryptableOmemo)
+        body = tr("Encrypted message could not be decrypted on this device");
     if (body.isEmpty())
         return;
 
@@ -4844,7 +4856,11 @@ void ChatController::handleIncomingMessage(const QXmppMessage &message)
                           timestamp, outgoing, false, false, conversationJid,
                           message.outOfBandUrl()};
     incoming.markerId = message.id();
-    incoming.markable = message.isMarkable() && !outgoing && !isRoomMessage
+    if (undecryptableOmemo) {
+        incoming.failureReason = tr("This message arrived as OMEMO ciphertext, but this device could not decrypt it. The original content is unavailable.");
+    }
+    incoming.markable = !undecryptableOmemo && message.isMarkable()
+        && !outgoing && !isRoomMessage
         && !stableId.isEmpty() && !incoming.markerId.isEmpty();
     appendMessage(std::move(incoming));
 }
@@ -4904,7 +4920,11 @@ void ChatController::markMessageDisplayed(const QString &senderJid,
 void ChatController::handleRoomMessage(const QString &roomJid, const QXmppMessage &message)
 {
 #if ASTERIA_WITH_QXMPP
-    const QString body = messageBodyWithOutOfBandUrl(message);
+    const auto omemoElement = message.omemoElement();
+    const bool undecryptableOmemo = omemoElement.has_value() && !omemoElement->payload().isEmpty();
+    QString body = messageBodyWithOutOfBandUrl(message);
+    if (body.isEmpty() && undecryptableOmemo)
+        body = tr("Encrypted message could not be decrypted on this device");
     if (body.isEmpty())
         return;
 
@@ -4917,9 +4937,13 @@ void ChatController::handleRoomMessage(const QString &roomJid, const QXmppMessag
     const QDateTime timestamp = message.stamp().isValid()
         ? message.stamp() : QDateTime::currentDateTimeUtc();
 
-    appendMessage({message.from(), message.to(), body, stableId,
-                       timestamp, outgoing, false, false, roomJid,
-                       message.outOfBandUrl()});
+    ChatMessage roomMessage {message.from(), message.to(), body, stableId,
+                              timestamp, outgoing, false, false, roomJid,
+                              message.outOfBandUrl()};
+    if (undecryptableOmemo) {
+        roomMessage.failureReason = tr("This message arrived as OMEMO ciphertext, but this device could not decrypt it. The original content is unavailable.");
+    }
+    appendMessage(std::move(roomMessage));
 #else
     Q_UNUSED(roomJid)
     Q_UNUSED(message)
