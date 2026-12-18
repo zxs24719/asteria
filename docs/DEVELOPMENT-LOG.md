@@ -2,7 +2,7 @@
 
 - Pure chat-state stanzas now carry XEP-0334 `no-store` and `no-permanent-store` processing hints so servers should not retain transient typing notifications as conversation history.
 - Incoming chat-state-only frames are consumed before history storage, but a stanza with an EME fallback body is not discarded: it continues into the OMEMO decryption-failure path even when it also contains a chat-state element.
-- The local transition policy and direct-chat UI were merged in commit `f0a0e6b`; the hint/fallback hardening is in this follow-up. Full build and CTest validation is pending.
+- The local transition policy and direct-chat UI were merged in commit `f0a0e6b`; the hint/fallback hardening is in commit `1995d0e`. Workflow #50291740894 passed QXmpp 1.17.2 build, CMake configure, Asteria compilation and all CTest targets.
 
 ### P1C: Surface per-conversation OMEMO readiness
 
