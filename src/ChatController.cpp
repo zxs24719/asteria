@@ -820,6 +820,7 @@ ChatController::ChatController(QObject *parent)
                                 return;
                             }
                             setOmemoReady(true);
+                            refreshOmemoDeviceListSubscriptions();
                             setStatus(tr("Connected · OMEMO engine ready"));
                             flushQueuedMessages();
                         });
@@ -841,6 +842,7 @@ ChatController::ChatController(QObject *parent)
             return;
         }
         setOmemoReady(true);
+        refreshOmemoDeviceListSubscriptions();
         setStatus(tr("Connected · OMEMO engine ready"));
         flushQueuedMessages();
 #else
@@ -1723,7 +1725,7 @@ void ChatController::connectAccount(const QString &jid, const QString &password,
         connect(m_client, &QXmppClient::disconnected, this,
                 [prepareAndConnect] { prepareAndConnect(); },
                 Qt::SingleShotConnection);
-        m_client->disconnectFromServer();
+        disconnectFromServerAfterOmemoUnsubscribe(connectionRequest);
     }
 #else
     Q_UNUSED(password)
@@ -2378,15 +2380,98 @@ void ChatController::refuseSubscriptionRequest(const QString &jid)
 #endif
 }
 
+void ChatController::disconnectFromServerAfterOmemoUnsubscribe(quint64 connectionRequest)
+{
+    if (connectionRequest != m_accountConnectionRequest || !m_client)
+        return;
+
+#if ASTERIA_WITH_QXMPP_OMEMO
+    if (m_client->isConnected() && m_omemoManager) {
+        setStatus(tr("Unsubscribing from OMEMO device lists before disconnecting…"));
+        m_omemoManager->unsubscribeFromDeviceLists().then(
+            this, [this, connectionRequest](auto results) {
+                if (connectionRequest != m_accountConnectionRequest || !m_client)
+                    return;
+
+                qsizetype failures = 0;
+                QString firstError;
+                for (const auto &entry : results) {
+                    if (const auto *error = std::get_if<QXmppError>(&entry.result)) {
+                        ++failures;
+                        if (firstError.isEmpty())
+                            firstError = error->description;
+                    }
+                }
+                if (failures > 0) {
+                    setStatus(tr("Could not unsubscribe from %1 OMEMO device list(s): %2")
+                                  .arg(failures).arg(firstError));
+                }
+                m_client->disconnectFromServer();
+            });
+        return;
+    }
+#endif
+
+    m_client->disconnectFromServer();
+}
+
 void ChatController::disconnectAccount()
 {
     ++m_sessionGeneration;
     clearOmemoDevices(tr("Disconnected; reconnect to inspect OMEMO devices"));
-    ++m_accountConnectionRequest;
+    const quint64 connectionRequest = ++m_accountConnectionRequest;
     clearPendingAccountPassword();
+    setOmemoReady(false);
 #if ASTERIA_WITH_QXMPP
-    if (m_client)
-        m_client->disconnectFromServer();
+    disconnectFromServerAfterOmemoUnsubscribe(connectionRequest);
+#endif
+}
+
+void ChatController::refreshOmemoDeviceListSubscriptions()
+{
+#if ASTERIA_WITH_QXMPP_OMEMO
+    if (!m_client || !m_client->isConnected() || !m_omemoManager
+        || !m_omemoReady || m_omemoStorageFailed
+        || !m_rosterManager || !m_rosterManager->isRosterReceived()) {
+        return;
+    }
+
+    QStringList jids;
+    for (const QString &jid : m_rosterManager->getRosterBareJids()) {
+        if (jid.isEmpty() || jid == m_ownJid || m_knownRoomJids.contains(jid))
+            continue;
+        const QString subscription = m_contactSubscriptions.value(jid).toString();
+        if (subscription != QStringLiteral("to")
+            && subscription != QStringLiteral("both")) {
+            jids.append(jid);
+        }
+    }
+    jids.removeDuplicates();
+    if (jids.isEmpty())
+        return;
+
+    const quint64 generation = m_sessionGeneration;
+    m_omemoManager->subscribeToDeviceLists(jids).then(
+        this, [this, generation](auto results) {
+            if (generation != m_sessionGeneration
+                || !m_client || !m_client->isConnected()
+                || !m_omemoManager || m_omemoStorageFailed) {
+                return;
+            }
+            qsizetype failures = 0;
+            QString firstError;
+            for (const auto &entry : results) {
+                if (const auto *error = std::get_if<QXmppError>(&entry.result)) {
+                    ++failures;
+                    if (firstError.isEmpty())
+                        firstError = error->description;
+                }
+            }
+            if (failures > 0) {
+                setStatus(tr("OMEMO device-list subscription failed for %1 contact(s): %2")
+                              .arg(failures).arg(firstError));
+            }
+        });
 #endif
 }
 
@@ -2409,6 +2494,7 @@ void ChatController::refreshRoster()
     }
     refreshAllContactPresence();
     refreshContactSubscriptions();
+    refreshOmemoDeviceListSubscriptions();
     if (m_selectedPeer.isEmpty() && !m_contacts.isEmpty())
         selectContact(m_contacts.constFirst());
     setStatus(tr("Connected · %1 contacts").arg(m_contacts.size()));
@@ -2596,7 +2682,7 @@ void ChatController::refreshOmemoDevices()
     const quint64 generation = m_sessionGeneration;
     m_omemoDevices.clear();
     m_omemoDevicesLoading = true;
-    m_omemoDevicesStatus = tr("Requesting the OMEMO device list for %1…").arg(peer);
+    m_omemoDevicesStatus = tr("Preparing the OMEMO device list for %1…").arg(peer);
     emit omemoDevicesChanged();
 
     const auto isCurrentRequest = [this, peer, request, generation] {
@@ -2605,75 +2691,127 @@ void ChatController::refreshOmemoDevices()
             && peer == m_selectedPeer
             && m_omemoManager && m_client && m_client->isConnected();
     };
+    const auto failRequest = [this, isCurrentRequest](const QString &message) {
+        if (!isCurrentRequest())
+            return;
+        m_omemoDevices.clear();
+        m_omemoDevicesLoading = false;
+        m_omemoDevicesStatus = message;
+        emit omemoDevicesChanged();
+    };
 
-    // Request the current list first. QXmpp stores the result locally; sessions
-    // are then built before asking for devices with their associated key IDs.
-    m_omemoManager->requestDeviceLists({peer}).then(
-        this, [this, peer, isCurrentRequest](auto result) {
-            Q_UNUSED(result)
+    const auto requestAndLoadDevices = [this, peer, isCurrentRequest, failRequest] {
+        if (!isCurrentRequest())
+            return;
+        m_omemoDevicesStatus = tr("Requesting the OMEMO device list for %1…").arg(peer);
+        emit omemoDevicesChanged();
+        m_omemoManager->requestDeviceLists({peer}).then(
+            this, [this, peer, isCurrentRequest, failRequest](auto results) {
+                if (!isCurrentRequest())
+                    return;
+                bool resultFound = false;
+                for (const auto &entry : results) {
+                    if (entry.jid != peer)
+                        continue;
+                    resultFound = true;
+                    if (const auto *error = std::get_if<QXmppError>(&entry.result)) {
+                        failRequest(tr("Could not retrieve the device list: %1")
+                                        .arg(error->description));
+                        return;
+                    }
+                    break;
+                }
+                if (!resultFound) {
+                    failRequest(tr("The server returned no result for this device-list request"));
+                    return;
+                }
+                m_omemoManager->buildMissingSessions({peer}).then(
+                    this, [this, peer, isCurrentRequest, failRequest] {
+                        if (!isCurrentRequest())
+                            return;
+                        m_omemoManager->devices({peer}).then(
+                            this, [this, peer, isCurrentRequest, failRequest](auto devices) {
+                                if (!isCurrentRequest())
+                                    return;
+                                QVariantList rows;
+                                rows.reserve(devices.size());
+                                for (const auto &device : devices) {
+                                    QString trust;
+                                    switch (device.trustLevel()) {
+                                    case QXmpp::TrustLevel::Undecided:
+                                        trust = tr("Undecided");
+                                        break;
+                                    case QXmpp::TrustLevel::AutomaticallyDistrusted:
+                                        trust = tr("Automatically distrusted");
+                                        break;
+                                    case QXmpp::TrustLevel::ManuallyDistrusted:
+                                        trust = tr("Manually distrusted");
+                                        break;
+                                    case QXmpp::TrustLevel::AutomaticallyTrusted:
+                                        trust = tr("Automatically trusted");
+                                        break;
+                                    case QXmpp::TrustLevel::ManuallyTrusted:
+                                        trust = tr("Manually trusted");
+                                        break;
+                                    case QXmpp::TrustLevel::Authenticated:
+                                        trust = tr("Authenticated");
+                                        break;
+                                    default:
+                                        trust = tr("Unknown trust level");
+                                        break;
+                                    }
+                                    const QByteArray keyId = device.keyId();
+                                    rows.append(QVariantMap{
+                                        {QStringLiteral("label"),
+                                         device.label().isEmpty()
+                                             ? tr("Unnamed device") : device.label()},
+                                        {QStringLiteral("keyId"),
+                                         keyId.isEmpty()
+                                             ? tr("Not available")
+                                             : QString::fromLatin1(keyId.toHex())},
+                                        {QStringLiteral("trustLevel"), trust}
+                                    });
+                                }
+                                m_omemoDevices = std::move(rows);
+                                m_omemoDevicesLoading = false;
+                                m_omemoDevicesStatus = devices.isEmpty()
+                                    ? tr("The server returned an empty OMEMO device list")
+                                    : tr("Showing %1 locally known OMEMO device(s)")
+                                          .arg(devices.size());
+                                emit omemoDevicesChanged();
+                            });
+                    });
+            });
+    };
+
+    const QString subscription = m_contactSubscriptions.value(peer).toString();
+    if (subscription == QStringLiteral("to")
+        || subscription == QStringLiteral("both")) {
+        requestAndLoadDevices();
+        return;
+    }
+
+    m_omemoManager->subscribeToDeviceLists({peer}).then(
+        this, [peer, isCurrentRequest, failRequest, requestAndLoadDevices](auto results) {
             if (!isCurrentRequest())
                 return;
-
-            m_omemoManager->buildMissingSessions({peer}).then(
-                this, [this, peer, isCurrentRequest] {
-                    if (!isCurrentRequest())
-                        return;
-
-                    m_omemoManager->devices({peer}).then(
-                        this, [this, peer, isCurrentRequest](auto devices) {
-                            if (!isCurrentRequest())
-                                return;
-
-                            QVariantList rows;
-                            rows.reserve(devices.size());
-                            for (const auto &device : devices) {
-                                QString trust;
-                                switch (device.trustLevel()) {
-                                case QXmpp::TrustLevel::Undecided:
-                                    trust = tr("Undecided");
-                                    break;
-                                case QXmpp::TrustLevel::AutomaticallyDistrusted:
-                                    trust = tr("Automatically distrusted");
-                                    break;
-                                case QXmpp::TrustLevel::ManuallyDistrusted:
-                                    trust = tr("Manually distrusted");
-                                    break;
-                                case QXmpp::TrustLevel::AutomaticallyTrusted:
-                                    trust = tr("Automatically trusted");
-                                    break;
-                                case QXmpp::TrustLevel::ManuallyTrusted:
-                                    trust = tr("Manually trusted");
-                                    break;
-                                case QXmpp::TrustLevel::Authenticated:
-                                    trust = tr("Authenticated");
-                                    break;
-                                default:
-                                    trust = tr("Unknown trust level");
-                                    break;
-                                }
-
-                                const QByteArray keyId = device.keyId();
-                                rows.append(QVariantMap{
-                                    {QStringLiteral("label"),
-                                     device.label().isEmpty()
-                                         ? tr("Unnamed device") : device.label()},
-                                    {QStringLiteral("keyId"),
-                                     keyId.isEmpty()
-                                         ? tr("Not available")
-                                         : QString::fromLatin1(keyId.toHex())},
-                                    {QStringLiteral("trustLevel"), trust}
-                                });
-                            }
-
-                            m_omemoDevices = std::move(rows);
-                            m_omemoDevicesLoading = false;
-                            m_omemoDevicesStatus = devices.isEmpty()
-                                ? tr("No OMEMO devices were returned for this contact")
-                                : tr("Showing %1 locally known OMEMO device(s)")
-                                      .arg(devices.size());
-                            emit omemoDevicesChanged();
-                        });
-                });
+            bool resultFound = false;
+            for (const auto &entry : results) {
+                if (entry.jid != peer)
+                    continue;
+                resultFound = true;
+                if (const auto *error = std::get_if<QXmppError>(&entry.result)) {
+                    failRequest(tr("Could not subscribe to this contact's device list: %1")
+                                    .arg(error->description));
+                    return;
+                }
+                break;
+            }
+            if (!resultFound) {
+                failRequest(tr("The server returned no result for the device-list subscription"));
+                return;
+            }
+            requestAndLoadDevices();
         });
 #else
     m_omemoDevicesLoading = false;

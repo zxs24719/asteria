@@ -296,6 +296,8 @@ private:
     void setConnecting(bool connecting);
     void setOmemoReady(bool ready);
     void clearOmemoDevices(const QString &status = QString());
+    void refreshOmemoDeviceListSubscriptions();
+    void disconnectFromServerAfterOmemoUnsubscribe(quint64 connectionRequest);
     void clearOmemoExtensions();
     void setHistoryLoading(bool loading);
     void setHistoryHasMore(bool hasMore);

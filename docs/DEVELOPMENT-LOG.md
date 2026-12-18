@@ -27,6 +27,14 @@
 - The runtime wiring is merged to `main`; CI run #50264855988 was superseded while this lifecycle hardening was prepared. The preceding master-key provisioner and test suite passed in workflow #50262125143.
 - Recovery hardening: an existing record/trust pair whose QXmpp `load()` operation returns false now fails closed rather than being treated as a new device and reinitialised. The passphrase-vault prompt is required only when the user opted in to saving the XMPP account password; OMEMO's GNU/Linux master key uses the independent default Secret Service collection.
 
+### P1C: Complete OMEMO device-list subscription lifecycle
+
+- QXmpp 1.17.2 only retains a contact's device list locally after that list has been received through a device-list subscription. Contacts from whom Asteria does not receive presence need a manual PEP subscription; this was missing from the first inspector implementation.
+- After login and roster receipt, Asteria now subscribes to device lists for roster contacts whose subscription type is neither `to` nor `both`. The helper is also called when the roster changes, and QXmpp reports per-contact subscription failures to the connection status.
+- The inspector now manually subscribes to the selected peer when required, checks the subscription result and the subsequent per-JID device-list request result, then builds sessions and reads the local device records. Failed requests are displayed as errors rather than mislabelled as an empty device list.
+- Deliberate logout and account switching now await `unsubscribeFromDeviceLists()` before disconnecting. A network failure cannot guarantee a server-side unsubscribe, but the next successful login re-runs the subscription check.
+- This corrects a lifecycle gap in the read-only inspector; device-change event refresh, trust verification UI and cross-client interoperability remain outstanding. CI validation is pending.
+
 ### P1C: On-demand OMEMO device inspection
 
 - Added a per-contact device inspector backed by QXmpp 1.17.2: it requests the selected contact's device list, builds missing sessions and then queries the locally known devices.
