@@ -639,6 +639,21 @@ ChatController::ChatController(QObject *parent)
     m_networkAccessManager = new QNetworkAccessManager(this);
     m_messageRetryClock.start();
     m_messageRetryTimer.setSingleShot(true);
+    m_localChatStatePauseTimer.setSingleShot(true);
+    connect(&m_localChatStatePauseTimer, &QTimer::timeout, this, [this] {
+        const auto next = Asteria::chatStateForPauseTimeout(m_localChatState);
+        if (!next)
+            return;
+        m_localChatState = *next;
+        sendChatState(m_localChatStatePeer, *next);
+    });
+    m_remoteChatStateExpiryTimer.setSingleShot(true);
+    connect(&m_remoteChatStateExpiryTimer, &QTimer::timeout, this, [this] {
+        if (m_remoteComposingPeer.isEmpty())
+            return;
+        m_remoteComposingPeer.clear();
+        emit chatStateChanged();
+    });
     connect(&m_messageRetryTimer, &QTimer::timeout,
             this, &ChatController::flushQueuedMessages);
     m_historyBackupTimer.setInterval(6 * 60 * 60 * 1000);
@@ -856,6 +871,7 @@ ChatController::ChatController(QObject *parent)
     });
     connect(m_client, &QXmppClient::disconnected, this, [this] {
         ++m_sessionGeneration;
+        resetChatStates(false);
         ++m_omemoTrustDecisionRequestSerial;
         m_omemoTrustDecisionLoading = false;
         emit omemoDevicesChanged();
@@ -917,6 +933,7 @@ ChatController::ChatController(QObject *parent)
     });
     connect(m_client, &QXmppClient::error, this, [this](QXmppClient::Error error) {
         ++m_sessionGeneration;
+        resetChatStates(false);
         ++m_omemoTrustDecisionRequestSerial;
         m_omemoTrustDecisionLoading = false;
         emit omemoDevicesChanged();
@@ -1069,6 +1086,124 @@ ChatController::~ChatController()
     cancelFileDownload();
     if (QCoreApplication::instance())
         QCoreApplication::removeTranslator(&m_translator);
+}
+
+void ChatController::sendChatState(const QString &peer, Asteria::LocalChatState state)
+{
+#if ASTERIA_WITH_QXMPP
+    if (!m_client || !m_client->isConnected() || peer.isEmpty()
+        || peer == m_ownJid || m_knownRoomJids.contains(peer)
+        || state == Asteria::LocalChatState::None) {
+        return;
+    }
+
+    QXmppMessage stanza;
+    stanza.setTo(peer);
+    stanza.setType(QXmppMessage::Chat);
+    switch (state) {
+    case Asteria::LocalChatState::Active:
+        stanza.setState(QXmppMessage::Active);
+        break;
+    case Asteria::LocalChatState::Composing:
+        stanza.setState(QXmppMessage::Composing);
+        break;
+    case Asteria::LocalChatState::Paused:
+        stanza.setState(QXmppMessage::Paused);
+        break;
+    case Asteria::LocalChatState::Gone:
+        stanza.setState(QXmppMessage::Gone);
+        break;
+    case Asteria::LocalChatState::None:
+        return;
+    }
+
+    const quint64 generation = m_sessionGeneration;
+    m_client->send(std::move(stanza)).then(
+        this, [this, generation](auto result) {
+            if (generation != m_sessionGeneration)
+                return;
+            if (const auto *error = std::get_if<QXmppError>(&result)) {
+                setStatus(tr("Could not send chat-state notification: %1")
+                              .arg(error->description.simplified().left(256)));
+            }
+        });
+#else
+    Q_UNUSED(peer)
+    Q_UNUSED(state)
+#endif
+}
+
+void ChatController::notifyComposing()
+{
+    if (!m_client || !m_client->isConnected() || m_selectedPeer.isEmpty()
+        || m_selectedIsRoom || m_knownRoomJids.contains(m_selectedPeer)) {
+        return;
+    }
+
+    if (m_localChatStatePeer != m_selectedPeer) {
+        m_localChatStatePeer = m_selectedPeer;
+        m_localChatState = Asteria::LocalChatState::None;
+    }
+
+    if (const auto next = Asteria::chatStateForComposerChange(m_localChatState, true)) {
+        m_localChatState = *next;
+        sendChatState(m_selectedPeer, *next);
+    }
+    m_localChatStatePauseTimer.start(5000);
+}
+
+void ChatController::notifyActive()
+{
+    m_localChatStatePauseTimer.stop();
+    const auto next = Asteria::chatStateForComposerChange(m_localChatState, false);
+    if (next) {
+        const QString peer = m_localChatStatePeer;
+        m_localChatState = *next;
+        sendChatState(peer, *next);
+    }
+}
+
+void ChatController::updateRemoteChatState(const QString &peer, int state)
+{
+#if ASTERIA_WITH_QXMPP
+    if (peer.isEmpty() || peer == m_ownJid || peer != m_selectedPeer || m_selectedIsRoom)
+        return;
+
+    const auto chatState = static_cast<QXmppMessage::State>(state);
+    if (chatState == QXmppMessage::Composing) {
+        m_remoteComposingPeer = peer;
+        m_remoteChatStateExpiryTimer.start(30'000);
+        emit chatStateChanged();
+        return;
+    }
+
+    if (chatState == QXmppMessage::Active || chatState == QXmppMessage::Paused
+        || chatState == QXmppMessage::Inactive || chatState == QXmppMessage::Gone) {
+        if (m_remoteComposingPeer == peer) {
+            m_remoteChatStateExpiryTimer.stop();
+            m_remoteComposingPeer.clear();
+            emit chatStateChanged();
+        }
+    }
+#else
+    Q_UNUSED(peer)
+    Q_UNUSED(state)
+#endif
+}
+
+void ChatController::resetChatStates(bool notifyPeer)
+{
+    m_localChatStatePauseTimer.stop();
+    if (notifyPeer && m_localChatState != Asteria::LocalChatState::None)
+        sendChatState(m_localChatStatePeer, Asteria::LocalChatState::Gone);
+    m_localChatState = Asteria::LocalChatState::None;
+    m_localChatStatePeer.clear();
+
+    m_remoteChatStateExpiryTimer.stop();
+    if (!m_remoteComposingPeer.isEmpty()) {
+        m_remoteComposingPeer.clear();
+        emit chatStateChanged();
+    }
 }
 
 void ChatController::setQmlEngine(QQmlEngine *engine)
@@ -2752,6 +2887,7 @@ void ChatController::selectContact(const QString &jid)
         return;
 
     if (m_selectedPeer != bareJid) {
+        resetChatStates(true);
         clearLocalHistorySearch();
         if (m_historyContextActive) {
             // Discard the temporary context window and restore the normal
@@ -3955,6 +4091,8 @@ bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QStri
     if (text.isEmpty() || peer.isEmpty())
         return false;
 #if ASTERIA_WITH_QXMPP
+    if (!isRoom)
+        notifyActive();
     if (!isRoom && m_client && m_client->isConnected()
         && (!m_omemoReady || !m_omemoManager || m_omemoStorageFailed)) {
         setStatus(tr("OMEMO is not ready; refusing to send this direct message without end-to-end encryption"));
@@ -4870,6 +5008,13 @@ void ChatController::handleIncomingMessage(const QXmppMessage &message)
             setStatus(tr("A contact displayed your message"));
         }
         return;
+    }
+
+    if (message.type() == QXmppMessage::Chat && message.state() != QXmppMessage::None) {
+        updateRemoteChatState(message.from().section(u'/', 0, 0),
+                              static_cast<int>(message.state()));
+        if (message.body().isEmpty() && message.outOfBandUrl().isEmpty())
+            return;
     }
 
     #if ASTERIA_WITH_QXMPP_OMEMO

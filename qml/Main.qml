@@ -342,6 +342,13 @@ ApplicationWindow {
                             color: window.muted; font.pixelSize: 9
                         }
                         Label {
+                            visible: chat.remoteComposing && chat.selectedPeer.length > 0
+                                     && !chat.selectedIsRoom
+                            text: qsTr("Typing…")
+                            color: window.accent
+                            font.pixelSize: 10
+                        }
+                        Label {
                             visible: chat.selectedPeer.length > 0
                             text: chat.omemoConversationStatus
                             color: window.muted
@@ -773,6 +780,16 @@ ApplicationWindow {
                         wrapMode: TextEdit.Wrap
                         selectByMouse: true
                         background: Rectangle { radius: 13; color: "#f5f6fa"; border.color: "#eaedf3" }
+                        onTextChanged: {
+                            if (text.length > 0)
+                                chat.notifyComposing()
+                            else
+                                chat.notifyActive()
+                        }
+                        onActiveFocusChanged: {
+                            if (!activeFocus)
+                                chat.notifyActive()
+                        }
                         Keys.onPressed: function(event) {
                             if (event.key === Qt.Key_Return && !(event.modifiers & Qt.ShiftModifier)) {
                                 event.accepted = true

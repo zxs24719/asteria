@@ -5,6 +5,7 @@
 #include "CredentialRequestEpoch.h"
 #include "CredentialProviderPolicy.h"
 #include "OmemoDeviceReadiness.h"
+#include "ChatStatePolicy.h"
 
 #include <QElapsedTimer>
 #include <QHash>
@@ -46,6 +47,7 @@ class ChatController final : public QObject
     Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
     Q_PROPERTY(bool connecting READ connecting NOTIFY connectingChanged)
     Q_PROPERTY(bool omemoReady READ omemoReady NOTIFY omemoReadyChanged)
+    Q_PROPERTY(bool remoteComposing READ remoteComposing NOTIFY chatStateChanged)
     Q_PROPERTY(QString omemoConversationStatus READ omemoConversationStatus NOTIFY omemoDevicesChanged)
     Q_PROPERTY(QVariantList omemoDevices READ omemoDevices NOTIFY omemoDevicesChanged)
     Q_PROPERTY(bool omemoDevicesLoading READ omemoDevicesLoading NOTIFY omemoDevicesChanged)
@@ -110,6 +112,7 @@ public:
     bool automaticReconnectEnabled() const { return m_automaticReconnectEnabled; }
     bool connecting() const { return m_connecting; }
     bool omemoReady() const { return m_omemoReady; }
+    bool remoteComposing() const { return !m_selectedPeer.isEmpty() && m_remoteComposingPeer == m_selectedPeer; }
     QString omemoConversationStatus() const;
     QVariantList omemoDevices() const { return m_omemoDevices; }
     bool omemoDevicesLoading() const { return m_omemoDevicesLoading; }
@@ -178,6 +181,8 @@ public:
                                     const QString &vaultPassphrase = QString(),
                                     const QString &vaultPassphraseConfirmation = QString());
     Q_INVOKABLE void setAutomaticReconnectEnabled(bool enabled);
+    Q_INVOKABLE void notifyComposing();
+    Q_INVOKABLE void notifyActive();
     Q_INVOKABLE void refreshOmemoDevices();
     Q_INVOKABLE void makeOmemoDeviceTrustDecision(const QString &peer, const QString &keyIdHex,
                                                  bool authenticate, bool explicitlyConfirmed);
@@ -247,6 +252,7 @@ signals:
     void connectingChanged();
     void omemoReadyChanged();
     void omemoDevicesChanged();
+    void chatStateChanged();
     void automaticReconnectEnabledChanged();
     void historyLoadingChanged();
     void historyHasMoreChanged();
@@ -290,6 +296,9 @@ signals:
 
 private:
     void setStatus(const QString &status);
+    void sendChatState(const QString &peer, Asteria::LocalChatState state);
+    void updateRemoteChatState(const QString &peer, int state);
+    void resetChatStates(bool notifyPeer);
     void appendMessage(ChatMessage message);
     void restoreLocalHistory(const QString &peer);
     void flushQueuedMessages();
@@ -354,6 +363,11 @@ private:
     std::shared_ptr<EncryptedOmemoStorage> m_omemoStorage;
     std::shared_ptr<EncryptedOmemoTrustStorage> m_omemoTrustStorage;
     Asteria::OmemoDeviceReadiness m_omemoDeviceReadiness;
+    Asteria::LocalChatState m_localChatState = Asteria::LocalChatState::None;
+    QTimer m_localChatStatePauseTimer;
+    QTimer m_remoteChatStateExpiryTimer;
+    QString m_localChatStatePeer;
+    QString m_remoteComposingPeer;
     QVariantList m_omemoDevices;
     QString m_omemoDevicesStatus;
     quint64 m_omemoDeviceRequestSerial = 0;

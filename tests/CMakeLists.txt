@@ -198,6 +198,14 @@ target_include_directories(tst_credentialrequestepoch PRIVATE ../src)
 target_link_libraries(tst_credentialrequestepoch PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME credential-request-epoch COMMAND tst_credentialrequestepoch)
 
+qt_add_executable(tst_chatstatepolicy
+    tst_chatstatepolicy.cpp
+    ../src/ChatStatePolicy.h
+)
+target_include_directories(tst_chatstatepolicy PRIVATE ../src)
+target_link_libraries(tst_chatstatepolicy PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME chat-state-policy COMMAND tst_chatstatepolicy)
+
 qt_add_executable(tst_credentialproviderpolicy
     tst_credentialproviderpolicy.cpp
     ../src/CredentialProviderPolicy.h
