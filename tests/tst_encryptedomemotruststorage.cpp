@@ -110,7 +110,7 @@ private slots:
                                     QByteArray("one")).takeResult(),
                  QXmpp::TrustLevel::ManuallyTrusted);
 
-        QVERIFY(storage.removeKeys(encryption(), {QByteArray("one")}).isFinished());
+        QVERIFY(storage.removeKeys(encryption(), QList<QByteArray>{QByteArray("one")}).isFinished());
         QCOMPARE(storage.trustLevel(encryption(), QStringLiteral("bob@example.org"),
                                     QByteArray("one")).takeResult(),
                  QXmpp::TrustLevel::Undecided);
