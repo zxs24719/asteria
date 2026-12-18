@@ -61,6 +61,17 @@ target_link_libraries(tst_secretstore PRIVATE Qt6::Core Qt6::Test PkgConfig::SOD
 
 add_test(NAME secret-store COMMAND tst_secretstore)
 
+qt_add_executable(tst_omemomasterkeystore
+    tst_omemomasterkeystore.cpp
+    ../src/OmemoMasterKeyStore.cpp
+    ../src/OmemoMasterKeyStore.h
+    ../src/SecretStore.cpp
+    ../src/SecretStore.h
+)
+target_include_directories(tst_omemomasterkeystore PRIVATE ../src)
+target_link_libraries(tst_omemomasterkeystore PRIVATE Qt6::Core Qt6::Test PkgConfig::SODIUM)
+add_test(NAME omemo-master-key-store COMMAND tst_omemomasterkeystore)
+
 
 qt_add_executable(tst_secretstoremigration
     tst_secretstoremigration.cpp
