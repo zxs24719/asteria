@@ -2254,11 +2254,6 @@ void ChatController::clearPendingAccountPassword()
 void ChatController::setOwnPresence(const QString &status, const QString &statusText)
 {
 #if ASTERIA_WITH_QXMPP
-    if (!isRoom && m_client && m_client->isConnected()
-        && (!m_omemoReady || !m_omemoManager || m_omemoStorageFailed)) {
-        setStatus(tr("OMEMO is not ready; refusing to send this direct message without end-to-end encryption"));
-        return false;
-    }
     if (!m_client || !m_client->isConnected()) {
         setStatus(tr("Connect an account before changing your presence"));
         return;
