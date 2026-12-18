@@ -4,6 +4,7 @@
 #include "MessageModel.h"
 #include "CredentialRequestEpoch.h"
 #include "CredentialProviderPolicy.h"
+#include "OmemoDeviceReadiness.h"
 
 #include <QElapsedTimer>
 #include <QHash>
@@ -296,6 +297,7 @@ private:
     void runScheduledHistoryBackup();
     void sendQueuedMessage(const ChatMessage &message);
     void sendQueuedMessageWithOmemoReady(const ChatMessage &message);
+    void prepareOmemoRecipient(const QString &peer);
     void requeueSendingMessages(const QString &accountJid);
     void setConnected(bool connected);
     void setConnecting(bool connecting);
@@ -348,6 +350,7 @@ private:
     QXmppOmemoManager *m_omemoManager = nullptr;
     std::shared_ptr<EncryptedOmemoStorage> m_omemoStorage;
     std::shared_ptr<EncryptedOmemoTrustStorage> m_omemoTrustStorage;
+    Asteria::OmemoDeviceReadiness m_omemoDeviceReadiness;
     QVariantList m_omemoDevices;
     QString m_omemoDevicesStatus;
     quint64 m_omemoDeviceRequestSerial = 0;

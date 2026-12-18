@@ -207,6 +207,14 @@ target_link_libraries(tst_credentialproviderpolicy PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME credential-provider-policy COMMAND tst_credentialproviderpolicy)
 
 if(ASTERIA_WITH_QXMPP_OMEMO)
+    qt_add_executable(tst_omemodevicereadiness
+        tst_omemodevicereadiness.cpp
+        ../src/OmemoDeviceReadiness.h
+    )
+    target_include_directories(tst_omemodevicereadiness PRIVATE ../src)
+    target_link_libraries(tst_omemodevicereadiness PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME omemo-device-readiness COMMAND tst_omemodevicereadiness)
+
     qt_add_executable(tst_omemoidentitykey
         tst_omemoidentitykey.cpp
         ../src/OmemoIdentityKey.h

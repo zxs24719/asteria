@@ -93,6 +93,7 @@ if(ASTERIA_WITH_QXMPP_OMEMO)
     target_sources(AsteriaXMPP PRIVATE
         src/OmemoBuildCheck.cpp
         src/OmemoIdentityKey.h
+        src/OmemoDeviceReadiness.h
         src/OmemoDataFile.cpp
         src/OmemoDataFile.h
         src/EncryptedOmemoStorage.cpp
