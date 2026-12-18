@@ -1,3 +1,9 @@
+### P1C: QXmpp OMEMO build foundation
+
+- CI now installs Debian's libomemo-c and Qt Cryptographic Architecture development dependencies and builds QXmpp 1.17.2 with BUILD_OMEMO=ON.
+- Asteria detects the exported QXmpp::Omemo component, can require it with ASTERIA_REQUIRE_QXMPP_OMEMO=ON, and compiles a small public-API probe for QXmpp's OMEMO manager, device/session storage and ATM trust-storage interface.
+- This is a build/dependency milestone only. No OMEMO or ATM manager is registered with the live client, key material is not yet stored, and no messages are encrypted. The CI result for this commit is pending.
+
 ## 2026-12-18
 
 ### P1A: Search local history across direct conversations

@@ -93,6 +93,7 @@ This is a prerequisite for OMEMO and future remembered-account sign-in. Account 
 
 OMEMO is the primary encryption priority. Implement the current XEP-0384 profile rather than presenting TLS as end-to-end security.
 
+- **Build integration added (CI pending):** CI now builds QXmpp 1.17.2 with its optional OMEMO module, and Asteria's CMake configuration discovers and links the exported QXmpp::Omemo target. A compile-only probe checks the OMEMO manager, OMEMO storage and ATM trust-storage interfaces. This is dependency/API validation only: the runtime client does not yet register these managers, persist protected OMEMO data or encrypt messages.
 - Enable and integrate QXmpp's OMEMO implementation and its required trust manager.
 - Build durable OMEMO and trust storage. Private identity keys, signed pre-keys, one-time pre-keys, sessions and trust decisions must not be written as plaintext.
 - Protect the storage key with an appropriate platform credential facility. If secure key storage is unavailable or locked, fail closed; never silently fall back to plaintext.

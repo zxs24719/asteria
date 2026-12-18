@@ -13,6 +13,7 @@ if(MSVC)
 endif()
 
 option(ASTERIA_REQUIRE_QXMPP "Fail configuration when QXmpp is not found" ON)
+option(ASTERIA_REQUIRE_QXMPP_OMEMO "Fail configuration when QXmpp was built without its OMEMO component" OFF)
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Sql Qml Quick QuickControls2 Concurrent LinguistTools)
 find_package(PkgConfig REQUIRED)
@@ -37,6 +38,21 @@ if(NOT QXMPP_FOUND AND ASTERIA_REQUIRE_QXMPP)
     message(FATAL_ERROR
         "QXmpp 1.16+ was not found. Install a Qt 6 build of QXmpp and ensure its "
         ".pc file is visible through PKG_CONFIG_PATH. See docs/BUILDING.md.")
+endif()
+
+# QXmpp keeps OMEMO as an optional CMake component. Do not infer availability
+# from the core pkg-config module: require the exported target explicitly.
+set(ASTERIA_WITH_QXMPP_OMEMO OFF)
+if(QXMPP_FOUND)
+    find_package(QXmpp CONFIG QUIET COMPONENTS Omemo)
+    if(TARGET QXmpp::Omemo)
+        set(ASTERIA_WITH_QXMPP_OMEMO ON)
+    endif()
+endif()
+if(ASTERIA_REQUIRE_QXMPP_OMEMO AND NOT ASTERIA_WITH_QXMPP_OMEMO)
+    message(FATAL_ERROR
+        "QXmpp's OMEMO component was not found. Rebuild QXmpp with "
+        "-DBUILD_OMEMO=ON and install its Qt 6 CMake package. See docs/BUILDING.md.")
 endif()
 
 qt_add_executable(AsteriaXMPP
@@ -67,6 +83,14 @@ qt_add_executable(AsteriaXMPP
 )
 
 target_compile_definitions(AsteriaXMPP PRIVATE ASTERIA_VERSION="${PROJECT_VERSION}")
+
+if(ASTERIA_WITH_QXMPP_OMEMO)
+    target_sources(AsteriaXMPP PRIVATE src/OmemoBuildCheck.cpp)
+    target_link_libraries(AsteriaXMPP PRIVATE QXmpp::Omemo)
+    target_compile_definitions(AsteriaXMPP PRIVATE ASTERIA_WITH_QXMPP_OMEMO=1)
+else()
+    target_compile_definitions(AsteriaXMPP PRIVATE ASTERIA_WITH_QXMPP_OMEMO=0)
+endif()
 
 qt_add_qml_module(AsteriaXMPP
     URI Asteria

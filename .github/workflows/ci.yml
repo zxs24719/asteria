@@ -27,7 +27,8 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             ca-certificates build-essential cmake ninja-build pkg-config curl xz-utils \
             qt6-base-dev qt6-declarative-dev qt6-tools-dev qt6-tools-dev-tools \
-            libqt6sql6-sqlite libsodium-dev libsecret-1-dev dbus-daemon
+            libqt6sql6-sqlite libsodium-dev libsecret-1-dev \
+            libomemo-c-dev libqca-qt6-dev libqca-qt6-plugins dbus-daemon
       - uses: actions/checkout@v4
       - name: Build and install QXmpp 1.17.2
         run: |
@@ -41,6 +42,7 @@ jobs:
             -DBUILD_DOCUMENTATION=OFF \
             -DBUILD_EXAMPLES=OFF \
             -DBUILD_TESTS=OFF \
+            -DBUILD_OMEMO=ON \
             -DWITH_GSTREAMER=OFF
           cmake --build /tmp/qxmpp-build --parallel 2
           cmake --install /tmp/qxmpp-build
@@ -54,7 +56,7 @@ jobs:
           export LD_LIBRARY_PATH="/opt/qxmpp/lib:/opt/qxmpp/lib/x86_64-linux-gnu"
           pkg-config --modversion QXmppQt6
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DASTERIA_REQUIRE_QXMPP_OMEMO=ON
       - name: Build
         run: cmake --build build --parallel 2
       - name: Unit tests
