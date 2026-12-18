@@ -291,6 +291,7 @@ private:
     bool networkDefinitelyDisconnected() const;
     void runScheduledHistoryBackup();
     void sendQueuedMessage(const ChatMessage &message);
+    void sendQueuedMessageWithOmemoReady(const ChatMessage &message);
     void requeueSendingMessages(const QString &accountJid);
     void setConnected(bool connected);
     void setConnecting(bool connecting);
@@ -395,6 +396,9 @@ private:
     QPropertyNotifier m_mucServicesNotifier;
     QPropertyNotifier m_carbonEnabledNotifier;
     QSet<QString> m_displayedMarkerInFlight;
+    QSet<QString> m_omemoDeviceListSubscriptions;
+    QSet<QString> m_omemoDeviceListSubscriptionsInFlight;
+    QHash<QString, QString> m_omemoDeviceListSubscriptionErrors;
     QString m_roomSubject;
     QString m_roomNickname;
     QSet<QString> m_joinedRooms;

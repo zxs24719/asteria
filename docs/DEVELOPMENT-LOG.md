@@ -27,6 +27,14 @@
 - The runtime wiring is merged to `main`; CI run #50264855988 was superseded while this lifecycle hardening was prepared. The preceding master-key provisioner and test suite passed in workflow #50262125143.
 - Recovery hardening: an existing record/trust pair whose QXmpp `load()` operation returns false now fails closed rather than being treated as a new device and reinitialised. The passphrase-vault prompt is required only when the user opted in to saving the XMPP account password; OMEMO's GNU/Linux master key uses the independent default Secret Service collection.
 
+### P1C: Gate direct sends on recipient device-list readiness
+
+- The subscription lifecycle revealed a send-order race: the connection-level roster subscription is asynchronous, while the offline queue can start flushing as soon as the local OMEMO engine is ready. Contacts without an incoming presence subscription therefore need a recipient-specific gate.
+- Added per-contact state for successful manual device-list subscriptions, in-flight subscriptions and subscription errors. Roster refresh avoids duplicate subscribe requests for contacts already subscribed or being processed.
+- Direct one-to-one messages are returned to the durable `Queued` state until the recipient's device-list subscription and initial list retrieval succeed. Only then can QXmpp's sensitive-send path run. Failed or missing subscription results mark affected queued messages `Failed` with a visible reason; there is no plaintext retry path.
+- Manual retry clears the cached subscription error and attempts discovery again. The read-only device inspector reuses successful/in-flight subscription state rather than starting concurrent duplicate operations.
+- This is local lifecycle protection, not proof of cross-client encryption interoperability; the new build and tests are pending.
+
 ### P1C: Complete OMEMO device-list subscription lifecycle
 
 - QXmpp 1.17.2 only retains a contact's device list locally after that list has been received through a device-list subscription. Contacts from whom Asteria does not receive presence need a manual PEP subscription; this was missing from the first inspector implementation.
