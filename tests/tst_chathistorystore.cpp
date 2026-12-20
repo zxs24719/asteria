@@ -1144,7 +1144,7 @@ private slots:
 
         QVERIFY2(store.applyMessageCorrection(
             QStringLiteral("me@example.org"), QStringLiteral("bob@example.org"),
-            QStringLiteral("out-latest"), QStringLiteral("me@example.org"), true,
+            QStringLiteral("out-latest-wire"), QStringLiteral("me@example.org"), true,
             QStringLiteral("Corrected outgoing"), ChatMessageEncryptionState::Omemo,
             &error), qPrintable(error));
         QVERIFY2(store.applyMessageCorrection(

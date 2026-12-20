@@ -1586,6 +1586,8 @@ void ChatController::setConnected(bool connected)
         return;
     const bool wasCarbonEnabled = carbonEnabled();
     m_connected = connected;
+    if (!connected)
+        m_messageCorrectionsInFlight.clear();
     emit connectedChanged();
     emit omemoDevicesChanged();
     if (wasCarbonEnabled != carbonEnabled())
@@ -4161,6 +4163,7 @@ bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QStri
                             true, false, false, peer, outOfBandUrl};
         queued.status = ChatMessageStatus::Queued;
         queued.encryptionState = ChatMessageEncryptionState::Pending;
+        queued.markerId = id;
         if (!m_messages.append(queued))
             return false;
 
@@ -4217,6 +4220,7 @@ bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QStri
                               true, false, false, peer, outOfBandUrl};
         outgoing.status = ChatMessageStatus::Sending;
         outgoing.encryptionState = ChatMessageEncryptionState::Pending;
+        outgoing.markerId = id;
         appendMessage(outgoing);
         sendQueuedMessage(outgoing);
     }
@@ -4269,12 +4273,14 @@ bool ChatController::editMessage(const QString &messageId, const QString &body)
 
     const QString correctionId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     const QString account = m_ownJid;
+    const quint64 generation = m_sessionGeneration;
     const QString correctionLock = account + QChar(0x1f) + peer;
     if (m_messageCorrectionsInFlight.contains(correctionLock)) {
         setStatus(tr("A correction is already being sent in this conversation"));
         return false;
     }
-    m_messageCorrectionsInFlight.insert(correctionLock);
+    const quint64 correctionToken = ++m_messageCorrectionRequestSerial;
+    m_messageCorrectionsInFlight.insert(correctionLock, correctionToken);
     QXmppMessage correction;
     correction.setTo(peer);
     correction.setType(QXmppMessage::Chat);
@@ -4285,14 +4291,17 @@ bool ChatController::editMessage(const QString &messageId, const QString &body)
 
     setStatus(tr("Sending encrypted message correction…"));
     m_client->sendSensitive(std::move(correction)).then(
-        this, [this, account, peer, correctionLock,
+        this, [this, account, peer, correctionLock, correctionToken, generation,
                originalId = original.id, correctedBody](auto result) {
+            if (m_messageCorrectionsInFlight.value(correctionLock, 0) != correctionToken)
+                return;
             m_messageCorrectionsInFlight.remove(correctionLock);
-            if (m_ownJid != account)
+            if (generation != m_sessionGeneration || m_ownJid != account)
                 return;
             if (const auto *error = std::get_if<QXmppError>(&result)) {
                 setStatus(tr("Could not send the encrypted correction: %1")
                               .arg(error->description.simplified().left(400)));
+                emit messageCorrectionFinished(originalId, false);
                 return;
             }
 
@@ -4302,8 +4311,15 @@ bool ChatController::editMessage(const QString &messageId, const QString &body)
                 ChatMessageEncryptionState::Omemo, &persistenceError);
 
             if (!persisted) {
+                m_messages.applyMessageCorrection(
+                    peer, originalId, m_ownJid, true, correctedBody,
+                    ChatMessageEncryptionState::Omemo);
+                m_historySearchResults.applyMessageCorrection(
+                    peer, originalId, m_ownJid, true, correctedBody,
+                    ChatMessageEncryptionState::Omemo);
                 setStatus(tr("The correction was sent, but local history could not be updated: %1")
                               .arg(persistenceError));
+                emit messageCorrectionFinished(originalId, true);
                 return;
             }
 
@@ -4321,6 +4337,7 @@ bool ChatController::editMessage(const QString &messageId, const QString &body)
                 restoreLocalHistory(peer);
             }
             setStatus(tr("Message correction sent and saved"));
+            emit messageCorrectionFinished(originalId, true);
         });
     return true;
 #else

@@ -246,7 +246,7 @@ bool ChatHistoryStore::migrate(QString *error)
     if (version > 0 && version < 4)
         migrationStatements.append(QStringLiteral(
             "ALTER TABLE messages ADD COLUMN failure_reason TEXT NOT NULL DEFAULT ''"));
-    if (version > 0)
+    if (version > 0 && version < 5)
         migrationStatements.append(QStringLiteral(
             "ALTER TABLE messages ADD COLUMN encryption_state INTEGER NOT NULL DEFAULT 0"));
     if (version > 0 && version < 6)
@@ -303,8 +303,8 @@ bool ChatHistoryStore::saveMessage(const QString &accountJid,
         "INSERT OR IGNORE INTO messages "
         "(account_jid, conversation_jid, sender_jid, recipient_jid, body, message_id, "
         "sent_at_utc, outgoing, delivered, archived, out_of_band_url, status, "
-        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
+        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, edited) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
     query.addBindValue(account);
     query.addBindValue(conversation);
     query.addBindValue(nonNullText(message.from));
@@ -326,6 +326,7 @@ bool ChatHistoryStore::saveMessage(const QString &accountJid,
     query.addBindValue(nonNullText(message.markerId));
     query.addBindValue(nonNullText(message.failureReason.left(512)));
     query.addBindValue(static_cast<int>(message.encryptionState));
+    query.addBindValue(message.edited);
 
     if (query.exec())
         return true;

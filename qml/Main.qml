@@ -22,6 +22,7 @@ ApplicationWindow {
     property string pendingOmemoTrustAction: ""
     property string activeInvitationRoom: ""
     property string editingMessageId: ""
+    property bool editSubmissionPending: false
     visible: true
     title: qsTr("Asteria XMPP")
     color: "#f4f6fb"
@@ -92,6 +93,7 @@ ApplicationWindow {
         target: chat
         function onSelectedPeerChanged() {
             window.editingMessageId = ""
+            window.editSubmissionPending = false
             composer.clear()
             window.historySearchBarOpen = false
             window.archiveDateFilterBarOpen = false
@@ -102,8 +104,22 @@ ApplicationWindow {
         function onSelectedIsRoomChanged() {
             if (chat.selectedIsRoom) {
                 window.editingMessageId = ""
+                window.editSubmissionPending = false
                 composer.clear()
             }
+        }
+        function onMessageCorrectionFinished(messageId, success) {
+            if (window.editingMessageId !== messageId)
+                return
+            window.editSubmissionPending = false
+            if (success) {
+                window.editingMessageId = ""
+                composer.clear()
+            }
+        }
+        function onConnectedChanged() {
+            if (!chat.connected)
+                window.editSubmissionPending = false
         }
         function onArchiveDateFiltersChanged() {
             archiveStartDateField.text = chat.archiveStartDate
@@ -698,6 +714,7 @@ ApplicationWindow {
                                     visible: canCorrect && !chat.selectedIsRoom && !chat.historySearchActive
                                         && !chat.historyContextActive
                                     enabled: chat.connected && chat.omemoReady
+                                        && !window.editSubmissionPending
                                     text: qsTr("Edit")
                                     Layout.alignment: Qt.AlignLeft
                                     onClicked: {
@@ -839,9 +856,10 @@ ApplicationWindow {
                             if (event.key === Qt.Key_Return && !(event.modifiers & Qt.ShiftModifier)) {
                                 event.accepted = true
                                 if (window.editingMessageId.length > 0) {
-                                    if (chat.editMessage(window.editingMessageId, text)) {
-                                        window.editingMessageId = ""
-                                        text = ""
+                                    if (!window.editSubmissionPending) {
+                                        window.editSubmissionPending = true
+                                        if (!chat.editMessage(window.editingMessageId, text))
+                                            window.editSubmissionPending = false
                                     }
                                 } else if (chat.sendMessage(text)) text = ""
                             }
@@ -850,6 +868,7 @@ ApplicationWindow {
                     Button {
                         visible: window.editingMessageId.length > 0
                         text: qsTr("Cancel")
+                        enabled: !window.editSubmissionPending
                         onClicked: {
                             window.editingMessageId = ""
                             composer.clear()
@@ -858,15 +877,17 @@ ApplicationWindow {
                     }
                     Button {
                         text: window.editingMessageId.length > 0 ? qsTr("Save edit") : qsTr("Send")
-                        enabled: composer.text.trim().length > 0 && (window.editingMessageId.length > 0
+                        enabled: !window.editSubmissionPending
+                            && composer.text.trim().length > 0 && (window.editingMessageId.length > 0
                             ? chat.connected && chat.omemoReady
                             : (chat.connected || (!chat.selectedIsRoom && !chat.isKnownRoomJid(chat.selectedPeer) && chat.ownJid.length > 0)))
                         Layout.preferredHeight: 48
                         onClicked: {
                             if (window.editingMessageId.length > 0) {
-                                if (chat.editMessage(window.editingMessageId, composer.text)) {
-                                    window.editingMessageId = ""
-                                    composer.clear()
+                                if (!window.editSubmissionPending) {
+                                    window.editSubmissionPending = true
+                                    if (!chat.editMessage(window.editingMessageId, composer.text))
+                                        window.editSubmissionPending = false
                                 }
                             } else if (chat.sendMessage(composer.text)) {
                                 composer.clear()

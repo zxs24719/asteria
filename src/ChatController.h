@@ -277,6 +277,7 @@ signals:
     void secretStorageOperationFinished(const QString &operation, const QString &jid,
                                         bool success, const QString &error);
     void displayedMarkerSent();
+    void messageCorrectionFinished(const QString &messageId, bool success);
     void selectedIsRoomChanged();
     void roomParticipantsChanged();
     void roomDetailsChanged();
@@ -428,7 +429,8 @@ private:
     QPropertyNotifier m_mucServicesNotifier;
     QPropertyNotifier m_carbonEnabledNotifier;
     QSet<QString> m_displayedMarkerInFlight;
-    QSet<QString> m_messageCorrectionsInFlight;
+    QHash<QString, quint64> m_messageCorrectionsInFlight;
+    quint64 m_messageCorrectionRequestSerial = 0;
     QSet<QString> m_omemoDeviceListSubscriptions;
     QSet<QString> m_omemoDeviceListSubscriptionsInFlight;
     QHash<QString, QString> m_omemoDeviceListSubscriptionErrors;

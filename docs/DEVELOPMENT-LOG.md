@@ -1,3 +1,11 @@
+### P1A: Preserve correction drafts and bind edits to the original wire stanza ID
+
+- Outgoing direct messages persist the sender-assigned stanza ID separately from the stable local message ID. XEP-0308 corrections use the original wire ID when available and fall back to the stable ID for older local records.
+- The history and message-model correction paths accept either the stable local ID or the original stanza ID. Regression coverage uses different Origin IDs and stanza IDs for incoming and outgoing correction targets.
+- The Edit composer waits for the asynchronous QXmpp send result. Failed corrections keep the draft available for another attempt; successful sends clear it. Completion callbacks are bound to the account-session generation so an old task cannot mutate a later connection.
+- Workflow #50579596017 built QXmpp, configured and compiled Asteria, but CTest found two local-history regressions: v5 migration tried to re-add the v5 encryption column, and normal saveMessage() did not persist the new edited flag. Both causes are fixed in the current follow-up; rerunning the complete suite is pending.
+- Cross-client interoperability remains pending.
+
 ### P1A: Secure one-to-one message corrections with XEP-0308
 
 - Added the XEP-0308 `urn:xmpp:message-correct:0` service-discovery feature and an Edit action for the latest successfully sent outgoing direct plain-text message.
