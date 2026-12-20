@@ -1,3 +1,11 @@
+### P1: Make the GNU/Linux QXmpp build reproducible for developers and CI
+
+- Added a shared dependency bootstrap for QXmpp 1.17.2. The official release archive is pinned by SHA-256 (`82c5d89e832d124e73d4284d18c0146a7a3e684af90dd12120e1964bb2a889d7`) and is verified before extraction.
+- The bootstrap builds QXmpp with Qt 6 and OMEMO enabled, installs it under the ignored repository-local `.deps/` directory, and exports the pkg-config, CMake and dynamic-library search paths.
+- Updated `scripts/build-linux.sh` so one command builds the dependency, configures Asteria with OMEMO required, builds the client and runs CTest. GitHub Actions now uses the same script instead of maintaining a separate QXmpp build sequence.
+- Updated the README, build guide and roadmap to document the reproducible GNU/Linux path and the remaining platform-specific dependency work.
+- A true Git submodule was not added in this change: a gitlink must point to the exact upstream commit object, and that object ID for the KDE v1.17.2 tag could not be independently verified from the upstream Git metadata available during this change. A fabricated gitlink would make recursive clones fail. The pinned, checksum-verified release archive is used as a reproducible interim solution; a real submodule can replace it once the upstream commit ID is verified.
+
 ### P1A: Add basic one-to-one message replies with XEP-0461
 
 - Added `urn:xmpp:reply:0` to service discovery and wired QXmpp's `QXmpp::Reply` metadata into one-to-one direct messages. The reference carries the original stable message ID (Origin ID when available) and author JID; sending follows the existing OMEMO readiness and `sendSensitive()` path.

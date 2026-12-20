@@ -41,15 +41,24 @@ See the [Roadmap](docs/ROADMAP.md), [Feature status](docs/FEATURES.md), [secret 
 
 ## Build
 
-The desktop build requires Qt 6.8+, CMake 3.24+, a C++20 compiler, pkg-config and QXmpp 1.16+ built for the same Qt kit.
+The GNU/Linux build helper builds the project's pinned QXmpp 1.17.2 dependency, verifies its source archive with SHA-256, configures Asteria with OMEMO required, builds the application and runs the test suite. QXmpp is installed only under the ignored `.deps/` directory; no system-wide QXmpp installation is needed.
 
-~~~sh
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build
-ctest --test-dir build --output-on-failure
+On Debian GNU/Linux (including Debian Unstable), install the build dependencies:
+
+~~~
+sudo apt install ca-certificates build-essential cmake ninja-build pkg-config curl xz-utils \
+  qt6-base-dev qt6-declarative-dev qt6-tools-dev qt6-tools-dev-tools \
+  libqt6sql6-sqlite libsodium-dev libsecret-1-dev libssl-dev \
+  libomemo-c-dev libqca-qt6-dev libqca-qt6-plugins dbus-daemon
 ~~~
 
-See [docs/BUILDING.md](docs/BUILDING.md) for GNU/Linux, Windows, macOS, Android and HarmonyOS guidance.
+Then build and test:
+
+~~~
+./scripts/build-linux.sh -DCMAKE_BUILD_TYPE=Debug
+~~~
+
+The first run downloads and verifies QXmpp 1.17.2, then builds it locally. Subsequent runs reuse the dependency build and install. See [docs/BUILDING.md](docs/BUILDING.md) for manual configuration and Windows, macOS, Android and HarmonyOS guidance.
 
 ## Translation
 
