@@ -628,4 +628,4 @@ This file records verified repository work so a later development session can re
 - Replaced that row with a read-only `TextEdit`, retaining wrapped monospace fingerprint display while explicitly enabling mouse and keyboard selection and using plain-text formatting.
 - Added `.qmllint.ini` with `MissingProperty=error`; Qt's QML module CMake integration generates the `AsteriaXMPP_qmllint` target.
 - Updated the shared GNU/Linux build helper and Debian CI dependencies so the QML lint target runs before CTest. Updated README and build documentation with the additional `qt6-declarative-dev-tools` package.
-- CI verification for this issue is pending.
+- The first CI attempt stopped before running the build because the GitHub tree update accidentally reset `scripts/build-linux.sh` from executable mode `100755` to `100644`. Restored the executable bit in the follow-up commit; the QML fix and lint target still need a complete CI run.
