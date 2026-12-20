@@ -2450,24 +2450,28 @@ ApplicationWindow {
                         chat.requestRememberedPassword(text)
                 }
             }
-            TextField {
-                id: passwordField
+            Item {
                 Layout.fillWidth: true
-                placeholderText: qsTr("Password")
-                echoMode: TextInput.Password
-                selectByMouse: true
-                onAccepted: signInButton.clicked()
-            }
-            DropArea {
-                anchors.fill: passwordField
-                keys: ["text/plain"]
-                onDropped: function(drop) {
-                    if (!drop.hasText)
-                        return
-                    passwordField.text = drop.text
-                    passwordField.forceActiveFocus()
-                    passwordField.cursorPosition = passwordField.text.length
-                    drop.acceptProposedAction()
+                implicitHeight: passwordField.implicitHeight
+                TextField {
+                    id: passwordField
+                    anchors.fill: parent
+                    placeholderText: qsTr("Password")
+                    echoMode: TextInput.Password
+                    selectByMouse: true
+                    onAccepted: signInButton.clicked()
+                }
+                DropArea {
+                    anchors.fill: parent
+                    keys: ["text/plain"]
+                    onDropped: function(drop) {
+                        if (!drop.hasText)
+                            return
+                        passwordField.text = drop.text
+                        passwordField.forceActiveFocus()
+                        passwordField.cursorPosition = passwordField.text.length
+                        drop.acceptProposedAction()
+                    }
                 }
             }
             TextField {

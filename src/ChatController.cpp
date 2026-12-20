@@ -2559,6 +2559,11 @@ void ChatController::requestContactSubscription(const QString &jid)
         return;
     }
 
+    if (!m_rosterManager->isRosterReceived()) {
+        setStatus(tr("The server roster is still loading; try adding this contact again shortly"));
+        return;
+    }
+
     const quint64 generation = m_sessionGeneration;
     setStatus(tr("Adding %1 to the roster…").arg(bareJid));
 
