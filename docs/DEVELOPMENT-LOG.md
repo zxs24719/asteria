@@ -10,7 +10,7 @@
 
 - Added a protocol-level regression that serialises a QXmpp direct-message reply to XML, parses the stanza back and checks the sender, recipient, stanza ID, referenced message ID and referenced author JID.
 - This complements the existing QXmpp reply value test: it checks the actual wire-stanza round trip rather than only getter/setter state.
-- The preceding XEP-0461 implementation and schema-v7 changes passed workflow #50590817502. The additional serialization regression is included in this follow-up and awaits its own CI run.
+- Workflow #50593553162 compiled Asteria successfully and ran all 36 CTest targets; 35 passed and the new stanza round-trip test failed because the test's `QDomDocument` parser had namespace processing disabled, so the parsed QXmpp reply element was not exposed to the namespace-aware accessor. The stanza XML contained the reply namespace. The regression now enables `QDomDocument::ParseOption::UseNamespaceProcessing` (available at the project's Qt 6.8+ minimum) and checks the parse result explicitly. The corrected test awaits CI revalidation; this failure did not demonstrate a defect in the message/reply runtime.
 
 ### P1A: Preserve correction drafts and bind edits to the original wire stanza ID
 

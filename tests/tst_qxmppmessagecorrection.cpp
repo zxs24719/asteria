@@ -59,12 +59,13 @@ void QXmppMessageCorrectionTest::serialisesAndParsesReplyStanza()
     QVERIFY(xml.contains("urn:xmpp:reply:0"));
 
     QDomDocument document;
-    QString parseError;
-    int errorLine = 0;
-    int errorColumn = 0;
-    QVERIFY2(document.setContent(xml, &parseError, &errorLine, &errorColumn),
+    const auto parseResult = document.setContent(
+        xml, QDomDocument::ParseOption::UseNamespaceProcessing);
+    QVERIFY2(parseResult,
              qPrintable(QStringLiteral("%1 at %2:%3")
-                            .arg(parseError).arg(errorLine).arg(errorColumn)));
+                            .arg(parseResult.errorMessage)
+                            .arg(parseResult.errorLine)
+                            .arg(parseResult.errorColumn)));
 
     QXmppMessage received;
     received.parse(document.documentElement());
