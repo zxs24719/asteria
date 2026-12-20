@@ -25,6 +25,17 @@ target_link_libraries(tst_chathistorystore PRIVATE Qt6::Core Qt6::Sql Qt6::Test)
 
 add_test(NAME chat-history-store COMMAND tst_chathistorystore)
 
+if(QXMPP_FOUND)
+    qt_add_executable(tst_qxmppmessagecorrection
+        tst_qxmppmessagecorrection.cpp
+    )
+    target_link_libraries(tst_qxmppmessagecorrection PRIVATE
+        Qt6::Core Qt6::Test PkgConfig::QXMPP
+    )
+    add_test(NAME qxmpp-message-correction COMMAND tst_qxmppmessagecorrection)
+endif()
+
+
 
 qt_add_executable(tst_presencesnapshot
     tst_presencesnapshot.cpp

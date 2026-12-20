@@ -10,7 +10,7 @@
 class ChatHistoryStore final
 {
 public:
-    static constexpr int CurrentSchemaVersion = 5;
+    static constexpr int CurrentSchemaVersion = 6;
 
     ChatHistoryStore() = default;
     ~ChatHistoryStore();
@@ -58,6 +58,14 @@ public:
                                               const QString &messageId,
                                               ChatMessageEncryptionState state,
                                               QString *error = nullptr);
+    bool loadCorrectableOutgoingMessage(const QString &accountJid, const QString &peerJid,
+                                        const QString &messageId, ChatMessage *message,
+                                        QString *error = nullptr);
+    bool applyMessageCorrection(const QString &accountJid, const QString &peerJid,
+                                const QString &originalMessageId, const QString &senderBareJid,
+                                bool outgoing, const QString &body,
+                                ChatMessageEncryptionState encryptionState,
+                                QString *error = nullptr);
     bool requeueFailedMessage(const QString &accountJid, const QString &peerJid,
                               const QString &messageId, ChatMessage *message,
                               QString *error = nullptr);

@@ -354,6 +354,83 @@ private slots:
             ChatMessageEncryptionState::Omemo));
     }
 
+
+    void correctsOnlyTheLatestOutgoingDirectMessage()
+    {
+        MessageModel model;
+        model.setConversation(QStringLiteral("bob@example.org"));
+        const QDateTime firstTime(QDate(2026, 12, 19), QTime(10, 0), Qt::UTC);
+        const QDateTime incomingTime(QDate(2026, 12, 19), QTime(10, 1), Qt::UTC);
+        const QDateTime lastTime(QDate(2026, 12, 19), QTime(10, 2), Qt::UTC);
+
+        ChatMessage first {QStringLiteral("me@example.org"),
+                           QStringLiteral("bob@example.org"),
+                           QStringLiteral("First"),
+                           QStringLiteral("first-edit"),
+                           firstTime, true, false, false,
+                           QStringLiteral("bob@example.org")};
+        first.status = ChatMessageStatus::Sent;
+        QVERIFY(model.append(first));
+
+        ChatMessage incoming {QStringLiteral("bob@example.org/mobile"),
+                              QStringLiteral("me@example.org"),
+                              QStringLiteral("A reply"),
+                              QStringLiteral("reply-edit"),
+                              incomingTime, false, false, false,
+                              QStringLiteral("bob@example.org")};
+        incoming.status = ChatMessageStatus::Received;
+        incoming.id = QStringLiteral("reply-origin-id");
+        incoming.markerId = QStringLiteral("reply-stanza-id");
+        QVERIFY(model.append(incoming));
+
+        QVERIFY(model.applyMessageCorrection(
+            QStringLiteral("bob@example.org"), QStringLiteral("reply-stanza-id"),
+            QStringLiteral("bob@example.org"), false, QStringLiteral("Corrected reply"),
+            ChatMessageEncryptionState::NotEncrypted));
+        QCOMPARE(model.data(model.index(1, 0), MessageModel::BodyRole).toString(),
+                 QStringLiteral("Corrected reply"));
+        QVERIFY(model.data(model.index(1, 0), MessageModel::EditedRole).toBool());
+
+        QCOMPARE(model.data(model.index(0, 0), MessageModel::CanCorrectRole).toBool(), true);
+
+        ChatMessage last {QStringLiteral("me@example.org"),
+                          QStringLiteral("bob@example.org"),
+                          QStringLiteral("Second"),
+                          QStringLiteral("last-edit"),
+                          lastTime, true, false, false,
+                          QStringLiteral("bob@example.org")};
+        last.status = ChatMessageStatus::Sending;
+        QVERIFY(model.append(last));
+
+        QCOMPARE(model.data(model.index(0, 0), MessageModel::CanCorrectRole).toBool(), true);
+        QCOMPARE(model.data(model.index(2, 0), MessageModel::CanCorrectRole).toBool(), false);
+        QVERIFY(model.setMessageStatus(QStringLiteral("bob@example.org"),
+                                       QStringLiteral("last-edit"), ChatMessageStatus::Sent));
+        QCOMPARE(model.data(model.index(0, 0), MessageModel::CanCorrectRole).toBool(), false);
+        QCOMPARE(model.data(model.index(2, 0), MessageModel::CanCorrectRole).toBool(), true);
+        QVERIFY(model.setMessageStatus(QStringLiteral("bob@example.org"),
+                                       QStringLiteral("last-edit"), ChatMessageStatus::Delivered));
+        QVERIFY(model.data(model.index(2, 0), MessageModel::DeliveredRole).toBool());
+
+        QVERIFY(model.applyMessageCorrection(
+            QStringLiteral("bob@example.org"), QStringLiteral("last-edit"),
+            QStringLiteral("me@example.org"), true, QStringLiteral("Corrected second"),
+            ChatMessageEncryptionState::Omemo));
+        QCOMPARE(model.data(model.index(2, 0), MessageModel::BodyRole).toString(),
+                 QStringLiteral("Corrected second"));
+        QVERIFY(model.data(model.index(2, 0), MessageModel::EditedRole).toBool());
+        QCOMPARE(model.data(model.index(2, 0), MessageModel::EncryptionStateRole).toString(),
+                 QStringLiteral("omemo"));
+        QCOMPARE(model.data(model.index(2, 0), MessageModel::StatusRole).toString(),
+                 QStringLiteral("sent"));
+        QVERIFY(!model.data(model.index(2, 0), MessageModel::DeliveredRole).toBool());
+
+        QVERIFY(!model.applyMessageCorrection(
+            QStringLiteral("bob@example.org"), QStringLiteral("last-edit"),
+            QStringLiteral("mallory@example.org"), true, QStringLiteral("Spoofed"),
+            ChatMessageEncryptionState::NotEncrypted));
+    }
+
     void exposesAndUpdatesOutgoingMessageStatus()
     {
         MessageModel model;

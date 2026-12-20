@@ -1,9 +1,17 @@
+### P1A: Secure one-to-one message corrections with XEP-0308
+
+- Added the XEP-0308 `urn:xmpp:message-correct:0` service-discovery feature and an Edit action for the latest successfully sent outgoing direct plain-text message.
+- Asteria creates a new correction stanza whose `replaceId` points to the original message ID, and sends it only through QXmpp `sendSensitive()`. Editing is blocked until the local OMEMO engine, recipient device list, missing sessions and local history are ready; a correction in flight temporarily blocks another outgoing message to that peer.
+- Incoming live and MAM corrections update the original record rather than appearing as a second chat bubble. A transactional local-history check requires a matching sender/direction, a direct Chat stanza, plain text without OOB file metadata, and the sender's latest eligible message. Group-chat corrections are explicitly rejected.
+- Upgraded local history to SQLite schema v6 with an `edited` flag. Old v1-v5 databases migrate with the flag cleared; JSON Lines export/import preserves it and older exports may omit it.
+- Added model, database migration, sender/target, history persistence, JSONL compatibility and QXmpp replace-ID API regressions. Full build and CTest validation is pending.
+
 ### P1A: Automatically load recent MAM history when opening a direct conversation
 
 - Direct conversation selection now requests the most recent MAM page automatically, once per peer per connection session. The request is limited to the active direct conversation rather than fanning out across the roster, and excludes known MUC room JIDs even when a room is temporarily not joined.
 - Cached SQLite history is restored before the network request; retrieved records continue through the existing chronological merge and de-duplication path. Older pages and optional date-range retrieval remain user-controlled.
 - The initial request waits for the OMEMO engine to become ready on builds with the OMEMO module, so QXmpp does not process encrypted archive entries before the protected account identity/session store has loaded.
-- The once-per-session policy is isolated and unit-tested for offline/group/no-MAM/busy/date-filtered cases, per-peer deduplication, resource normalisation and connection reset. CI for this addition is pending.
+- The once-per-session policy is isolated and unit-tested for offline/group/no-MAM/busy/date-filtered cases, per-peer deduplication, resource normalisation and connection reset. Workflow #50575211769 passed the full Debian unstable/QXmpp 1.17.2 build and CTest suite.
 
 ### P1C: Persist and display per-message encryption state
 

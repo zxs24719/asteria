@@ -111,6 +111,26 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
     case HistoryRowIdRole: return QVariant::fromValue<qlonglong>(message.historyRowId);
     case ConversationJidRole: return message.conversationJid;
     case EncryptionStateRole: return messageEncryptionStateName(message.encryptionState);
+    case EditedRole: return message.edited;
+    case CanCorrectRole: {
+        if (!message.outgoing || message.id.isEmpty() || !message.outOfBandUrl.isEmpty()
+            || (message.status != ChatMessageStatus::Sent
+                && message.status != ChatMessageStatus::Delivered)) {
+            return false;
+        }
+        const QString conversation = message.conversationJid.section(u'/', 0, 0);
+        const int backingIndex = indices.at(index.row());
+        for (qsizetype i = backingIndex + 1; i < m_messages.size(); ++i) {
+            const auto &later = m_messages.at(i);
+            if (later.outgoing
+                && (later.status == ChatMessageStatus::Sent
+                    || later.status == ChatMessageStatus::Delivered)
+                && later.conversationJid.section(u'/', 0, 0) == conversation) {
+                return false;
+            }
+        }
+        return true;
+    }
     default: return {};
     }
 }
@@ -135,7 +155,9 @@ QHash<int, QByteArray> MessageModel::roleNames() const
         {FailureReasonRole, "failureReason"},
         {HistoryRowIdRole, "historyRowId"},
         {ConversationJidRole, "conversationJid"},
-        {EncryptionStateRole, "encryptionState"}
+        {EncryptionStateRole, "encryptionState"},
+        {EditedRole, "edited"},
+        {CanCorrectRole, "canCorrect"}
     };
 }
 
@@ -192,6 +214,22 @@ bool MessageModel::append(ChatMessage message)
                    || candidate.to.section(u'/', 0, 0) == m_conversation));
     };
     const bool visible = belongsToConversation(message);
+    int previousOutgoingRow = -1;
+    if (message.outgoing) {
+        const QString conversation = message.conversationJid.section(u'/', 0, 0);
+        const QString sender = message.from.section(u'/', 0, 0);
+        for (int i = backingRow - 1; i >= 0; --i) {
+            const auto &candidate = m_messages.at(i);
+            if (candidate.outgoing
+                && (candidate.status == ChatMessageStatus::Sent
+                    || candidate.status == ChatMessageStatus::Delivered)
+                && candidate.conversationJid.section(u'/', 0, 0) == conversation
+                && candidate.from.section(u'/', 0, 0) == sender) {
+                previousOutgoingRow = i;
+                break;
+            }
+        }
+    }
 
     int visibleRow = 0;
     if (visible) {
@@ -208,6 +246,16 @@ bool MessageModel::append(ChatMessage message)
 
     if (visible)
         endInsertRows();
+
+    if (previousOutgoingRow >= 0) {
+        const auto visible = visibleMessageIndices();
+        const auto it = std::find(visible.cbegin(), visible.cend(), previousOutgoingRow);
+        if (it != visible.cend()) {
+            const int row = static_cast<int>(std::distance(visible.cbegin(), it));
+            const auto modelIndex = index(row, 0);
+            emit dataChanged(modelIndex, modelIndex, {CanCorrectRole});
+        }
+    }
     return true;
 }
 
@@ -332,6 +380,19 @@ bool MessageModel::setMessageStatus(const QString &peerJid, const QString &messa
         if (message.status == ChatMessageStatus::Delivered
             && status != ChatMessageStatus::Delivered)
             return false;
+        const QString previousConversation = message.conversationJid.section(u'/', 0, 0);
+        const QString previousSender = message.from.section(u'/', 0, 0);
+        int priorEligibleOutgoingRow = -1;
+        for (qsizetype previous = 0; previous < i; ++previous) {
+            const auto &candidate = m_messages.at(previous);
+            if (candidate.outgoing
+                && candidate.conversationJid.section(u'/', 0, 0) == previousConversation
+                && candidate.from.section(u'/', 0, 0) == previousSender
+                && (candidate.status == ChatMessageStatus::Sent
+                    || candidate.status == ChatMessageStatus::Delivered)) {
+                priorEligibleOutgoingRow = static_cast<int>(previous);
+            }
+        }
         const QString nextFailureReason = status == ChatMessageStatus::Failed
             ? failureReason.left(512) : QString();
         if (message.status == status && message.failureReason == nextFailureReason)
@@ -345,7 +406,20 @@ bool MessageModel::setMessageStatus(const QString &peerJid, const QString &messa
         if (it != visible.cend()) {
             const int row = static_cast<int>(std::distance(visible.cbegin(), it));
             const auto modelIndex = index(row, 0);
-            emit dataChanged(modelIndex, modelIndex, {DeliveredRole, StatusRole, FailureReasonRole});
+            emit dataChanged(modelIndex, modelIndex,
+                             {DeliveredRole, StatusRole, FailureReasonRole, CanCorrectRole});
+        }
+        if (priorEligibleOutgoingRow >= 0
+            && (status == ChatMessageStatus::Sent || status == ChatMessageStatus::Delivered)) {
+            const auto priorVisible = visibleMessageIndices();
+            const auto priorIt = std::find(priorVisible.cbegin(), priorVisible.cend(),
+                                           priorEligibleOutgoingRow);
+            if (priorIt != priorVisible.cend()) {
+                const int priorRow = static_cast<int>(
+                    std::distance(priorVisible.cbegin(), priorIt));
+                const auto priorIndex = index(priorRow, 0);
+                emit dataChanged(priorIndex, priorIndex, {CanCorrectRole});
+            }
         }
         return true;
     }
@@ -375,6 +449,59 @@ bool MessageModel::setMessageEncryptionState(const QString &peerJid,
             const int row = static_cast<int>(std::distance(visible.cbegin(), it));
             const auto modelIndex = index(row, 0);
             emit dataChanged(modelIndex, modelIndex, {EncryptionStateRole});
+        }
+        return true;
+    }
+    return false;
+}
+
+
+bool MessageModel::applyMessageCorrection(const QString &peerJid, const QString &messageId,
+                                          const QString &senderBareJid, bool outgoing,
+                                          const QString &body,
+                                          ChatMessageEncryptionState encryptionState)
+{
+    const QString peer = peerJid.section(u'/', 0, 0);
+    const QString sender = senderBareJid.section(u'/', 0, 0);
+    if (peer.isEmpty() || sender.isEmpty() || messageId.isEmpty() || body.trimmed().isEmpty())
+        return false;
+
+    for (qsizetype i = 0; i < m_messages.size(); ++i) {
+        auto &message = m_messages[i];
+        if ((message.id != messageId && message.markerId != messageId)
+            || message.conversationJid.section(u'/', 0, 0) != peer
+            || message.from.section(u'/', 0, 0) != sender
+            || message.outgoing != outgoing
+            || !message.outOfBandUrl.isEmpty()) {
+            continue;
+        }
+
+        // Restrict correction to the sender's latest message in this direct
+        // conversation. The database applies the same check transactionally.
+        for (qsizetype later = i + 1; later < m_messages.size(); ++later) {
+            const auto &candidate = m_messages.at(later);
+            if (candidate.conversationJid.section(u'/', 0, 0) == peer
+                && candidate.from.section(u'/', 0, 0) == sender) {
+                return false;
+            }
+        }
+
+        message.body = body;
+        message.edited = true;
+        message.encryptionState = encryptionState;
+        message.failureReason.clear();
+        if (outgoing) {
+            message.status = ChatMessageStatus::Sent;
+            message.delivered = false;
+        }
+        const auto visible = visibleMessageIndices();
+        const auto it = std::find(visible.cbegin(), visible.cend(), static_cast<int>(i));
+        if (it != visible.cend()) {
+            const int row = static_cast<int>(std::distance(visible.cbegin(), it));
+            const auto modelIndex = index(row, 0);
+            emit dataChanged(modelIndex, modelIndex,
+                             {BodyRole, StatusRole, DeliveredRole, FailureReasonRole,
+                              EncryptionStateRole, EditedRole, CanCorrectRole});
         }
         return true;
     }

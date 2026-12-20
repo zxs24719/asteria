@@ -578,7 +578,7 @@ private slots:
         ChatHistoryStore store;
         QString error;
         QVERIFY2(store.open(path, &error), qPrintable(error));
-        QCOMPARE(store.schemaVersion(&error), 5);
+        QCOMPARE(store.schemaVersion(&error), 6);
         const auto messages = store.loadMessages(QStringLiteral("me@example.org"),
                                                  QStringLiteral("bob@example.org"),
                                                  50, &error);
@@ -661,6 +661,8 @@ private slots:
         incoming.outgoing = false;
         incoming.conversationJid = QStringLiteral("bob@example.org");
         incoming.status = ChatMessageStatus::Received;
+        incoming.id = QStringLiteral("in-latest-origin");
+        incoming.markerId = QStringLiteral("in-latest-wire");
         QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), incoming, &error),
                  qPrintable(error));
 
@@ -728,6 +730,7 @@ private slots:
         ChatMessage second = sampleMessage(QStringLiteral("export-2"),
                                            QStringLiteral("Second message"), secondTime);
         first.encryptionState = ChatMessageEncryptionState::Omemo;
+        first.edited = true;
         second.encryptionState = ChatMessageEncryptionState::DecryptionFailed;
         QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), first, &error),
                  qPrintable(error));
@@ -894,7 +897,7 @@ private slots:
         ChatHistoryStore store;
         QString error;
         QVERIFY2(store.open(path, &error), qPrintable(error));
-        QCOMPARE(store.schemaVersion(&error), 5);
+        QCOMPARE(store.schemaVersion(&error), 6);
         const auto messages = store.loadMessages(QStringLiteral("me@example.org"),
                                                  QStringLiteral("bob@example.org"), 50, &error);
         QVERIFY2(error.isEmpty(), qPrintable(error));
@@ -954,7 +957,7 @@ private slots:
         ChatHistoryStore store;
         QString error;
         QVERIFY2(store.open(path, &error), qPrintable(error));
-        QCOMPARE(store.schemaVersion(&error), 5);
+        QCOMPARE(store.schemaVersion(&error), 6);
         const auto messages = store.loadMessages(QStringLiteral("me@example.org"),
                                                  QStringLiteral("bob@example.org"), 50, &error);
         QVERIFY2(error.isEmpty(), qPrintable(error));
@@ -1013,13 +1016,165 @@ private slots:
         ChatHistoryStore store;
         QString error;
         QVERIFY2(store.open(path, &error), qPrintable(error));
-        QCOMPARE(store.schemaVersion(&error), 5);
+        QCOMPARE(store.schemaVersion(&error), 6);
         const auto messages = store.loadMessages(QStringLiteral("me@example.org"),
                                                  QStringLiteral("bob@example.org"), 50, &error);
         QVERIFY2(error.isEmpty(), qPrintable(error));
         QCOMPARE(messages.size(), 1);
         QCOMPARE(messages.constFirst().body, QStringLiteral("Version four"));
         QCOMPARE(messages.constFirst().encryptionState, ChatMessageEncryptionState::Unknown);
+    }
+
+
+    void migratesVersionFiveDatabaseWithEditedColumn()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = databasePath(directory);
+        const QString connectionName = QStringLiteral("version-five-history-test");
+        {
+            QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connectionName);
+            database.setDatabaseName(path);
+            QVERIFY(database.open());
+            QSqlQuery query(database);
+            QVERIFY(query.exec(QStringLiteral(
+                "CREATE TABLE messages ("
+                "row_id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                "account_jid TEXT NOT NULL, conversation_jid TEXT NOT NULL,"
+                "sender_jid TEXT NOT NULL, recipient_jid TEXT NOT NULL, body TEXT NOT NULL,"
+                "message_id TEXT NOT NULL DEFAULT '', sent_at_utc TEXT NOT NULL,"
+                "outgoing INTEGER NOT NULL, delivered INTEGER NOT NULL DEFAULT 0,"
+                "archived INTEGER NOT NULL DEFAULT 0, out_of_band_url TEXT NOT NULL DEFAULT '',"
+                "status INTEGER NOT NULL DEFAULT 3, displayed INTEGER NOT NULL DEFAULT 0,"
+                "markable INTEGER NOT NULL DEFAULT 0, marker_sent INTEGER NOT NULL DEFAULT 0,"
+                "marker_id TEXT NOT NULL DEFAULT '', failure_reason TEXT NOT NULL DEFAULT '',"
+                "encryption_state INTEGER NOT NULL DEFAULT 0)")));
+            QVERIFY(query.exec(QStringLiteral(
+                "INSERT INTO messages "
+                "(account_jid, conversation_jid, sender_jid, recipient_jid, body, message_id,"
+                "sent_at_utc, outgoing, delivered, archived, out_of_band_url, status,"
+                "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state) "
+                "VALUES ('me@example.org','bob@example.org','me@example.org','bob@example.org',"
+                "'Version five','v5-id','2026-12-19T10:00:00.000Z',1,0,0,'',3,0,0,0,'','',3)")));
+            QVERIFY(query.exec(QStringLiteral("PRAGMA user_version = 5")));
+            database.close();
+        }
+        QSqlDatabase::removeDatabase(connectionName);
+
+        ChatHistoryStore store;
+        QString error;
+        QVERIFY2(store.open(path, &error), qPrintable(error));
+        QCOMPARE(store.schemaVersion(&error), 6);
+        const auto messages = store.loadMessages(QStringLiteral("me@example.org"),
+                                                 QStringLiteral("bob@example.org"), 50, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QCOMPARE(messages.size(), 1);
+        QVERIFY(!messages.constFirst().edited);
+    }
+
+    void editsPersistOnlyTheLatestMessageFromItsSender()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        ChatHistoryStore store;
+        QString error;
+        QVERIFY2(store.open(databasePath(directory), &error), qPrintable(error));
+
+        const QDateTime t1(QDate(2026, 12, 19), QTime(10, 0), Qt::UTC);
+        const QDateTime t2(QDate(2026, 12, 19), QTime(10, 1), Qt::UTC);
+        const QDateTime t3(QDate(2026, 12, 19), QTime(10, 2), Qt::UTC);
+        ChatMessage oldOutgoing {QStringLiteral("me@example.org"),
+                                 QStringLiteral("bob@example.org"),
+                                 QStringLiteral("Old outgoing"),
+                                 QStringLiteral("out-old"), t1, true, false, false,
+                                 QStringLiteral("bob@example.org")};
+        oldOutgoing.status = ChatMessageStatus::Sent;
+        ChatMessage oldIncoming {QStringLiteral("bob@example.org/mobile"),
+                                  QStringLiteral("me@example.org"),
+                                  QStringLiteral("Old peer message"),
+                                  QStringLiteral("in-old"), t1.addSecs(30), false, false, false,
+                                  QStringLiteral("bob@example.org")};
+        oldIncoming.status = ChatMessageStatus::Received;
+        ChatMessage latestOutgoing = oldOutgoing;
+        latestOutgoing.body = QStringLiteral("Latest outgoing");
+        latestOutgoing.id = QStringLiteral("out-latest");
+        latestOutgoing.timestamp = t2;
+        latestOutgoing.markerId = QStringLiteral("out-latest-wire");
+        latestOutgoing.status = ChatMessageStatus::Delivered;
+        latestOutgoing.delivered = true;
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), oldOutgoing, &error),
+                 qPrintable(error));
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), latestOutgoing, &error),
+                 qPrintable(error));
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), oldIncoming, &error),
+                 qPrintable(error));
+
+        ChatMessage incoming {QStringLiteral("bob@example.org/mobile"),
+                              QStringLiteral("me@example.org"),
+                              QStringLiteral("Latest peer message"),
+                              QStringLiteral("in-latest"), t3, false, false, false,
+                              QStringLiteral("bob@example.org")};
+        incoming.status = ChatMessageStatus::Received;
+        incoming.id = QStringLiteral("in-latest-origin");
+        incoming.markerId = QStringLiteral("in-latest-wire");
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), incoming, &error),
+                 qPrintable(error));
+
+        ChatMessage correctable;
+        QVERIFY(!store.loadCorrectableOutgoingMessage(
+            QStringLiteral("me@example.org"), QStringLiteral("bob@example.org"),
+            QStringLiteral("out-old"), &correctable, &error));
+        QVERIFY(!error.isEmpty());
+        QVERIFY2(store.loadCorrectableOutgoingMessage(
+            QStringLiteral("me@example.org"), QStringLiteral("bob@example.org"),
+            QStringLiteral("out-latest"), &correctable, &error), qPrintable(error));
+        QCOMPARE(correctable.body, QStringLiteral("Latest outgoing"));
+        QCOMPARE(correctable.markerId, QStringLiteral("out-latest-wire"));
+        QVERIFY(correctable.delivered);
+        QVERIFY(!store.applyMessageCorrection(
+            QStringLiteral("me@example.org"), QStringLiteral("bob@example.org"),
+            QStringLiteral("in-latest"), QStringLiteral("mallory@example.org"), false,
+            QStringLiteral("Spoofed correction"), ChatMessageEncryptionState::NotEncrypted,
+            &error));
+        QVERIFY(!store.applyMessageCorrection(
+            QStringLiteral("me@example.org"), QStringLiteral("bob@example.org"),
+            QStringLiteral("in-old"), QStringLiteral("bob@example.org"), false,
+            QStringLiteral("Old incoming edit"), ChatMessageEncryptionState::NotEncrypted,
+            &error));
+
+        QVERIFY2(store.applyMessageCorrection(
+            QStringLiteral("me@example.org"), QStringLiteral("bob@example.org"),
+            QStringLiteral("out-latest"), QStringLiteral("me@example.org"), true,
+            QStringLiteral("Corrected outgoing"), ChatMessageEncryptionState::Omemo,
+            &error), qPrintable(error));
+        QVERIFY2(store.applyMessageCorrection(
+            QStringLiteral("me@example.org"), QStringLiteral("bob@example.org"),
+            QStringLiteral("in-latest-wire"), QStringLiteral("bob@example.org"), false,
+            QStringLiteral("Corrected incoming"), ChatMessageEncryptionState::NotEncrypted,
+            &error), qPrintable(error));
+
+        const auto messages = store.loadMessages(QStringLiteral("me@example.org"),
+                                                  QStringLiteral("bob@example.org"), 50, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QCOMPARE(messages.size(), 4);
+        QCOMPARE(messages.at(1).body, QStringLiteral("Old peer message"));
+        QCOMPARE(messages.at(2).body, QStringLiteral("Corrected outgoing"));
+        QVERIFY(messages.at(2).edited);
+        QCOMPARE(messages.at(2).status, ChatMessageStatus::Sent);
+        QVERIFY(!messages.at(2).delivered);
+        QCOMPARE(messages.at(2).encryptionState, ChatMessageEncryptionState::Omemo);
+        QCOMPARE(messages.at(3).id, QStringLiteral("in-latest-origin"));
+        QCOMPARE(messages.at(3).body, QStringLiteral("Corrected incoming"));
+        QVERIFY(messages.at(3).edited);
+
+        const QString exportPath = directory.filePath(QStringLiteral("corrections.jsonl"));
+        QVERIFY2(store.exportMessages(QStringLiteral("me@example.org"), exportPath, &error),
+                 qPrintable(error));
+        QFile file(exportPath);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QList<QByteArray> lines = file.readAll().split('\n');
+        const auto exportedOutgoing = QJsonDocument::fromJson(lines.at(3)).object();
+        QVERIFY(exportedOutgoing.value(QStringLiteral("edited")).toBool());
     }
 
     void persistsFailureReasonAcrossRestartAndClearsOnRetry()
@@ -1111,6 +1266,8 @@ private slots:
         record.remove(QStringLiteral("failureReason"));
         QVERIFY(record.contains(QStringLiteral("encryptionState")));
         record.remove(QStringLiteral("encryptionState"));
+        QVERIFY(record.contains(QStringLiteral("edited")));
+        record.remove(QStringLiteral("edited"));
         lines[1] = QJsonDocument(record).toJson(QJsonDocument::Compact);
         const QByteArray legacyExport = lines.join('\n');
         QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
@@ -1185,6 +1342,7 @@ private slots:
         first.status = ChatMessageStatus::Failed;
         first.failureReason = QStringLiteral("remote-server-timeout");
         first.encryptionState = ChatMessageEncryptionState::Omemo;
+        first.edited = true;
         QVERIFY2(source.saveMessage(QStringLiteral("me@example.org"), first, &error),
                  qPrintable(error));
 
@@ -1219,6 +1377,7 @@ private slots:
         QCOMPARE(restored.at(0).markerId, QStringLiteral("wire-marker-1"));
         QCOMPARE(restored.at(0).failureReason, QStringLiteral("remote-server-timeout"));
         QCOMPARE(restored.at(0).encryptionState, ChatMessageEncryptionState::Omemo);
+        QVERIFY(restored.at(0).edited);
         QCOMPARE(restored.at(1).id, QStringLiteral("restore-pending"));
         QCOMPARE(restored.at(1).status, ChatMessageStatus::Failed);
         QCOMPARE(restored.at(1).encryptionState, ChatMessageEncryptionState::Pending);

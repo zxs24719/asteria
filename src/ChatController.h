@@ -241,6 +241,7 @@ public:
                                                      const QString &newPassphrase,
                                                      const QString &confirmation);
     Q_INVOKABLE bool sendMessage(const QString &body);
+    Q_INVOKABLE bool editMessage(const QString &messageId, const QString &body);
     Q_INVOKABLE bool retryMessage(const QString &messageId);
     Q_INVOKABLE void uploadFile(const QUrl &localFileUrl);
     Q_INVOKABLE void cancelFileUpload();
@@ -343,6 +344,8 @@ private:
     void handleIncomingMessage(const QXmppMessage &message);
     void handleRoomMessage(const QString &roomJid, const QXmppMessage &message);
     void appendArchivedMessage(const QXmppMessage &message, const QString &peer);
+    bool applyIncomingMessageCorrection(const QXmppMessage &message,
+                                        const QString &peer, bool outgoing);
     void joinRoomInternal(const QString &roomJid, const QString &nickname,
                           const QString &password);
     void removeRoomInvitation(const QString &roomJid);
@@ -425,6 +428,7 @@ private:
     QPropertyNotifier m_mucServicesNotifier;
     QPropertyNotifier m_carbonEnabledNotifier;
     QSet<QString> m_displayedMarkerInFlight;
+    QSet<QString> m_messageCorrectionsInFlight;
     QSet<QString> m_omemoDeviceListSubscriptions;
     QSet<QString> m_omemoDeviceListSubscriptionsInFlight;
     QHash<QString, QString> m_omemoDeviceListSubscriptionErrors;

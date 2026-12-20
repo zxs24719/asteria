@@ -586,7 +586,10 @@ class ChatMarkersFeatureExtension final : public QXmppClientExtension
 public:
     QStringList discoveryFeatures() const override
     {
-        return {QStringLiteral("urn:xmpp:chat-markers:0")};
+        return {
+            QStringLiteral("urn:xmpp:chat-markers:0"),
+            QStringLiteral("urn:xmpp:message-correct:0")
+        };
     }
 };
 #endif
@@ -887,6 +890,7 @@ ChatController::ChatController(QObject *parent)
         m_connectedAccountJid.clear();
         m_outgoingSendGenerations.clear();
         m_displayedMarkerInFlight.clear();
+        m_messageCorrectionsInFlight.clear();
         setConnecting(false);
         setConnected(false);
         setHistoryLoading(false);
@@ -950,6 +954,7 @@ ChatController::ChatController(QObject *parent)
         m_connectedAccountJid.clear();
         m_outgoingSendGenerations.clear();
         m_displayedMarkerInFlight.clear();
+        m_messageCorrectionsInFlight.clear();
         setConnecting(false);
         setConnected(false);
         setHistoryLoading(false);
@@ -4131,6 +4136,11 @@ bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QStri
 #if ASTERIA_WITH_QXMPP
     if (!isRoom)
         notifyActive();
+    const QString correctionLock = m_ownJid + QChar(0x1f) + peer;
+    if (!isRoom && m_messageCorrectionsInFlight.contains(correctionLock)) {
+        setStatus(tr("Wait for the message correction to finish before sending another message"));
+        return false;
+    }
     if (!isRoom && m_client && m_client->isConnected()
         && (!m_omemoReady || !m_omemoManager || m_omemoStorageFailed)) {
         setStatus(tr("OMEMO is not ready; refusing to send this direct message without end-to-end encryption"));
@@ -4215,6 +4225,164 @@ bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QStri
     Q_UNUSED(isRoom)
     Q_UNUSED(outOfBandUrl)
     setStatus(tr("XMPP support is unavailable in this build"));
+    return false;
+#endif
+}
+
+
+bool ChatController::editMessage(const QString &messageId, const QString &body)
+{
+#if ASTERIA_WITH_QXMPP_OMEMO
+    const QString peer = m_selectedPeer.section(u'/', 0, 0);
+    const QString correctedBody = body.trimmed();
+    if (peer.isEmpty() || m_selectedIsRoom || m_knownRoomJids.contains(peer)) {
+        setStatus(tr("Message editing is available for direct conversations only"));
+        return false;
+    }
+    if (correctedBody.isEmpty() || messageId.trimmed().isEmpty()) {
+        setStatus(tr("Enter a non-empty correction"));
+        return false;
+    }
+    if (!m_client || !m_client->isConnected() || !m_omemoReady
+        || !m_omemoManager || m_omemoStorageFailed || !m_historyStore.isOpen()) {
+        setStatus(tr("The protected OMEMO engine and local history must be ready before editing"));
+        return false;
+    }
+
+    const auto readiness = m_omemoDeviceReadiness.phase(peer);
+    if (readiness != Asteria::OmemoDeviceReadiness::Phase::Ready) {
+        if (readiness != Asteria::OmemoDeviceReadiness::Phase::Preparing) {
+            invalidateOmemoDeviceReadiness(peer);
+            prepareOmemoRecipient(peer);
+        }
+        setStatus(tr("Preparing OMEMO devices and sessions; retry the edit when preparation is complete"));
+        return false;
+    }
+
+    ChatMessage original;
+    QString historyError;
+    if (!m_historyStore.loadCorrectableOutgoingMessage(
+            m_ownJid, peer, messageId, &original, &historyError)) {
+        setStatus(tr("This message cannot be edited: %1").arg(historyError));
+        return false;
+    }
+
+    const QString correctionId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    const QString account = m_ownJid;
+    const QString correctionLock = account + QChar(0x1f) + peer;
+    if (m_messageCorrectionsInFlight.contains(correctionLock)) {
+        setStatus(tr("A correction is already being sent in this conversation"));
+        return false;
+    }
+    m_messageCorrectionsInFlight.insert(correctionLock);
+    QXmppMessage correction;
+    correction.setTo(peer);
+    correction.setType(QXmppMessage::Chat);
+    correction.setId(correctionId);
+    correction.setOriginId(correctionId);
+    correction.setReplaceId(original.id);
+    correction.setBody(correctedBody);
+
+    setStatus(tr("Sending encrypted message correction…"));
+    m_client->sendSensitive(std::move(correction)).then(
+        this, [this, account, peer, correctionLock,
+               originalId = original.id, correctedBody](auto result) {
+            m_messageCorrectionsInFlight.remove(correctionLock);
+            if (m_ownJid != account)
+                return;
+            if (const auto *error = std::get_if<QXmppError>(&result)) {
+                setStatus(tr("Could not send the encrypted correction: %1")
+                              .arg(error->description.simplified().left(400)));
+                return;
+            }
+
+            QString persistenceError;
+            const bool persisted = m_historyStore.applyMessageCorrection(
+                m_ownJid, peer, originalId, m_ownJid, true, correctedBody,
+                ChatMessageEncryptionState::Omemo, &persistenceError);
+
+            if (!persisted) {
+                m_messages.applyMessageCorrection(
+                    peer, originalId, m_ownJid, true, correctedBody,
+                    ChatMessageEncryptionState::Omemo);
+                m_historySearchResults.applyMessageCorrection(
+                    peer, originalId, m_ownJid, true, correctedBody,
+                    ChatMessageEncryptionState::Omemo);
+                setStatus(tr("The correction was sent, but local history could not be updated: %1")
+                              .arg(persistenceError));
+                return;
+            }
+
+            if (m_historySearchActive)
+                clearLocalHistorySearch();
+            m_messages.applyMessageCorrection(
+                peer, originalId, m_ownJid, true, correctedBody,
+                ChatMessageEncryptionState::Omemo);
+            if (peer == m_selectedPeer) {
+                if (m_historyContextActive) {
+                    m_historyContextActive = false;
+                    emit historyContextChanged();
+                }
+                m_messages.clearAll();
+                restoreLocalHistory(peer);
+            }
+            setStatus(tr("Message correction sent and saved"));
+        });
+    return true;
+#else
+    Q_UNUSED(messageId)
+    Q_UNUSED(body)
+    setStatus(tr("Encrypted message editing requires the QXmpp OMEMO component"));
+    return false;
+#endif
+}
+
+bool ChatController::applyIncomingMessageCorrection(const QXmppMessage &message,
+                                                     const QString &peer, bool outgoing)
+{
+#if ASTERIA_WITH_QXMPP
+    if (message.type() != QXmppMessage::Chat || message.replaceId().isEmpty()
+        || message.body().isEmpty() || !message.outOfBandUrl().isEmpty()) {
+        setStatus(tr("This correction is not an eligible direct plain-text message"));
+        return false;
+    }
+
+    ChatMessageEncryptionState encryptionState = ChatMessageEncryptionState::NotEncrypted;
+#if ASTERIA_WITH_QXMPP_OMEMO
+    encryptionState = Asteria::messageEncryptionStateForXmppMessage(message);
+#else
+    if (!message.encryptionMethodNs().isEmpty())
+        encryptionState = ChatMessageEncryptionState::OtherEncryption;
+#endif
+
+    QString error;
+    if (!m_historyStore.applyMessageCorrection(
+            m_ownJid, peer, message.replaceId(),
+            outgoing ? m_ownJid : peer, outgoing, message.body(),
+            encryptionState, &error)) {
+        setStatus(tr("Ignored an invalid message correction: %1").arg(error));
+        return false;
+    }
+
+    if (m_historySearchActive)
+        clearLocalHistorySearch();
+    m_messages.applyMessageCorrection(
+        peer, message.replaceId(), outgoing ? m_ownJid : peer, outgoing,
+        message.body(), encryptionState);
+    if (peer == m_selectedPeer) {
+        m_messages.clearAll();
+        if (m_historyContextActive) {
+            m_historyContextActive = false;
+            emit historyContextChanged();
+        }
+        restoreLocalHistory(peer);
+    }
+    setStatus(tr("A message was edited"));
+    return true;
+#else
+    Q_UNUSED(message)
+    Q_UNUSED(peer)
+    Q_UNUSED(outgoing)
     return false;
 #endif
 }
@@ -5033,11 +5201,19 @@ QString messageBodyWithOutOfBandUrl(const QXmppMessage &message)
 
 void ChatController::appendArchivedMessage(const QXmppMessage &message, const QString &peer)
 {
-    #if ASTERIA_WITH_QXMPP_OMEMO
+#if ASTERIA_WITH_QXMPP_OMEMO
     const bool undecryptableOmemo = Asteria::isUndecryptableOmemoTextMessage(message);
 #else
     const bool undecryptableOmemo = false;
 #endif
+    if (!message.replaceId().isEmpty() && !undecryptableOmemo) {
+        const bool outgoingCorrection = message.from().section(u'/', 0, 0) == m_ownJid;
+        applyIncomingMessageCorrection(message, peer, outgoingCorrection);
+        return;
+    }
+    if (!message.replaceId().isEmpty() && undecryptableOmemo)
+        setStatus(tr("An archived encrypted correction could not be decrypted; the original message was left unchanged"));
+
     QString body = messageBodyWithOutOfBandUrl(message);
     if (body.isEmpty() && undecryptableOmemo)
         body = tr("Encrypted message could not be decrypted on this device");
@@ -5053,6 +5229,7 @@ void ChatController::appendArchivedMessage(const QXmppMessage &message, const QS
     ChatMessage archived {message.from(), message.to(), body, stableId,
                           timestamp, message.from().section(u'/', 0, 0) == m_ownJid,
                           false, true, peer, message.outOfBandUrl()};
+    archived.markerId = message.id();
 #if ASTERIA_WITH_QXMPP_OMEMO
     archived.encryptionState = Asteria::messageEncryptionStateForXmppMessage(message);
 #else
@@ -5119,6 +5296,17 @@ void ChatController::handleIncomingMessage(const QXmppMessage &message)
     const bool outgoing = isRoomMessage
         ? (!nick.isEmpty() && m_roomNicknames.value(bareFrom) == nick)
         : (bareFrom == m_ownJid);
+
+    if (!message.replaceId().isEmpty() && !undecryptableOmemo) {
+        if (!isRoomMessage)
+            applyIncomingMessageCorrection(message, conversationJid, outgoing);
+        else
+            setStatus(tr("Message corrections in group chats are not supported yet"));
+        return;
+    }
+    if (!message.replaceId().isEmpty() && undecryptableOmemo)
+        setStatus(tr("An encrypted message correction could not be decrypted; the original message was left unchanged"));
+
 
     if (!bareFrom.isEmpty() && !m_contacts.contains(bareFrom)) {
         m_contacts.append(bareFrom);
@@ -5209,6 +5397,10 @@ void ChatController::markMessageDisplayed(const QString &senderJid,
 void ChatController::handleRoomMessage(const QString &roomJid, const QXmppMessage &message)
 {
 #if ASTERIA_WITH_QXMPP
+    if (!message.replaceId().isEmpty()) {
+        setStatus(tr("Message corrections in group chats are not supported yet"));
+        return;
+    }
     #if ASTERIA_WITH_QXMPP_OMEMO
     const bool undecryptableOmemo = Asteria::isUndecryptableOmemoTextMessage(message);
 #else

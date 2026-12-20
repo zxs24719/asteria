@@ -44,6 +44,7 @@ struct ChatMessage final {
     QString markerId;
     QString failureReason;
     ChatMessageEncryptionState encryptionState = ChatMessageEncryptionState::Unknown;
+    bool edited = false;
     qint64 historyRowId = 0;
 };
 
@@ -69,7 +70,9 @@ public:
         FailureReasonRole,
         HistoryRowIdRole,
         ConversationJidRole,
-        EncryptionStateRole
+        EncryptionStateRole,
+        EditedRole,
+        CanCorrectRole
     };
     Q_ENUM(Roles)
 
@@ -91,6 +94,10 @@ public:
                           ChatMessageStatus status, const QString &failureReason = {});
     bool setMessageEncryptionState(const QString &peerJid, const QString &messageId,
                                    ChatMessageEncryptionState state);
+    bool applyMessageCorrection(const QString &peerJid, const QString &messageId,
+                                const QString &senderBareJid, bool outgoing,
+                                const QString &body,
+                                ChatMessageEncryptionState encryptionState);
     void clearAll();
 
 private:

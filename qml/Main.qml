@@ -21,6 +21,7 @@ ApplicationWindow {
     property string pendingOmemoDeviceKeyId: ""
     property string pendingOmemoTrustAction: ""
     property string activeInvitationRoom: ""
+    property string editingMessageId: ""
     visible: true
     title: qsTr("Asteria XMPP")
     color: "#f4f6fb"
@@ -90,11 +91,19 @@ ApplicationWindow {
     Connections {
         target: chat
         function onSelectedPeerChanged() {
+            window.editingMessageId = ""
+            composer.clear()
             window.historySearchBarOpen = false
             window.archiveDateFilterBarOpen = false
             historySearchField.text = ""
             chat.clearLocalHistorySearch()
             Qt.callLater(function() { messageList.markVisibleMessagesDisplayed() })
+        }
+        function onSelectedIsRoomChanged() {
+            if (chat.selectedIsRoom) {
+                window.editingMessageId = ""
+                composer.clear()
+            }
         }
         function onArchiveDateFiltersChanged() {
             archiveStartDateField.text = chat.archiveStartDate
@@ -614,6 +623,8 @@ ApplicationWindow {
                         required property string messageStatus
                         required property string failureReason
                         required property string encryptionState
+                        required property bool edited
+                        required property bool canCorrect
                         required property bool archived
                         required property string outOfBandUrl
                         required property string messageId
@@ -682,6 +693,24 @@ ApplicationWindow {
                                                 messageList.positionViewAtIndex(targetRow, ListView.Center)
                                             })
                                     }
+                                }
+                                Button {
+                                    visible: canCorrect && !chat.selectedIsRoom && !chat.historySearchActive
+                                        && !chat.historyContextActive
+                                    enabled: chat.connected && chat.omemoReady
+                                    text: qsTr("Edit")
+                                    Layout.alignment: Qt.AlignLeft
+                                    onClicked: {
+                                        window.editingMessageId = messageId
+                                        composer.text = body
+                                        composer.forceActiveFocus()
+                                    }
+                                }
+                                Label {
+                                    visible: edited
+                                    text: qsTr("Edited")
+                                    color: outgoing ? "#dedbff" : window.muted
+                                    font.pixelSize: 10
                                 }
                                 Button {
                                     visible: outgoing && messageStatus === "failed"
@@ -791,7 +820,8 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.minimumHeight: 48
                         Layout.maximumHeight: 112
-                        placeholderText: qsTr("Write a message…")
+                        placeholderText: window.editingMessageId.length > 0
+                            ? qsTr("Correct your last message…") : qsTr("Write a message…")
                         wrapMode: TextEdit.Wrap
                         selectByMouse: true
                         background: Rectangle { radius: 13; color: "#f5f6fa"; border.color: "#eaedf3" }
@@ -808,15 +838,40 @@ ApplicationWindow {
                         Keys.onPressed: function(event) {
                             if (event.key === Qt.Key_Return && !(event.modifiers & Qt.ShiftModifier)) {
                                 event.accepted = true
-                                if (chat.sendMessage(text)) text = ""
+                                if (window.editingMessageId.length > 0) {
+                                    if (chat.editMessage(window.editingMessageId, text)) {
+                                        window.editingMessageId = ""
+                                        text = ""
+                                    }
+                                } else if (chat.sendMessage(text)) text = ""
                             }
                         }
                     }
                     Button {
-                        text: qsTr("Send")
-                        enabled: composer.text.trim().length > 0 && (chat.connected || (!chat.selectedIsRoom && !chat.isKnownRoomJid(chat.selectedPeer) && chat.ownJid.length > 0))
+                        visible: window.editingMessageId.length > 0
+                        text: qsTr("Cancel")
+                        onClicked: {
+                            window.editingMessageId = ""
+                            composer.clear()
+                            composer.forceActiveFocus()
+                        }
+                    }
+                    Button {
+                        text: window.editingMessageId.length > 0 ? qsTr("Save edit") : qsTr("Send")
+                        enabled: composer.text.trim().length > 0 && (window.editingMessageId.length > 0
+                            ? chat.connected && chat.omemoReady
+                            : (chat.connected || (!chat.selectedIsRoom && !chat.isKnownRoomJid(chat.selectedPeer) && chat.ownJid.length > 0)))
                         Layout.preferredHeight: 48
-                        onClicked: { if (chat.sendMessage(composer.text)) composer.text = "" }
+                        onClicked: {
+                            if (window.editingMessageId.length > 0) {
+                                if (chat.editMessage(window.editingMessageId, composer.text)) {
+                                    window.editingMessageId = ""
+                                    composer.clear()
+                                }
+                            } else if (chat.sendMessage(composer.text)) {
+                                composer.clear()
+                            }
+                        }
                         background: Rectangle { radius: 12; color: parent.enabled ? window.accent : "#c6c9d4" }
                         contentItem: Label { text: parent.text; color: "white"; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                     }

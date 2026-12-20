@@ -211,7 +211,8 @@ bool ChatHistoryStore::migrate(QString *error)
                 "marker_sent INTEGER NOT NULL DEFAULT 0,"
                 "marker_id TEXT NOT NULL DEFAULT '',"
                 "failure_reason TEXT NOT NULL DEFAULT '',"
-                "encryption_state INTEGER NOT NULL DEFAULT 0)"),
+                "encryption_state INTEGER NOT NULL DEFAULT 0,"
+                "edited INTEGER NOT NULL DEFAULT 0)"),
             QStringLiteral(
                 "CREATE UNIQUE INDEX messages_identity ON messages "
                 "(account_jid, conversation_jid, sender_jid, message_id) "
@@ -248,6 +249,9 @@ bool ChatHistoryStore::migrate(QString *error)
     if (version > 0)
         migrationStatements.append(QStringLiteral(
             "ALTER TABLE messages ADD COLUMN encryption_state INTEGER NOT NULL DEFAULT 0"));
+    if (version > 0 && version < 6)
+        migrationStatements.append(QStringLiteral(
+            "ALTER TABLE messages ADD COLUMN edited INTEGER NOT NULL DEFAULT 0"));
 
     for (const QString &statement : migrationStatements) {
         if (!execute(m_database, statement, error)) {
@@ -256,7 +260,7 @@ bool ChatHistoryStore::migrate(QString *error)
         }
     }
 
-    if (!execute(m_database, QStringLiteral("PRAGMA user_version = 5"), error)) {
+    if (!execute(m_database, QStringLiteral("PRAGMA user_version = 6"), error)) {
         m_database.rollback();
         return false;
     }
@@ -354,7 +358,7 @@ QVector<ChatMessage> ChatHistoryStore::loadMessages(const QString &accountJid,
     query.prepare(QStringLiteral(
         "SELECT sender_jid, recipient_jid, body, message_id, sent_at_utc, "
         "outgoing, delivered, archived, out_of_band_url, status, "
-        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, row_id "
+        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, edited, row_id "
         "FROM messages WHERE account_jid = ? AND conversation_jid = ? "
         "ORDER BY sent_at_utc DESC, row_id DESC LIMIT ?"));
     query.addBindValue(account);
@@ -386,7 +390,8 @@ QVector<ChatMessage> ChatHistoryStore::loadMessages(const QString &accountJid,
         message.markerId = query.value(13).toString();
         message.failureReason = query.value(14).toString();
         message.encryptionState = static_cast<ChatMessageEncryptionState>(query.value(15).toInt());
-        message.historyRowId = query.value(16).toLongLong();
+        message.edited = query.value(16).toBool();
+        message.historyRowId = query.value(17).toLongLong();
         messages.append(std::move(message));
     }
 
@@ -458,7 +463,7 @@ QVector<ChatMessage> ChatHistoryStore::searchMessagesForConversations(
     query.prepare(QStringLiteral(
         "SELECT conversation_jid, sender_jid, recipient_jid, body, message_id, sent_at_utc, "
         "outgoing, delivered, archived, out_of_band_url, status, "
-        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, row_id "
+        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, edited, row_id "
         "FROM messages WHERE account_jid = ? AND conversation_jid IN (%1) "
         "AND (body LIKE ? ESCAPE char(92) COLLATE NOCASE "
         "OR out_of_band_url LIKE ? ESCAPE char(92) COLLATE NOCASE) "
@@ -496,7 +501,8 @@ QVector<ChatMessage> ChatHistoryStore::searchMessagesForConversations(
         message.markerId = query.value(14).toString();
         message.failureReason = query.value(15).toString();
         message.encryptionState = static_cast<ChatMessageEncryptionState>(query.value(16).toInt());
-        message.historyRowId = query.value(17).toLongLong();
+        message.edited = query.value(17).toBool();
+        message.historyRowId = query.value(18).toLongLong();
         messages.append(std::move(message));
     }
 
@@ -565,7 +571,8 @@ QVector<ChatMessage> ChatHistoryStore::loadContextMessages(const QString &accoun
         message.markerId = row.value(13).toString();
         message.failureReason = row.value(14).toString();
         message.encryptionState = static_cast<ChatMessageEncryptionState>(row.value(15).toInt());
-        message.historyRowId = row.value(16).toLongLong();
+        message.edited = row.value(16).toBool();
+        message.historyRowId = row.value(17).toLongLong();
         return message;
     };
 
@@ -576,7 +583,7 @@ QVector<ChatMessage> ChatHistoryStore::loadContextMessages(const QString &accoun
     beforeQuery.prepare(QStringLiteral(
         "SELECT sender_jid, recipient_jid, body, message_id, sent_at_utc, "
         "outgoing, delivered, archived, out_of_band_url, status, "
-        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, row_id "
+        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, edited, row_id "
         "FROM messages WHERE account_jid = ? AND conversation_jid = ? "
         "AND (sent_at_utc < ? OR (sent_at_utc = ? AND row_id <= ?)) "
         "ORDER BY sent_at_utc DESC, row_id DESC LIMIT ?"));
@@ -598,7 +605,7 @@ QVector<ChatMessage> ChatHistoryStore::loadContextMessages(const QString &accoun
     afterQuery.prepare(QStringLiteral(
         "SELECT sender_jid, recipient_jid, body, message_id, sent_at_utc, "
         "outgoing, delivered, archived, out_of_band_url, status, "
-        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, row_id "
+        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, edited, row_id "
         "FROM messages WHERE account_jid = ? AND conversation_jid = ? "
         "AND (sent_at_utc > ? OR (sent_at_utc = ? AND row_id > ?)) "
         "ORDER BY sent_at_utc ASC, row_id ASC LIMIT ?"));
@@ -774,6 +781,204 @@ bool ChatHistoryStore::updateOutgoingMessageEncryptionState(
     }
     if (query.numRowsAffected() == 0) {
         setError(error, QStringLiteral("No matching outgoing message was found in local history"));
+        return false;
+    }
+    return true;
+}
+
+
+bool ChatHistoryStore::loadCorrectableOutgoingMessage(
+    const QString &accountJid, const QString &peerJid, const QString &messageId,
+    ChatMessage *message, QString *error)
+{
+    if (error)
+        error->clear();
+    if (!isOpen()) {
+        setError(error, QStringLiteral("The local history database is not open"));
+        return false;
+    }
+    if (!message) {
+        setError(error, QStringLiteral("A destination is required for the correctable message"));
+        return false;
+    }
+
+    const QString account = bareJid(accountJid);
+    const QString peer = bareJid(peerJid);
+    if (account.isEmpty() || peer.isEmpty() || messageId.isEmpty()) {
+        setError(error, QStringLiteral("An account, peer and message ID are required"));
+        return false;
+    }
+
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral(
+        "SELECT sender_jid, recipient_jid, body, message_id, sent_at_utc, "
+        "outgoing, delivered, archived, conversation_jid, out_of_band_url, status, "
+        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, "
+        "edited, row_id FROM messages "
+        "WHERE account_jid = ? AND conversation_jid = ? AND message_id = ? "
+        "AND outgoing = 1 AND out_of_band_url = '' AND status IN (?, ?) "
+        "AND message_id = ("
+        "SELECT message_id FROM messages WHERE account_jid = ? AND conversation_jid = ? "
+        "AND outgoing = 1 AND "
+        "(CASE WHEN instr(sender_jid, '/') > 0 "
+        "THEN substr(sender_jid, 1, instr(sender_jid, '/') - 1) ELSE sender_jid END) = ? "
+        "AND status IN (?, ?) "
+        "ORDER BY sent_at_utc DESC, row_id DESC LIMIT 1)"));
+    query.addBindValue(account);
+    query.addBindValue(peer);
+    query.addBindValue(messageId);
+    query.addBindValue(static_cast<int>(ChatMessageStatus::Sent));
+    query.addBindValue(static_cast<int>(ChatMessageStatus::Delivered));
+    query.addBindValue(account);
+    query.addBindValue(peer);
+    query.addBindValue(account);
+    query.addBindValue(static_cast<int>(ChatMessageStatus::Sent));
+    query.addBindValue(static_cast<int>(ChatMessageStatus::Delivered));
+
+    if (!query.exec()) {
+        setError(error, query.lastError().text());
+        return false;
+    }
+    if (!query.next()) {
+        setError(error, QStringLiteral(
+            "Only the latest successfully sent plain-text direct message can be edited"));
+        return false;
+    }
+
+    ChatMessage result;
+    result.from = query.value(0).toString();
+    result.to = query.value(1).toString();
+    result.body = query.value(2).toString();
+    result.id = query.value(3).toString();
+    result.timestamp = QDateTime::fromString(query.value(4).toString(), Qt::ISODateWithMs);
+    result.outgoing = query.value(5).toBool();
+    result.delivered = query.value(6).toBool();
+    result.archived = query.value(7).toBool();
+    result.conversationJid = query.value(8).toString();
+    result.outOfBandUrl = query.value(9).toString();
+    result.status = static_cast<ChatMessageStatus>(query.value(10).toInt());
+    result.displayed = query.value(11).toBool();
+    result.markable = query.value(12).toBool();
+    result.markerSent = query.value(13).toBool();
+    result.markerId = query.value(14).toString();
+    result.failureReason = query.value(15).toString();
+    result.encryptionState = static_cast<ChatMessageEncryptionState>(query.value(16).toInt());
+    result.edited = query.value(17).toBool();
+    result.historyRowId = query.value(18).toLongLong();
+    *message = std::move(result);
+    return true;
+}
+
+bool ChatHistoryStore::applyMessageCorrection(
+    const QString &accountJid, const QString &peerJid, const QString &originalMessageId,
+    const QString &senderBareJid, bool outgoing, const QString &body,
+    ChatMessageEncryptionState encryptionState, QString *error)
+{
+    if (error)
+        error->clear();
+    if (!isOpen()) {
+        setError(error, QStringLiteral("The local history database is not open"));
+        return false;
+    }
+
+    const QString account = bareJid(accountJid);
+    const QString peer = bareJid(peerJid);
+    const QString sender = bareJid(senderBareJid);
+    const QString expectedSender = outgoing ? account : peer;
+    if (account.isEmpty() || peer.isEmpty() || sender.isEmpty()
+        || sender != expectedSender || originalMessageId.isEmpty()
+        || body.trimmed().isEmpty()) {
+        setError(error, QStringLiteral("The correction has invalid account, sender, target or body data"));
+        return false;
+    }
+
+    if (!m_database.transaction()) {
+        setError(error, m_database.lastError().text());
+        return false;
+    }
+    auto fail = [&](const QString &reason) {
+        setError(error, reason);
+        m_database.rollback();
+        return false;
+    };
+
+    QSqlQuery original(m_database);
+    original.prepare(QStringLiteral(
+        "SELECT row_id, sender_jid, outgoing, out_of_band_url, status "
+        "FROM messages WHERE account_jid = ? AND conversation_jid = ? "
+        "AND (message_id = ? OR marker_id = ?) AND outgoing = ? AND "
+        "(CASE WHEN instr(sender_jid, '/') > 0 "
+        "THEN substr(sender_jid, 1, instr(sender_jid, '/') - 1) ELSE sender_jid END) = ? "
+        "ORDER BY CASE WHEN message_id = ? THEN 0 ELSE 1 END LIMIT 1"));
+    original.addBindValue(account);
+    original.addBindValue(peer);
+    original.addBindValue(originalMessageId);
+    original.addBindValue(originalMessageId);
+    original.addBindValue(outgoing);
+    original.addBindValue(sender);
+    original.addBindValue(originalMessageId);
+    if (!original.exec())
+        return fail(original.lastError().text());
+    if (!original.next())
+        return fail(QStringLiteral("The message targeted by this correction is not in local history"));
+
+    const qint64 rowId = original.value(0).toLongLong();
+    const QString originalSender = original.value(1).toString();
+    const bool originalOutgoing = original.value(2).toBool();
+    const QString originalOutOfBand = original.value(3).toString();
+    const auto originalStatus = static_cast<ChatMessageStatus>(original.value(4).toInt());
+    original.finish();
+
+    const bool statusAllowsCorrection = outgoing
+        ? (originalStatus == ChatMessageStatus::Sent
+           || originalStatus == ChatMessageStatus::Delivered)
+        : originalStatus == ChatMessageStatus::Received;
+    if (bareJid(originalSender) != sender || originalOutgoing != outgoing
+        || !originalOutOfBand.isEmpty() || !statusAllowsCorrection) {
+        return fail(QStringLiteral("The correction sender does not own an eligible plain-text message"));
+    }
+
+    QSqlQuery latest(m_database);
+    latest.prepare(QStringLiteral(
+        "SELECT row_id FROM messages WHERE account_jid = ? AND conversation_jid = ? "
+        "AND (CASE WHEN instr(sender_jid, '/') > 0 "
+        "THEN substr(sender_jid, 1, instr(sender_jid, '/') - 1) ELSE sender_jid END) = ? "
+        "AND status IN (?, ?) "
+        "ORDER BY sent_at_utc DESC, row_id DESC LIMIT 1"));
+    latest.addBindValue(account);
+    latest.addBindValue(peer);
+    latest.addBindValue(sender);
+    latest.addBindValue(static_cast<int>(outgoing ? ChatMessageStatus::Sent
+                                                  : ChatMessageStatus::Received));
+    latest.addBindValue(static_cast<int>(outgoing ? ChatMessageStatus::Delivered
+                                                  : ChatMessageStatus::Received));
+    if (!latest.exec())
+        return fail(latest.lastError().text());
+    const qint64 latestRowId = latest.next() ? latest.value(0).toLongLong() : 0;
+    latest.finish();
+    if (latestRowId != rowId) {
+        return fail(QStringLiteral("Only the sender's latest direct message can be corrected"));
+    }
+
+    QSqlQuery update(m_database);
+    update.prepare(QStringLiteral(
+        "UPDATE messages SET body = ?, edited = 1, encryption_state = ?, failure_reason = '', "
+        "status = CASE WHEN outgoing = 1 THEN ? ELSE status END, "
+        "delivered = CASE WHEN outgoing = 1 THEN 0 ELSE delivered END "
+        "WHERE row_id = ?"));
+    update.addBindValue(nonNullText(body));
+    update.addBindValue(static_cast<int>(encryptionState));
+    update.addBindValue(static_cast<int>(ChatMessageStatus::Sent));
+    update.addBindValue(rowId);
+    if (!update.exec())
+        return fail(update.lastError().text());
+    if (update.numRowsAffected() != 1)
+        return fail(QStringLiteral("The message changed while its correction was being applied"));
+
+    if (!m_database.commit()) {
+        const QString reason = m_database.lastError().text();
+        m_database.rollback();
+        setError(error, reason);
         return false;
     }
     return true;
@@ -1073,7 +1278,7 @@ bool ChatHistoryStore::exportMessages(const QString &accountJid,
     query.prepare(QStringLiteral(
         "SELECT conversation_jid, sender_jid, recipient_jid, body, message_id, "
         "sent_at_utc, outgoing, delivered, archived, out_of_band_url, status, "
-        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state "
+        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, edited "
         "FROM messages WHERE account_jid = ? "
         "ORDER BY conversation_jid COLLATE NOCASE, sent_at_utc ASC, row_id ASC"));
     query.addBindValue(account);
@@ -1104,6 +1309,7 @@ bool ChatHistoryStore::exportMessages(const QString &accountJid,
         record.insert(QStringLiteral("failureReason"), query.value(15).toString());
         record.insert(QStringLiteral("encryptionState"),
                       messageEncryptionStateName(static_cast<ChatMessageEncryptionState>(query.value(16).toInt())));
+        record.insert(QStringLiteral("edited"), query.value(17).toBool());
         if (!writeRecord(record)) {
             query.finish();
             output.cancelWriting();
@@ -1250,8 +1456,8 @@ bool ChatHistoryStore::importMessages(const QString &expectedAccountJid,
         "INSERT OR IGNORE INTO messages "
         "(account_jid, conversation_jid, sender_jid, recipient_jid, body, message_id, "
         "sent_at_utc, outgoing, delivered, archived, out_of_band_url, status, "
-        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
+        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, edited) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
     QSqlQuery duplicateWithoutId(m_database);
     duplicateWithoutId.prepare(QStringLiteral(
         "SELECT 1 FROM messages WHERE account_jid = ? AND conversation_jid = ? "
@@ -1259,7 +1465,7 @@ bool ChatHistoryStore::importMessages(const QString &expectedAccountJid,
         "AND sent_at_utc = ? AND outgoing = ? AND delivered = ? AND archived = ? "
         "AND out_of_band_url = ? AND status = ? AND displayed = ? AND markable = ? "
         "AND marker_sent = ? AND marker_id = ? AND failure_reason = ? "
-        "AND encryption_state = ? LIMIT 1"));
+        "AND encryption_state = ? AND edited = ? LIMIT 1"));
 
     const auto bindMessage = [&account](QSqlQuery &query, const ChatMessage &message) {
         query.bindValue(0, account);
@@ -1280,6 +1486,7 @@ bool ChatHistoryStore::importMessages(const QString &expectedAccountJid,
         query.bindValue(15, nonNullText(message.markerId));
         query.bindValue(16, nonNullText(message.failureReason.left(512)));
         query.bindValue(17, static_cast<int>(message.encryptionState));
+        query.bindValue(18, message.edited);
     };
 
     int insertedRecords = 0;
@@ -1361,6 +1568,10 @@ bool ChatHistoryStore::importMessages(const QString &expectedAccountJid,
                 return rollbackFailure(QStringLiteral("encryptionState is not a supported string value"));
             }
         }
+        if (record.contains(QStringLiteral("edited"))) {
+            if (!readBoolean(QStringLiteral("edited"), &message.edited))
+                return rollbackFailure(QStringLiteral("edited must be a boolean when present"));
+        }
         // Do not silently resend messages whose original send outcome is uncertain.
         if (message.outgoing
             && (message.status == ChatMessageStatus::Queued
@@ -1390,6 +1601,7 @@ bool ChatHistoryStore::importMessages(const QString &expectedAccountJid,
             duplicateWithoutId.bindValue(14, nonNullText(message.markerId));
             duplicateWithoutId.bindValue(15, nonNullText(message.failureReason));
             duplicateWithoutId.bindValue(16, static_cast<int>(message.encryptionState));
+            duplicateWithoutId.bindValue(17, message.edited);
             if (!duplicateWithoutId.exec())
                 return rollbackFailure(duplicateWithoutId.lastError().text());
             const bool alreadyExists = duplicateWithoutId.next();
