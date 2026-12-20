@@ -14,6 +14,18 @@ enum class ChatMessageStatus : int {
     Failed = 5
 };
 
+enum class ChatMessageEncryptionState : int {
+    Unknown = 0,
+    NotEncrypted = 1,
+    Pending = 2,
+    Omemo = 3,
+    DecryptionFailed = 4,
+    EncryptionFailed = 5,
+    OtherEncryption = 6
+};
+
+QString messageEncryptionStateName(ChatMessageEncryptionState state);
+
 struct ChatMessage final {
     QString from;
     QString to;
@@ -31,6 +43,7 @@ struct ChatMessage final {
     bool markerSent = false;
     QString markerId;
     QString failureReason;
+    ChatMessageEncryptionState encryptionState = ChatMessageEncryptionState::Unknown;
     qint64 historyRowId = 0;
 };
 
@@ -55,7 +68,8 @@ public:
         MarkerIdRole,
         FailureReasonRole,
         HistoryRowIdRole,
-        ConversationJidRole
+        ConversationJidRole,
+        EncryptionStateRole
     };
     Q_ENUM(Roles)
 
@@ -75,6 +89,8 @@ public:
     bool markIncomingMarkerSent(const QString &peerJid, const QString &messageId);
     bool setMessageStatus(const QString &peerJid, const QString &messageId,
                           ChatMessageStatus status, const QString &failureReason = {});
+    bool setMessageEncryptionState(const QString &peerJid, const QString &messageId,
+                                   ChatMessageEncryptionState state);
     void clearAll();
 
 private:

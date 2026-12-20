@@ -25,6 +25,7 @@ Each message record contains:
 | `status` | integer | 0 received, 1 queued, 2 sending, 3 sent, 4 delivered, 5 failed |
 | `displayed`, `markable`, `markerSent` | boolean | Displayed-marker state |
 | `markerId` | string | Wire stanza ID used by displayed markers, if present |
+| `encryptionState` | string, optional | `unknown`, `not-encrypted`, `pending`, `omemo`, `decryption-failed`, `encryption-failed` or `other-encryption`. Missing on older exports and imports as `unknown`. |
 
 Records are exported for one account only, sorted by conversation JID and then message time. The export is a snapshot; messages received after the export begins are not guaranteed to appear in it.
 
@@ -38,7 +39,7 @@ The export does not contain account passwords or OMEMO private keys, sessions or
 
 Asteria can import a version 1 JSON Lines export into the **currently signed-in account**, but only when the metadata account JID matches that account's bare JID. Import is a merge, never a replacement of the current database. Existing records with a message ID are de-duplicated by the local account/conversation/sender/message-ID identity; records without an ID are checked against their complete stored message fields before insertion.
 
-The importer validates the metadata and every message record, including required field types, bare conversation JIDs, UTC timestamps and message-status values. An unsupported version, mismatched account, malformed line or database error aborts the complete operation; all inserted rows from that import are rolled back. Imports are streamed and limited to 256 MiB, 4 MiB per line and one million message records.
+The importer validates the metadata and every message record, including required field types, bare conversation JIDs, UTC timestamps, message-status values and (when present) the `encryptionState` string. Older version-1 exports without `encryptionState` remain valid and import the state as `unknown`; the field is status metadata, not cryptographic evidence that a recipient decrypted a message. An unsupported version, mismatched account, malformed line or database error aborts the complete operation; all inserted rows from that import are rolled back. Imports are streamed and limited to 256 MiB, 4 MiB per line and one million message records.
 
 An outgoing message exported as queued or sending is restored as **failed**, not queued. A backup can capture an uncertain send, and automatically replaying it after import could send a duplicate message to a contact. The user must review such a message and explicitly retry it. Importing does not restore passwords, encryption keys, sessions, trust decisions, contacts or server-side archive state. The version 1 format treats failureReason as optional, so exports created before this field was introduced remain importable.
 

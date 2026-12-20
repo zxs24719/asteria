@@ -1,5 +1,8 @@
 #pragma once
 
+#include "MessageModel.h"
+
+#include <QXmppE2eeMetadata.h>
 #include <QXmppMessage.h>
 #include <QXmppTrustMessageElement.h>
 
@@ -14,6 +17,23 @@ inline bool isUndecryptableOmemoTextMessage(const QXmppMessage &message)
         && message.body().isEmpty()
         && !message.e2eeFallbackBody().isEmpty()
         && !message.trustMessageElement().has_value();
+}
+
+inline ChatMessageEncryptionState messageEncryptionStateForXmppMessage(
+    const QXmppMessage &message)
+{
+    if (isUndecryptableOmemoTextMessage(message))
+        return ChatMessageEncryptionState::DecryptionFailed;
+
+    if (const auto metadata = message.e2eeMetadata()) {
+        return metadata->encryption() == QXmpp::Omemo2
+            ? ChatMessageEncryptionState::Omemo
+            : ChatMessageEncryptionState::OtherEncryption;
+    }
+
+    return message.encryptionMethodNs().isEmpty()
+        ? ChatMessageEncryptionState::NotEncrypted
+        : ChatMessageEncryptionState::OtherEncryption;
 }
 
 } // namespace Asteria

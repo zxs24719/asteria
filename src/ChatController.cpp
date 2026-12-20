@@ -4116,6 +4116,7 @@ bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QStri
         ChatMessage queued {m_ownJid, peer, text, id, QDateTime::currentDateTimeUtc(),
                             true, false, false, peer, outOfBandUrl};
         queued.status = ChatMessageStatus::Queued;
+        queued.encryptionState = ChatMessageEncryptionState::Pending;
         if (!m_messages.append(queued))
             return false;
 
@@ -4162,13 +4163,16 @@ bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QStri
             }
             const QString localSender = peer + u'/' + m_roomNicknames.value(peer);
             setStatus(tr("Message sent to room"));
-            appendMessage({localSender, peer, text, id, sentAt,
-                           true, false, false, peer, outOfBandUrl});
+            ChatMessage roomMessage {localSender, peer, text, id, sentAt,
+                                     true, false, false, peer, outOfBandUrl};
+            roomMessage.encryptionState = ChatMessageEncryptionState::NotEncrypted;
+            appendMessage(std::move(roomMessage));
         });
     } else {
         ChatMessage outgoing {m_ownJid, peer, text, id, sentAt,
                               true, false, false, peer, outOfBandUrl};
         outgoing.status = ChatMessageStatus::Sending;
+        outgoing.encryptionState = ChatMessageEncryptionState::Pending;
         appendMessage(outgoing);
         sendQueuedMessage(outgoing);
     }
@@ -4763,6 +4767,13 @@ void ChatController::sendQueuedMessageWithOmemoReady(const ChatMessage &message)
     const QString peer = message.to.section(u'/', 0, 0);
     const quint64 generation = m_sessionGeneration;
     if (m_historyStore.isOpen()) {
+        QString encryptionError;
+        if (!m_historyStore.updateOutgoingMessageEncryptionState(
+                m_ownJid, peer, message.id, ChatMessageEncryptionState::Pending,
+                &encryptionError)) {
+            setStatus(tr("Could not persist the pending OMEMO state: %1").arg(encryptionError));
+            return;
+        }
         QString historyError;
         if (!m_historyStore.updateMessageStatus(m_ownJid, peer, message.id,
                                                 ChatMessageStatus::Sending, &historyError)) {
@@ -4771,6 +4782,8 @@ void ChatController::sendQueuedMessageWithOmemoReady(const ChatMessage &message)
         }
     }
 
+    m_messages.setMessageEncryptionState(peer, message.id, ChatMessageEncryptionState::Pending);
+    m_historySearchResults.setMessageEncryptionState(peer, message.id, ChatMessageEncryptionState::Pending);
     m_messages.setMessageStatus(peer, message.id, ChatMessageStatus::Sending);
     m_historySearchResults.setMessageStatus(peer, message.id, ChatMessageStatus::Sending);
     m_outgoingSendGenerations.insert(message.id, generation);
@@ -4793,6 +4806,20 @@ void ChatController::sendQueuedMessageWithOmemoReady(const ChatMessage &message)
             m_outgoingSendGenerations.remove(id);
             if (generation != m_sessionGeneration || !m_client || !m_client->isConnected())
                 return;
+
+            const auto updateEncryptionState = [this, peer, id](ChatMessageEncryptionState state) {
+                if (m_historyStore.isOpen()) {
+                    QString historyError;
+                    if (!m_historyStore.updateOutgoingMessageEncryptionState(
+                            m_ownJid, peer, id, state, &historyError)) {
+                        setStatus(tr("Message encryption state could not be saved: %1")
+                                      .arg(historyError));
+                        return;
+                    }
+                }
+                m_messages.setMessageEncryptionState(peer, id, state);
+                m_historySearchResults.setMessageEncryptionState(peer, id, state);
+            };
 
             ChatMessageStatus nextStatus = ChatMessageStatus::Sent;
             QString nextText = tr("Message sent; awaiting delivery receipt");
@@ -4855,10 +4882,13 @@ void ChatController::sendQueuedMessageWithOmemoReady(const ChatMessage &message)
                                             .arg(Asteria::MaximumAutomaticMessageRetries)
                                             .arg(diagnostic);
                     }
+                    updateEncryptionState(ChatMessageEncryptionState::Unknown);
                 } else if (category == Asteria::MessageSendFailureCategory::EncryptionRequiresAttention) {
                     failureReason = tr("Encryption failure: %1").arg(diagnostic);
+                    updateEncryptionState(ChatMessageEncryptionState::EncryptionFailed);
                 } else {
                     failureReason = tr("Unclassified send failure: %1").arg(diagnostic);
+                    updateEncryptionState(ChatMessageEncryptionState::Unknown);
                 }
                 failureReason = failureReason.left(512);
                 if (nextText == tr("Message sent; awaiting delivery receipt"))
@@ -4867,6 +4897,7 @@ void ChatController::sendQueuedMessageWithOmemoReady(const ChatMessage &message)
                 m_automaticRetryAttempts.remove(id);
                 m_pendingAutomaticRetries.remove(id);
                 m_automaticRetryDueMs.remove(id);
+                updateEncryptionState(ChatMessageEncryptionState::Omemo);
             }
 
             QString historyError;
@@ -4988,6 +5019,15 @@ void ChatController::appendArchivedMessage(const QXmppMessage &message, const QS
     ChatMessage archived {message.from(), message.to(), body, stableId,
                           timestamp, message.from().section(u'/', 0, 0) == m_ownJid,
                           false, true, peer, message.outOfBandUrl()};
+#if ASTERIA_WITH_QXMPP_OMEMO
+    archived.encryptionState = Asteria::messageEncryptionStateForXmppMessage(message);
+#else
+    archived.encryptionState = undecryptableOmemo
+        ? ChatMessageEncryptionState::DecryptionFailed
+        : (message.encryptionMethodNs().isEmpty()
+               ? ChatMessageEncryptionState::NotEncrypted
+               : ChatMessageEncryptionState::OtherEncryption);
+#endif
     if (undecryptableOmemo) {
         archived.failureReason = tr("This message arrived as OMEMO ciphertext, but this device could not decrypt it. The original content is unavailable.");
     }
@@ -5061,6 +5101,15 @@ void ChatController::handleIncomingMessage(const QXmppMessage &message)
     ChatMessage incoming {from, message.to(), body, stableId,
                           timestamp, outgoing, false, false, conversationJid,
                           message.outOfBandUrl()};
+#if ASTERIA_WITH_QXMPP_OMEMO
+    incoming.encryptionState = Asteria::messageEncryptionStateForXmppMessage(message);
+#else
+    incoming.encryptionState = undecryptableOmemo
+        ? ChatMessageEncryptionState::DecryptionFailed
+        : (message.encryptionMethodNs().isEmpty()
+               ? ChatMessageEncryptionState::NotEncrypted
+               : ChatMessageEncryptionState::OtherEncryption);
+#endif
     incoming.markerId = message.id();
     if (undecryptableOmemo) {
         incoming.failureReason = tr("This message arrived as OMEMO ciphertext, but this device could not decrypt it. The original content is unavailable.");
@@ -5149,6 +5198,15 @@ void ChatController::handleRoomMessage(const QString &roomJid, const QXmppMessag
     ChatMessage roomMessage {message.from(), message.to(), body, stableId,
                               timestamp, outgoing, false, false, roomJid,
                               message.outOfBandUrl()};
+#if ASTERIA_WITH_QXMPP_OMEMO
+    roomMessage.encryptionState = Asteria::messageEncryptionStateForXmppMessage(message);
+#else
+    roomMessage.encryptionState = undecryptableOmemo
+        ? ChatMessageEncryptionState::DecryptionFailed
+        : (message.encryptionMethodNs().isEmpty()
+               ? ChatMessageEncryptionState::NotEncrypted
+               : ChatMessageEncryptionState::OtherEncryption);
+#endif
     if (undecryptableOmemo) {
         roomMessage.failureReason = tr("This message arrived as OMEMO ciphertext, but this device could not decrypt it. The original content is unavailable.");
     }

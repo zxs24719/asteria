@@ -12,6 +12,9 @@ private Q_SLOTS:
     void ignoresOrdinaryMessages();
     void ignoresMessagesWithoutFallbackBody();
     void ignoresSessionInitiationWithoutEmE();
+    void classifiesSuccessfulOmemoDecryption();
+    void classifiesOtherEncryptionMethods();
+    void classifiesOrdinaryMessagesAsNotEncrypted();
 };
 
 void OmemoReceiveStatusTest::recognisesUndecryptableOmemoText()
@@ -49,6 +52,34 @@ void OmemoReceiveStatusTest::ignoresSessionInitiationWithoutEmE()
 {
     QXmppMessage message;
     QVERIFY(!Asteria::isUndecryptableOmemoTextMessage(message));
+}
+
+void OmemoReceiveStatusTest::classifiesSuccessfulOmemoDecryption()
+{
+    QXmppMessage message;
+    message.setBody(QStringLiteral("decrypted text"));
+    QXmppE2eeMetadata metadata;
+    metadata.setEncryption(QXmpp::Omemo2);
+    message.setE2eeMetadata(metadata);
+
+    QCOMPARE(Asteria::messageEncryptionStateForXmppMessage(message),
+             ChatMessageEncryptionState::Omemo);
+}
+
+void OmemoReceiveStatusTest::classifiesOtherEncryptionMethods()
+{
+    QXmppMessage message;
+    message.setEncryptionMethodNs(QStringLiteral("urn:example:other-encryption"));
+    QCOMPARE(Asteria::messageEncryptionStateForXmppMessage(message),
+             ChatMessageEncryptionState::OtherEncryption);
+}
+
+void OmemoReceiveStatusTest::classifiesOrdinaryMessagesAsNotEncrypted()
+{
+    QXmppMessage message;
+    message.setBody(QStringLiteral("plain text"));
+    QCOMPARE(Asteria::messageEncryptionStateForXmppMessage(message),
+             ChatMessageEncryptionState::NotEncrypted);
 }
 
 QTEST_GUILESS_MAIN(OmemoReceiveStatusTest)

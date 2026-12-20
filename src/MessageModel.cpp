@@ -41,6 +41,20 @@ QString messageIdentityKey(const ChatMessage &message)
 }
 } // namespace
 
+QString messageEncryptionStateName(ChatMessageEncryptionState state)
+{
+    switch (state) {
+    case ChatMessageEncryptionState::Unknown: return QStringLiteral("unknown");
+    case ChatMessageEncryptionState::NotEncrypted: return QStringLiteral("not-encrypted");
+    case ChatMessageEncryptionState::Pending: return QStringLiteral("pending");
+    case ChatMessageEncryptionState::Omemo: return QStringLiteral("omemo");
+    case ChatMessageEncryptionState::DecryptionFailed: return QStringLiteral("decryption-failed");
+    case ChatMessageEncryptionState::EncryptionFailed: return QStringLiteral("encryption-failed");
+    case ChatMessageEncryptionState::OtherEncryption: return QStringLiteral("other-encryption");
+    }
+    return QStringLiteral("unknown");
+}
+
 MessageModel::MessageModel(QObject *parent)
     : QAbstractListModel(parent)
 {
@@ -96,6 +110,7 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
     case FailureReasonRole: return message.failureReason;
     case HistoryRowIdRole: return QVariant::fromValue<qlonglong>(message.historyRowId);
     case ConversationJidRole: return message.conversationJid;
+    case EncryptionStateRole: return messageEncryptionStateName(message.encryptionState);
     default: return {};
     }
 }
@@ -119,7 +134,8 @@ QHash<int, QByteArray> MessageModel::roleNames() const
         {MarkerIdRole, "markerId"},
         {FailureReasonRole, "failureReason"},
         {HistoryRowIdRole, "historyRowId"},
-        {ConversationJidRole, "conversationJid"}
+        {ConversationJidRole, "conversationJid"},
+        {EncryptionStateRole, "encryptionState"}
     };
 }
 
@@ -330,6 +346,35 @@ bool MessageModel::setMessageStatus(const QString &peerJid, const QString &messa
             const int row = static_cast<int>(std::distance(visible.cbegin(), it));
             const auto modelIndex = index(row, 0);
             emit dataChanged(modelIndex, modelIndex, {DeliveredRole, StatusRole, FailureReasonRole});
+        }
+        return true;
+    }
+    return false;
+}
+
+bool MessageModel::setMessageEncryptionState(const QString &peerJid,
+                                                  const QString &messageId,
+                                                  ChatMessageEncryptionState state)
+{
+    const QString barePeer = peerJid.section(u'/', 0, 0);
+    if (barePeer.isEmpty() || messageId.isEmpty())
+        return false;
+
+    for (qsizetype i = 0; i < m_messages.size(); ++i) {
+        auto &message = m_messages[i];
+        if (!message.outgoing || message.id != messageId
+            || message.to.section(u'/', 0, 0) != barePeer
+            || message.encryptionState == state) {
+            continue;
+        }
+
+        message.encryptionState = state;
+        const auto visible = visibleMessageIndices();
+        const auto it = std::find(visible.cbegin(), visible.cend(), static_cast<int>(i));
+        if (it != visible.cend()) {
+            const int row = static_cast<int>(std::distance(visible.cbegin(), it));
+            const auto modelIndex = index(row, 0);
+            emit dataChanged(modelIndex, modelIndex, {EncryptionStateRole});
         }
         return true;
     }

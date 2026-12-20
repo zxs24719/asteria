@@ -326,6 +326,38 @@ private slots:
         MessageModel model;
         model.setConversation(QStringLiteral("bob@example.org"));
 
+        ChatMessage outgoing {QStringLiteral("alice@example.org/mobile"),
+                              QStringLiteral("bob@example.org"),
+                              QStringLiteral("hello"),
+                              QStringLiteral("outgoing-encryption"),
+                              QDateTime::currentDateTimeUtc(),
+                              true, false, false,
+                              QStringLiteral("bob@example.org")};
+        outgoing.encryptionState = ChatMessageEncryptionState::Pending;
+        QVERIFY(model.append(outgoing));
+
+        ChatMessage incoming = outgoing;
+        incoming.from = QStringLiteral("bob@example.org/laptop");
+        incoming.to = QStringLiteral("alice@example.org/mobile");
+        incoming.id = QStringLiteral("incoming-encryption");
+        incoming.outgoing = false;
+        incoming.encryptionState = ChatMessageEncryptionState::NotEncrypted;
+        QVERIFY(model.append(incoming));
+
+        QVERIFY(model.setMessageEncryptionState(
+            QStringLiteral("bob@example.org"), QStringLiteral("outgoing-encryption"),
+            ChatMessageEncryptionState::Omemo));
+        QCOMPARE(model.data(model.index(0, 0), MessageModel::EncryptionStateRole).toString(),
+                 QStringLiteral("omemo"));
+        QVERIFY(!model.setMessageEncryptionState(
+            QStringLiteral("bob@example.org"), QStringLiteral("incoming-encryption"),
+            ChatMessageEncryptionState::Omemo));
+    }
+
+    {
+        MessageModel model;
+        model.setConversation(QStringLiteral("bob@example.org"));
+
         ChatMessage queued {QStringLiteral("alice@example.org"),
                             QStringLiteral("bob@example.org"),
                             QStringLiteral("Queued message"),

@@ -1,3 +1,12 @@
+### P1C: Persist and display per-message encryption state
+
+- Added a separate `ChatMessageEncryptionState` model field and QML role so end-to-end encryption state is not conflated with the existing sent/delivered/failed lifecycle. The bubble distinguishes `pending`, `omemo`, `not-encrypted`, `decryption-failed`, `encryption-failed`, `other-encryption` and `unknown`.
+- Direct messages are marked pending before each sensitive-send attempt and marked OMEMO only after QXmpp's `sendSensitive()` task succeeds. Explicit encryption errors are distinguished from transport failures; a terminal transport failure is recorded as unknown, while a retryable attempt stays pending.
+- Incoming live messages and MAM results are classified from QXmpp's public `QXmppE2eeMetadata` and EME fallback APIs. A successfully decrypted OMEMO message is not inferred from contact readiness; a failed decryption remains distinct from an ordinary plaintext message.
+- Upgraded local history to SQLite schema v5. Old v1-v4 databases migrate with encryption state `unknown`; all history, search, context, queue and retry queries preserve the new column. Manual retry resets it to pending.
+- Version-1 JSONL backups now include an optional string `encryptionState`; imports validate known values, accept older backups without the field as `unknown`, and still restore queued/sending messages as failed for manual review rather than automatically resending them.
+- Regression coverage includes model updates, send/receive classification, database restart, v4 migration, old JSONL compatibility, export/import and retry reset. CI is pending; the latest fingerprint-test correction is workflow #50571618122.
+
 ### P1C: Present interoperable OMEMO identity fingerprints
 
 - XEP-0384 recommends presenting the public Curve25519 IdentityKey bytes themselves, encoded as lowercase hexadecimal and split into eight groups of eight characters to make manual comparison easier. The UI now displays that grouped representation; QXmpp ATM still receives the original, ungrouped key bytes.

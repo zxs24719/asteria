@@ -613,6 +613,7 @@ ApplicationWindow {
                         required property bool delivered
                         required property string messageStatus
                         required property string failureReason
+                        required property string encryptionState
                         required property bool archived
                         required property string outOfBandUrl
                         required property string messageId
@@ -687,6 +688,20 @@ ApplicationWindow {
                                     text: qsTr("Retry")
                                     Layout.alignment: Qt.AlignLeft
                                     onClicked: chat.retryMessage(messageId)
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    visible: true
+                                    text: encryptionState === "omemo" ? qsTr("OMEMO encrypted")
+                                          : encryptionState === "pending" ? qsTr("Waiting for OMEMO")
+                                          : encryptionState === "not-encrypted" ? qsTr("Not end-to-end encrypted")
+                                          : encryptionState === "decryption-failed" ? qsTr("OMEMO decryption failed")
+                                          : encryptionState === "encryption-failed" ? qsTr("OMEMO encryption failed")
+                                          : encryptionState === "other-encryption" ? qsTr("Other encryption method")
+                                          : qsTr("Encryption state unknown")
+                                    color: outgoing ? "#dedbff" : window.muted
+                                    font.pixelSize: 10
+                                    wrapMode: Text.WordWrap
                                 }
                                 Label {
                                     visible: failureReason.length > 0 && (!outgoing || messageStatus === "failed")
