@@ -94,6 +94,7 @@ ApplicationWindow {
         function onSelectedPeerChanged() {
             window.editingMessageId = ""
             window.editSubmissionPending = false
+            chat.clearReplyTarget()
             composer.clear()
             window.historySearchBarOpen = false
             window.archiveDateFilterBarOpen = false
@@ -105,6 +106,7 @@ ApplicationWindow {
             if (chat.selectedIsRoom) {
                 window.editingMessageId = ""
                 window.editSubmissionPending = false
+                chat.clearReplyTarget()
                 composer.clear()
             }
         }
@@ -641,6 +643,9 @@ ApplicationWindow {
                         required property string encryptionState
                         required property bool edited
                         required property bool canCorrect
+                        required property string replyToId
+                        required property string replyToJid
+                        required property string replyPreview
                         required property bool archived
                         required property string outOfBandUrl
                         required property string messageId
@@ -689,6 +694,31 @@ ApplicationWindow {
                                     font.bold: true
                                     textFormat: Text.PlainText
                                 }
+                                ColumnLayout {
+                                    visible: replyToId.length > 0
+                                    Layout.fillWidth: true
+                                    spacing: 2
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: replyToJid.length > 0
+                                            ? qsTr("Reply to %1").arg(replyToJid) : qsTr("Reply")
+                                        color: outgoing ? "#dedbff" : window.accent
+                                        font.pixelSize: 10
+                                        font.bold: true
+                                        elide: Text.ElideRight
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: replyPreview.length > 0
+                                            ? replyPreview : qsTr("Referenced message is not in local history")
+                                        color: outgoing ? "#dedbff" : window.muted
+                                        font.pixelSize: 11
+                                        maximumLineCount: 2
+                                        elide: Text.ElideRight
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                    }
+                                }
                                 Text {
                                     id: messageText
                                     Layout.fillWidth: true
@@ -712,15 +742,33 @@ ApplicationWindow {
                                 }
                                 Button {
                                     visible: canCorrect && !chat.selectedIsRoom && !chat.historySearchActive
-                                        && !chat.historyContextActive
+                                        && !chat.historyContextActive && !chat.replyTargetActive
+                                        && window.editingMessageId.length === 0
                                     enabled: chat.connected && chat.omemoReady
                                         && !window.editSubmissionPending
                                     text: qsTr("Edit")
                                     Layout.alignment: Qt.AlignLeft
                                     onClicked: {
+                                        chat.clearReplyTarget()
                                         window.editingMessageId = messageId
                                         composer.text = body
                                         composer.forceActiveFocus()
+                                    }
+                                }
+                                Button {
+                                    visible: !chat.selectedIsRoom && !chat.historySearchActive
+                                        && !chat.historyContextActive && outOfBandUrl.length === 0
+                                        && messageId.length > 0 && messageStatus !== "failed"
+                                        && messageStatus !== "queued" && messageStatus !== "sending"
+                                        && encryptionState !== "decryption-failed"
+                                        && window.editingMessageId.length === 0
+                                    text: qsTr("Reply")
+                                    Layout.alignment: Qt.AlignLeft
+                                    onClicked: {
+                                        window.editingMessageId = ""
+                                        window.editSubmissionPending = false
+                                        if (chat.beginReply(messageId))
+                                            composer.forceActiveFocus()
                                     }
                                 }
                                 Label {
@@ -832,13 +880,31 @@ ApplicationWindow {
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Upload a file")
                     }
+                    Label {
+                        visible: chat.replyTargetActive
+                        text: qsTr("Replying: %1").arg(chat.replyTargetPreview)
+                        Layout.maximumWidth: 150
+                        elide: Text.ElideRight
+                        color: window.accent
+                        font.pixelSize: 11
+                    }
+                    ToolButton {
+                        visible: chat.replyTargetActive
+                        text: "×"
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Cancel reply")
+                        onClicked: chat.clearReplyTarget()
+                    }
                     TextArea {
                         id: composer
                         Layout.fillWidth: true
                         Layout.minimumHeight: 48
                         Layout.maximumHeight: 112
                         placeholderText: window.editingMessageId.length > 0
-                            ? qsTr("Correct your last message…") : qsTr("Write a message…")
+                            ? qsTr("Correct your last message…")
+                            : chat.replyTargetActive
+                                ? qsTr("Reply to %1…").arg(chat.replyTargetSender)
+                                : qsTr("Write a message…")
                         wrapMode: TextEdit.Wrap
                         selectByMouse: true
                         background: Rectangle { radius: 13; color: "#f5f6fa"; border.color: "#eaedf3" }

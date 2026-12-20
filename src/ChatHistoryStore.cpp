@@ -212,7 +212,10 @@ bool ChatHistoryStore::migrate(QString *error)
                 "marker_id TEXT NOT NULL DEFAULT '',"
                 "failure_reason TEXT NOT NULL DEFAULT '',"
                 "encryption_state INTEGER NOT NULL DEFAULT 0,"
-                "edited INTEGER NOT NULL DEFAULT 0)"),
+                "edited INTEGER NOT NULL DEFAULT 0,"
+                "reply_to_id TEXT NOT NULL DEFAULT '',"
+                "reply_to_jid TEXT NOT NULL DEFAULT '',"
+                "reply_preview TEXT NOT NULL DEFAULT '')"),
             QStringLiteral(
                 "CREATE UNIQUE INDEX messages_identity ON messages "
                 "(account_jid, conversation_jid, sender_jid, message_id) "
@@ -252,6 +255,14 @@ bool ChatHistoryStore::migrate(QString *error)
     if (version > 0 && version < 6)
         migrationStatements.append(QStringLiteral(
             "ALTER TABLE messages ADD COLUMN edited INTEGER NOT NULL DEFAULT 0"));
+    if (version > 0 && version < 7) {
+        migrationStatements.append(QStringLiteral(
+            "ALTER TABLE messages ADD COLUMN reply_to_id TEXT NOT NULL DEFAULT ''"));
+        migrationStatements.append(QStringLiteral(
+            "ALTER TABLE messages ADD COLUMN reply_to_jid TEXT NOT NULL DEFAULT ''"));
+        migrationStatements.append(QStringLiteral(
+            "ALTER TABLE messages ADD COLUMN reply_preview TEXT NOT NULL DEFAULT ''"));
+    }
 
     for (const QString &statement : migrationStatements) {
         if (!execute(m_database, statement, error)) {
@@ -260,7 +271,7 @@ bool ChatHistoryStore::migrate(QString *error)
         }
     }
 
-    if (!execute(m_database, QStringLiteral("PRAGMA user_version = 6"), error)) {
+    if (!execute(m_database, QStringLiteral("PRAGMA user_version = 7"), error)) {
         m_database.rollback();
         return false;
     }
@@ -303,8 +314,8 @@ bool ChatHistoryStore::saveMessage(const QString &accountJid,
         "INSERT OR IGNORE INTO messages "
         "(account_jid, conversation_jid, sender_jid, recipient_jid, body, message_id, "
         "sent_at_utc, outgoing, delivered, archived, out_of_band_url, status, "
-        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, edited) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
+        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, edited, reply_to_id, reply_to_jid, reply_preview) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
     query.addBindValue(account);
     query.addBindValue(conversation);
     query.addBindValue(nonNullText(message.from));
@@ -327,6 +338,9 @@ bool ChatHistoryStore::saveMessage(const QString &accountJid,
     query.addBindValue(nonNullText(message.failureReason.left(512)));
     query.addBindValue(static_cast<int>(message.encryptionState));
     query.addBindValue(message.edited);
+    query.addBindValue(nonNullText(message.replyToId));
+    query.addBindValue(nonNullText(message.replyToJid));
+    query.addBindValue(nonNullText(message.replyPreview));
 
     if (query.exec())
         return true;
@@ -359,7 +373,7 @@ QVector<ChatMessage> ChatHistoryStore::loadMessages(const QString &accountJid,
     query.prepare(QStringLiteral(
         "SELECT sender_jid, recipient_jid, body, message_id, sent_at_utc, "
         "outgoing, delivered, archived, out_of_band_url, status, "
-        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, edited, row_id "
+        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, edited, reply_to_id, reply_to_jid, reply_preview, row_id "
         "FROM messages WHERE account_jid = ? AND conversation_jid = ? "
         "ORDER BY sent_at_utc DESC, row_id DESC LIMIT ?"));
     query.addBindValue(account);
@@ -392,7 +406,10 @@ QVector<ChatMessage> ChatHistoryStore::loadMessages(const QString &accountJid,
         message.failureReason = query.value(14).toString();
         message.encryptionState = static_cast<ChatMessageEncryptionState>(query.value(15).toInt());
         message.edited = query.value(16).toBool();
-        message.historyRowId = query.value(17).toLongLong();
+        message.replyToId = query.value(17).toString();
+        message.replyToJid = query.value(18).toString();
+        message.replyPreview = query.value(19).toString();
+        message.historyRowId = query.value(20).toLongLong();
         messages.append(std::move(message));
     }
 
@@ -464,7 +481,7 @@ QVector<ChatMessage> ChatHistoryStore::searchMessagesForConversations(
     query.prepare(QStringLiteral(
         "SELECT conversation_jid, sender_jid, recipient_jid, body, message_id, sent_at_utc, "
         "outgoing, delivered, archived, out_of_band_url, status, "
-        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, edited, row_id "
+        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, edited, reply_to_id, reply_to_jid, reply_preview, row_id "
         "FROM messages WHERE account_jid = ? AND conversation_jid IN (%1) "
         "AND (body LIKE ? ESCAPE char(92) COLLATE NOCASE "
         "OR out_of_band_url LIKE ? ESCAPE char(92) COLLATE NOCASE) "
@@ -503,7 +520,10 @@ QVector<ChatMessage> ChatHistoryStore::searchMessagesForConversations(
         message.failureReason = query.value(15).toString();
         message.encryptionState = static_cast<ChatMessageEncryptionState>(query.value(16).toInt());
         message.edited = query.value(17).toBool();
-        message.historyRowId = query.value(18).toLongLong();
+        message.replyToId = query.value(18).toString();
+        message.replyToJid = query.value(19).toString();
+        message.replyPreview = query.value(20).toString();
+        message.historyRowId = query.value(21).toLongLong();
         messages.append(std::move(message));
     }
 
@@ -573,7 +593,10 @@ QVector<ChatMessage> ChatHistoryStore::loadContextMessages(const QString &accoun
         message.failureReason = row.value(14).toString();
         message.encryptionState = static_cast<ChatMessageEncryptionState>(row.value(15).toInt());
         message.edited = row.value(16).toBool();
-        message.historyRowId = row.value(17).toLongLong();
+        message.replyToId = row.value(17).toString();
+        message.replyToJid = row.value(18).toString();
+        message.replyPreview = row.value(19).toString();
+        message.historyRowId = row.value(20).toLongLong();
         return message;
     };
 
@@ -584,7 +607,7 @@ QVector<ChatMessage> ChatHistoryStore::loadContextMessages(const QString &accoun
     beforeQuery.prepare(QStringLiteral(
         "SELECT sender_jid, recipient_jid, body, message_id, sent_at_utc, "
         "outgoing, delivered, archived, out_of_band_url, status, "
-        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, edited, row_id "
+        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, edited, reply_to_id, reply_to_jid, reply_preview, row_id "
         "FROM messages WHERE account_jid = ? AND conversation_jid = ? "
         "AND (sent_at_utc < ? OR (sent_at_utc = ? AND row_id <= ?)) "
         "ORDER BY sent_at_utc DESC, row_id DESC LIMIT ?"));
@@ -606,7 +629,7 @@ QVector<ChatMessage> ChatHistoryStore::loadContextMessages(const QString &accoun
     afterQuery.prepare(QStringLiteral(
         "SELECT sender_jid, recipient_jid, body, message_id, sent_at_utc, "
         "outgoing, delivered, archived, out_of_band_url, status, "
-        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, edited, row_id "
+        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, edited, reply_to_id, reply_to_jid, reply_preview, row_id "
         "FROM messages WHERE account_jid = ? AND conversation_jid = ? "
         "AND (sent_at_utc > ? OR (sent_at_utc = ? AND row_id > ?)) "
         "ORDER BY sent_at_utc ASC, row_id ASC LIMIT ?"));
@@ -815,7 +838,7 @@ bool ChatHistoryStore::loadCorrectableOutgoingMessage(
         "SELECT sender_jid, recipient_jid, body, message_id, sent_at_utc, "
         "outgoing, delivered, archived, conversation_jid, out_of_band_url, status, "
         "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, "
-        "edited, row_id FROM messages "
+        "edited, reply_to_id, reply_to_jid, reply_preview, row_id FROM messages "
         "WHERE account_jid = ? AND conversation_jid = ? AND (message_id = ? OR marker_id = ?) "
         "AND outgoing = 1 AND out_of_band_url = '' AND status IN (?, ?) "
         "AND row_id = ("
@@ -866,7 +889,10 @@ bool ChatHistoryStore::loadCorrectableOutgoingMessage(
     result.failureReason = query.value(15).toString();
     result.encryptionState = static_cast<ChatMessageEncryptionState>(query.value(16).toInt());
     result.edited = query.value(17).toBool();
-    result.historyRowId = query.value(18).toLongLong();
+    result.replyToId = query.value(18).toString();
+    result.replyToJid = query.value(19).toString();
+    result.replyPreview = query.value(20).toString();
+    result.historyRowId = query.value(21).toLongLong();
     *message = std::move(result);
     return true;
 }
@@ -1018,7 +1044,7 @@ bool ChatHistoryStore::requeueFailedMessage(const QString &accountJid,
     select.prepare(QStringLiteral(
         "SELECT sender_jid, recipient_jid, body, message_id, sent_at_utc, "
         "outgoing, delivered, archived, conversation_jid, out_of_band_url, status, "
-        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, row_id "
+        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, edited, reply_to_id, reply_to_jid, reply_preview, row_id "
         "FROM messages WHERE account_jid = ? AND conversation_jid = ? "
         "AND message_id = ? AND outgoing = 1 AND status = ? AND delivered = 0"));
     select.addBindValue(account);
@@ -1055,7 +1081,11 @@ bool ChatHistoryStore::requeueFailedMessage(const QString &accountJid,
     retry.markerId = select.value(14).toString();
     retry.failureReason = select.value(15).toString();
     retry.encryptionState = static_cast<ChatMessageEncryptionState>(select.value(16).toInt());
-    retry.historyRowId = select.value(17).toLongLong();
+    retry.edited = select.value(17).toBool();
+    retry.replyToId = select.value(18).toString();
+    retry.replyToJid = select.value(19).toString();
+    retry.replyPreview = select.value(20).toString();
+    retry.historyRowId = select.value(21).toLongLong();
     select.finish();
 
     QSqlQuery update(m_database);
@@ -1116,7 +1146,7 @@ QVector<ChatMessage> ChatHistoryStore::loadQueuedMessages(const QString &account
     query.prepare(QStringLiteral(
         "SELECT sender_jid, recipient_jid, body, message_id, sent_at_utc, "
         "outgoing, delivered, archived, conversation_jid, out_of_band_url, status, "
-        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state "
+        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, edited, reply_to_id, reply_to_jid, reply_preview "
         "FROM messages WHERE account_jid = ? AND outgoing = 1 AND status = 1 "
         "ORDER BY sent_at_utc ASC, row_id ASC LIMIT ?"));
     query.addBindValue(account);
@@ -1146,6 +1176,10 @@ QVector<ChatMessage> ChatHistoryStore::loadQueuedMessages(const QString &account
         message.markerId = query.value(14).toString();
         message.failureReason = query.value(15).toString();
         message.encryptionState = static_cast<ChatMessageEncryptionState>(query.value(16).toInt());
+        message.edited = query.value(17).toBool();
+        message.replyToId = query.value(18).toString();
+        message.replyToJid = query.value(19).toString();
+        message.replyPreview = query.value(20).toString();
         messages.append(std::move(message));
     }
 
@@ -1280,7 +1314,7 @@ bool ChatHistoryStore::exportMessages(const QString &accountJid,
     query.prepare(QStringLiteral(
         "SELECT conversation_jid, sender_jid, recipient_jid, body, message_id, "
         "sent_at_utc, outgoing, delivered, archived, out_of_band_url, status, "
-        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, edited "
+        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, edited, reply_to_id, reply_to_jid, reply_preview "
         "FROM messages WHERE account_jid = ? "
         "ORDER BY conversation_jid COLLATE NOCASE, sent_at_utc ASC, row_id ASC"));
     query.addBindValue(account);
@@ -1312,6 +1346,9 @@ bool ChatHistoryStore::exportMessages(const QString &accountJid,
         record.insert(QStringLiteral("encryptionState"),
                       messageEncryptionStateName(static_cast<ChatMessageEncryptionState>(query.value(16).toInt())));
         record.insert(QStringLiteral("edited"), query.value(17).toBool());
+        record.insert(QStringLiteral("replyToId"), query.value(18).toString());
+        record.insert(QStringLiteral("replyToJid"), query.value(19).toString());
+        record.insert(QStringLiteral("replyPreview"), query.value(20).toString());
         if (!writeRecord(record)) {
             query.finish();
             output.cancelWriting();
@@ -1458,8 +1495,8 @@ bool ChatHistoryStore::importMessages(const QString &expectedAccountJid,
         "INSERT OR IGNORE INTO messages "
         "(account_jid, conversation_jid, sender_jid, recipient_jid, body, message_id, "
         "sent_at_utc, outgoing, delivered, archived, out_of_band_url, status, "
-        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, edited) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
+        "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, edited, reply_to_id, reply_to_jid, reply_preview) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
     QSqlQuery duplicateWithoutId(m_database);
     duplicateWithoutId.prepare(QStringLiteral(
         "SELECT 1 FROM messages WHERE account_jid = ? AND conversation_jid = ? "
@@ -1467,7 +1504,8 @@ bool ChatHistoryStore::importMessages(const QString &expectedAccountJid,
         "AND sent_at_utc = ? AND outgoing = ? AND delivered = ? AND archived = ? "
         "AND out_of_band_url = ? AND status = ? AND displayed = ? AND markable = ? "
         "AND marker_sent = ? AND marker_id = ? AND failure_reason = ? "
-        "AND encryption_state = ? AND edited = ? LIMIT 1"));
+        "AND encryption_state = ? AND edited = ? "
+        "AND reply_to_id = ? AND reply_to_jid = ? AND reply_preview = ? LIMIT 1"));
 
     const auto bindMessage = [&account](QSqlQuery &query, const ChatMessage &message) {
         query.bindValue(0, account);
@@ -1489,6 +1527,9 @@ bool ChatHistoryStore::importMessages(const QString &expectedAccountJid,
         query.bindValue(16, nonNullText(message.failureReason.left(512)));
         query.bindValue(17, static_cast<int>(message.encryptionState));
         query.bindValue(18, message.edited);
+        query.bindValue(19, nonNullText(message.replyToId));
+        query.bindValue(20, nonNullText(message.replyToJid));
+        query.bindValue(21, nonNullText(message.replyPreview));
     };
 
     int insertedRecords = 0;
@@ -1574,6 +1615,18 @@ bool ChatHistoryStore::importMessages(const QString &expectedAccountJid,
             if (!readBoolean(QStringLiteral("edited"), &message.edited))
                 return rollbackFailure(QStringLiteral("edited must be a boolean when present"));
         }
+        if (record.contains(QStringLiteral("replyToId"))
+            && !readString(QStringLiteral("replyToId"), &message.replyToId)) {
+            return rollbackFailure(QStringLiteral("replyToId must be a string when present"));
+        }
+        if (record.contains(QStringLiteral("replyToJid"))
+            && !readString(QStringLiteral("replyToJid"), &message.replyToJid)) {
+            return rollbackFailure(QStringLiteral("replyToJid must be a string when present"));
+        }
+        if (record.contains(QStringLiteral("replyPreview"))
+            && !readString(QStringLiteral("replyPreview"), &message.replyPreview)) {
+            return rollbackFailure(QStringLiteral("replyPreview must be a string when present"));
+        }
         // Do not silently resend messages whose original send outcome is uncertain.
         if (message.outgoing
             && (message.status == ChatMessageStatus::Queued
@@ -1604,6 +1657,9 @@ bool ChatHistoryStore::importMessages(const QString &expectedAccountJid,
             duplicateWithoutId.bindValue(15, nonNullText(message.failureReason));
             duplicateWithoutId.bindValue(16, static_cast<int>(message.encryptionState));
             duplicateWithoutId.bindValue(17, message.edited);
+            duplicateWithoutId.bindValue(18, nonNullText(message.replyToId));
+            duplicateWithoutId.bindValue(19, nonNullText(message.replyToJid));
+            duplicateWithoutId.bindValue(20, nonNullText(message.replyPreview));
             if (!duplicateWithoutId.exec())
                 return rollbackFailure(duplicateWithoutId.lastError().text());
             const bool alreadyExists = duplicateWithoutId.next();

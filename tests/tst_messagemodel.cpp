@@ -34,6 +34,53 @@ private slots:
                  QStringLiteral("Hidden in this view"));
     }
 
+
+    void findsMessagesByStableOrWireIdentifierAndKeepsReplyMetadata()
+    {
+        MessageModel model;
+        model.setConversation(QStringLiteral("bob@example.org"));
+
+        ChatMessage original {QStringLiteral("bob@example.org/mobile"),
+                              QStringLiteral("me@example.org"),
+                              QStringLiteral("The original"),
+                              QStringLiteral("origin-id"),
+                              QDateTime::currentDateTimeUtc(),
+                              false, false, false,
+                              QStringLiteral("bob@example.org")};
+        original.markerId = QStringLiteral("wire-stanza-id");
+        original.status = ChatMessageStatus::Received;
+        QVERIFY(model.append(original));
+
+        ChatMessage reply {QStringLiteral("me@example.org"),
+                           QStringLiteral("bob@example.org"),
+                           QStringLiteral("A reply"),
+                           QStringLiteral("reply-id"),
+                           QDateTime::currentDateTimeUtc().addSecs(1),
+                           true, false, false,
+                           QStringLiteral("bob@example.org")};
+        reply.replyToId = QStringLiteral("origin-id");
+        reply.replyToJid = QStringLiteral("bob@example.org/mobile");
+        reply.replyPreview = QStringLiteral("The original");
+        QVERIFY(model.append(reply));
+
+        ChatMessage found;
+        QVERIFY(model.findMessage(QStringLiteral("bob@example.org"),
+                                  QStringLiteral("origin-id"), &found));
+        QCOMPARE(found.id, QStringLiteral("origin-id"));
+        QVERIFY(model.findMessage(QStringLiteral("bob@example.org"),
+                                  QStringLiteral("wire-stanza-id"), &found));
+        QCOMPARE(found.body, QStringLiteral("The original"));
+
+        QCOMPARE(model.data(model.index(1, 0), MessageModel::ReplyToIdRole).toString(),
+                 QStringLiteral("origin-id"));
+        QCOMPARE(model.data(model.index(1, 0), MessageModel::ReplyToJidRole).toString(),
+                 QStringLiteral("bob@example.org/mobile"));
+        QCOMPARE(model.data(model.index(1, 0), MessageModel::ReplyPreviewRole).toString(),
+                 QStringLiteral("The original"));
+        QVERIFY(!model.findMessage(QStringLiteral("alice@example.org"),
+                                   QStringLiteral("origin-id"), &found));
+    }
+
     void rejectsDuplicateMessageIdentifiers()
     {
         MessageModel model;

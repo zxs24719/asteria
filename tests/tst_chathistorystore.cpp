@@ -578,7 +578,7 @@ private slots:
         ChatHistoryStore store;
         QString error;
         QVERIFY2(store.open(path, &error), qPrintable(error));
-        QCOMPARE(store.schemaVersion(&error), 6);
+        QCOMPARE(store.schemaVersion(&error), 7);
         const auto messages = store.loadMessages(QStringLiteral("me@example.org"),
                                                  QStringLiteral("bob@example.org"),
                                                  50, &error);
@@ -731,6 +731,9 @@ private slots:
                                            QStringLiteral("Second message"), secondTime);
         first.encryptionState = ChatMessageEncryptionState::Omemo;
         first.edited = true;
+        first.replyToId = QStringLiteral("reply-origin-id");
+        first.replyToJid = QStringLiteral("bob@example.org/mobile");
+        first.replyPreview = QStringLiteral("A referenced message");
         second.encryptionState = ChatMessageEncryptionState::DecryptionFailed;
         QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), first, &error),
                  qPrintable(error));
@@ -766,6 +769,12 @@ private slots:
         QCOMPARE(firstRecord.value(QStringLiteral("messageId")).toString(), QStringLiteral("export-1"));
         QCOMPARE(firstRecord.value(QStringLiteral("body")).toString(), QStringLiteral("Hello, world 🐳"));
         QCOMPARE(firstRecord.value(QStringLiteral("encryptionState")).toString(), QStringLiteral("omemo"));
+        QCOMPARE(firstRecord.value(QStringLiteral("replyToId")).toString(),
+                 QStringLiteral("reply-origin-id"));
+        QCOMPARE(firstRecord.value(QStringLiteral("replyToJid")).toString(),
+                 QStringLiteral("bob@example.org/mobile"));
+        QCOMPARE(firstRecord.value(QStringLiteral("replyPreview")).toString(),
+                 QStringLiteral("A referenced message"));
         QCOMPARE(secondRecord.value(QStringLiteral("messageId")).toString(), QStringLiteral("export-2"));
         QCOMPARE(secondRecord.value(QStringLiteral("encryptionState")).toString(),
                  QStringLiteral("decryption-failed"));
@@ -787,6 +796,9 @@ private slots:
                                            QStringLiteral("Keep this exact message"), timestamp);
         failed.status = ChatMessageStatus::Failed;
         failed.encryptionState = ChatMessageEncryptionState::EncryptionFailed;
+        failed.replyToId = QStringLiteral("failed-reply-origin");
+        failed.replyToJid = QStringLiteral("bob@example.org/mobile");
+        failed.replyPreview = QStringLiteral("Queued quote preview");
         QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), failed, &error),
                  qPrintable(error));
 
@@ -803,6 +815,9 @@ private slots:
         QCOMPARE(queued.status, ChatMessageStatus::Queued);
         QVERIFY(!queued.delivered);
         QCOMPARE(queued.encryptionState, ChatMessageEncryptionState::Pending);
+        QCOMPARE(queued.replyToId, QStringLiteral("failed-reply-origin"));
+        QCOMPARE(queued.replyToJid, QStringLiteral("bob@example.org/mobile"));
+        QCOMPARE(queued.replyPreview, QStringLiteral("Queued quote preview"));
 
         const auto queue = store.loadQueuedMessages(QStringLiteral("me@example.org"), 50, &error);
         QVERIFY2(error.isEmpty(), qPrintable(error));
@@ -810,6 +825,9 @@ private slots:
         QCOMPARE(queue.constFirst().id, failed.id);
         QCOMPARE(queue.constFirst().body, failed.body);
         QCOMPARE(queue.constFirst().encryptionState, ChatMessageEncryptionState::Pending);
+        QCOMPARE(queue.constFirst().replyToId, QStringLiteral("failed-reply-origin"));
+        QCOMPARE(queue.constFirst().replyToJid, QStringLiteral("bob@example.org/mobile"));
+        QCOMPARE(queue.constFirst().replyPreview, QStringLiteral("Queued quote preview"));
 
         ChatMessage secondAttempt;
         QVERIFY(!store.requeueFailedMessage(QStringLiteral("me@example.org"),
@@ -845,6 +863,9 @@ private slots:
         ChatMessage sending = sampleMessage(QStringLiteral("retry-1"),
                                             QStringLiteral("Retry me"), QDateTime::currentDateTimeUtc());
         sending.status = ChatMessageStatus::Sending;
+        sending.replyToId = QStringLiteral("restart-reply-origin");
+        sending.replyToJid = QStringLiteral("bob@example.org/mobile");
+        sending.replyPreview = QStringLiteral("Recovered reply preview");
         QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), sending, &error),
                  qPrintable(error));
         QVERIFY2(store.requeueSendingMessages(QStringLiteral("me@example.org"), &error),
@@ -852,6 +873,9 @@ private slots:
         const auto queued = store.loadQueuedMessages(QStringLiteral("me@example.org"), 50, &error);
         QCOMPARE(queued.size(), 1);
         QCOMPARE(queued.constFirst().status, ChatMessageStatus::Queued);
+        QCOMPARE(queued.constFirst().replyToId, QStringLiteral("restart-reply-origin"));
+        QCOMPARE(queued.constFirst().replyToJid, QStringLiteral("bob@example.org/mobile"));
+        QCOMPARE(queued.constFirst().replyPreview, QStringLiteral("Recovered reply preview"));
     }
 
     void migratesVersionTwoDatabaseWithDisplayedMarkerColumns()
@@ -897,7 +921,7 @@ private slots:
         ChatHistoryStore store;
         QString error;
         QVERIFY2(store.open(path, &error), qPrintable(error));
-        QCOMPARE(store.schemaVersion(&error), 6);
+        QCOMPARE(store.schemaVersion(&error), 7);
         const auto messages = store.loadMessages(QStringLiteral("me@example.org"),
                                                  QStringLiteral("bob@example.org"), 50, &error);
         QVERIFY2(error.isEmpty(), qPrintable(error));
@@ -957,7 +981,7 @@ private slots:
         ChatHistoryStore store;
         QString error;
         QVERIFY2(store.open(path, &error), qPrintable(error));
-        QCOMPARE(store.schemaVersion(&error), 6);
+        QCOMPARE(store.schemaVersion(&error), 7);
         const auto messages = store.loadMessages(QStringLiteral("me@example.org"),
                                                  QStringLiteral("bob@example.org"), 50, &error);
         QVERIFY2(error.isEmpty(), qPrintable(error));
@@ -1016,7 +1040,7 @@ private slots:
         ChatHistoryStore store;
         QString error;
         QVERIFY2(store.open(path, &error), qPrintable(error));
-        QCOMPARE(store.schemaVersion(&error), 6);
+        QCOMPARE(store.schemaVersion(&error), 7);
         const auto messages = store.loadMessages(QStringLiteral("me@example.org"),
                                                  QStringLiteral("bob@example.org"), 50, &error);
         QVERIFY2(error.isEmpty(), qPrintable(error));
@@ -1064,12 +1088,61 @@ private slots:
         ChatHistoryStore store;
         QString error;
         QVERIFY2(store.open(path, &error), qPrintable(error));
-        QCOMPARE(store.schemaVersion(&error), 6);
+        QCOMPARE(store.schemaVersion(&error), 7);
         const auto messages = store.loadMessages(QStringLiteral("me@example.org"),
                                                  QStringLiteral("bob@example.org"), 50, &error);
         QVERIFY2(error.isEmpty(), qPrintable(error));
         QCOMPARE(messages.size(), 1);
         QVERIFY(!messages.constFirst().edited);
+    }
+
+
+    void migratesVersionSixDatabaseWithReplyColumns()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = databasePath(directory);
+        const QString connectionName = QStringLiteral("version-six-history-test");
+        {
+            QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connectionName);
+            database.setDatabaseName(path);
+            QVERIFY(database.open());
+            QSqlQuery query(database);
+            QVERIFY(query.exec(QStringLiteral(
+                "CREATE TABLE messages ("
+                "row_id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                "account_jid TEXT NOT NULL, conversation_jid TEXT NOT NULL,"
+                "sender_jid TEXT NOT NULL, recipient_jid TEXT NOT NULL, body TEXT NOT NULL,"
+                "message_id TEXT NOT NULL DEFAULT '', sent_at_utc TEXT NOT NULL,"
+                "outgoing INTEGER NOT NULL, delivered INTEGER NOT NULL DEFAULT 0,"
+                "archived INTEGER NOT NULL DEFAULT 0, out_of_band_url TEXT NOT NULL DEFAULT '',"
+                "status INTEGER NOT NULL DEFAULT 3, displayed INTEGER NOT NULL DEFAULT 0,"
+                "markable INTEGER NOT NULL DEFAULT 0, marker_sent INTEGER NOT NULL DEFAULT 0,"
+                "marker_id TEXT NOT NULL DEFAULT '', failure_reason TEXT NOT NULL DEFAULT '',"
+                "encryption_state INTEGER NOT NULL DEFAULT 0, edited INTEGER NOT NULL DEFAULT 0)")));
+            QVERIFY(query.exec(QStringLiteral(
+                "INSERT INTO messages "
+                "(account_jid, conversation_jid, sender_jid, recipient_jid, body, message_id,"
+                "sent_at_utc, outgoing, delivered, archived, out_of_band_url, status,"
+                "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, edited) "
+                "VALUES ('me@example.org','bob@example.org','bob@example.org/mobile','me@example.org',"
+                "'Version six','v6-id','2026-12-19T10:00:00.000Z',0,0,0,'',0,0,0,0,'','',3,0)")));
+            QVERIFY(query.exec(QStringLiteral("PRAGMA user_version = 6")));
+            database.close();
+        }
+        QSqlDatabase::removeDatabase(connectionName);
+
+        ChatHistoryStore store;
+        QString error;
+        QVERIFY2(store.open(path, &error), qPrintable(error));
+        QCOMPARE(store.schemaVersion(&error), 7);
+        const auto messages = store.loadMessages(QStringLiteral("me@example.org"),
+                                                 QStringLiteral("bob@example.org"), 50, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QCOMPARE(messages.size(), 1);
+        QVERIFY(messages.constFirst().replyToId.isEmpty());
+        QVERIFY(messages.constFirst().replyToJid.isEmpty());
+        QVERIFY(messages.constFirst().replyPreview.isEmpty());
     }
 
     void editsPersistOnlyTheLatestMessageFromItsSender()
@@ -1268,6 +1341,13 @@ private slots:
         record.remove(QStringLiteral("encryptionState"));
         QVERIFY(record.contains(QStringLiteral("edited")));
         record.remove(QStringLiteral("edited"));
+
+        QVERIFY(record.contains(QStringLiteral("replyToId")));
+        record.remove(QStringLiteral("replyToId"));
+        QVERIFY(record.contains(QStringLiteral("replyToJid")));
+        record.remove(QStringLiteral("replyToJid"));
+        QVERIFY(record.contains(QStringLiteral("replyPreview")));
+        record.remove(QStringLiteral("replyPreview"));
         lines[1] = QJsonDocument(record).toJson(QJsonDocument::Compact);
         const QByteArray legacyExport = lines.join('\n');
         QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
@@ -1343,6 +1423,9 @@ private slots:
         first.failureReason = QStringLiteral("remote-server-timeout");
         first.encryptionState = ChatMessageEncryptionState::Omemo;
         first.edited = true;
+        first.replyToId = QStringLiteral("reply-origin-id");
+        first.replyToJid = QStringLiteral("bob@example.org/mobile");
+        first.replyPreview = QStringLiteral("A referenced message");
         QVERIFY2(source.saveMessage(QStringLiteral("me@example.org"), first, &error),
                  qPrintable(error));
 
@@ -1378,6 +1461,30 @@ private slots:
         QCOMPARE(restored.at(0).failureReason, QStringLiteral("remote-server-timeout"));
         QCOMPARE(restored.at(0).encryptionState, ChatMessageEncryptionState::Omemo);
         QVERIFY(restored.at(0).edited);
+
+        QCOMPARE(restored.at(0).replyToId, QStringLiteral("reply-origin-id"));
+        QCOMPARE(restored.at(0).replyToJid, QStringLiteral("bob@example.org/mobile"));
+        QCOMPARE(restored.at(0).replyPreview, QStringLiteral("A referenced message"));
+
+        const auto contextMessages = destination.loadContextMessages(
+            QStringLiteral("me@example.org"), QStringLiteral("bob@example.org"),
+            restored.at(0).historyRowId, 0, 0, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QCOMPARE(contextMessages.size(), 1);
+        QCOMPARE(contextMessages.constFirst().replyToId, QStringLiteral("reply-origin-id"));
+        QCOMPARE(contextMessages.constFirst().replyToJid,
+                 QStringLiteral("bob@example.org/mobile"));
+        QCOMPARE(contextMessages.constFirst().replyPreview,
+                 QStringLiteral("A referenced message"));
+
+        const auto searchedMessages = destination.searchMessages(
+            QStringLiteral("me@example.org"), QStringLiteral("bob@example.org"),
+            QStringLiteral("A restored message"), 10, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QCOMPARE(searchedMessages.size(), 1);
+        QCOMPARE(searchedMessages.constFirst().replyToId, QStringLiteral("reply-origin-id"));
+        QCOMPARE(searchedMessages.constFirst().replyPreview,
+                 QStringLiteral("A referenced message"));
         QCOMPARE(restored.at(1).id, QStringLiteral("restore-pending"));
         QCOMPARE(restored.at(1).status, ChatMessageStatus::Failed);
         QCOMPARE(restored.at(1).encryptionState, ChatMessageEncryptionState::Pending);

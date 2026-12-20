@@ -60,6 +60,9 @@ class ChatController final : public QObject
     Q_PROPERTY(bool historySearchActive READ historySearchActive NOTIFY historySearchChanged)
     Q_PROPERTY(bool historySearchAcrossConversations READ historySearchAcrossConversations NOTIFY historySearchChanged)
     Q_PROPERTY(bool historyContextActive READ historyContextActive NOTIFY historyContextChanged)
+    Q_PROPERTY(bool replyTargetActive READ replyTargetActive NOTIFY replyTargetChanged)
+    Q_PROPERTY(QString replyTargetPreview READ replyTargetPreview NOTIFY replyTargetChanged)
+    Q_PROPERTY(QString replyTargetSender READ replyTargetSender NOTIFY replyTargetChanged)
     Q_PROPERTY(int historyRetentionDays READ historyRetentionDays NOTIFY historyRetentionChanged)
     Q_PROPERTY(bool scheduledHistoryBackupEnabled READ scheduledHistoryBackupEnabled NOTIFY scheduledHistoryBackupChanged)
     Q_PROPERTY(QString scheduledHistoryBackupDirectory READ scheduledHistoryBackupDirectory NOTIFY scheduledHistoryBackupChanged)
@@ -124,6 +127,9 @@ public:
     bool historySearchActive() const { return m_historySearchActive; }
     bool historySearchAcrossConversations() const { return m_historySearchAcrossConversations; }
     bool historyContextActive() const { return m_historyContextActive; }
+    bool replyTargetActive() const { return !m_replyTargetId.isEmpty(); }
+    QString replyTargetPreview() const { return m_replyTargetPreview; }
+    QString replyTargetSender() const { return m_replyTargetJid; }
     int historyRetentionDays() const { return m_historyRetentionDays; }
     bool scheduledHistoryBackupEnabled() const { return m_scheduledHistoryBackupEnabled; }
     QString scheduledHistoryBackupDirectory() const { return m_scheduledHistoryBackupDirectory; }
@@ -241,6 +247,8 @@ public:
                                                      const QString &newPassphrase,
                                                      const QString &confirmation);
     Q_INVOKABLE bool sendMessage(const QString &body);
+    Q_INVOKABLE bool beginReply(const QString &messageId);
+    Q_INVOKABLE void clearReplyTarget();
     Q_INVOKABLE bool editMessage(const QString &messageId, const QString &body);
     Q_INVOKABLE bool retryMessage(const QString &messageId);
     Q_INVOKABLE void uploadFile(const QUrl &localFileUrl);
@@ -277,6 +285,7 @@ signals:
     void secretStorageOperationFinished(const QString &operation, const QString &jid,
                                         bool success, const QString &error);
     void displayedMarkerSent();
+    void replyTargetChanged();
     void messageCorrectionFinished(const QString &messageId, bool success);
     void selectedIsRoomChanged();
     void roomParticipantsChanged();
@@ -414,6 +423,10 @@ private:
     QHash<QString, qint64> m_automaticRetryDueMs;
     QHash<QString, int> m_automaticRetryAttempts;
     QString m_selectedPeer;
+    QString m_replyTargetConversation;
+    QString m_replyTargetId;
+    QString m_replyTargetJid;
+    QString m_replyTargetPreview;
     QStringList m_contacts;
     QVariantMap m_contactPresence;
     QVariantMap m_contactSubscriptions;

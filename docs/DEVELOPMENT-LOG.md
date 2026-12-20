@@ -1,9 +1,17 @@
+### P1A: Add basic one-to-one message replies with XEP-0461
+
+- Added `urn:xmpp:reply:0` to service discovery and wired QXmpp's `QXmpp::Reply` metadata into one-to-one direct messages. The reference carries the original stable message ID (Origin ID when available) and author JID; sending follows the existing OMEMO readiness and `sendSensitive()` path.
+- Added Reply actions and a composer reply indicator. Reply bubbles display a plain-text local preview when the referenced message is available; otherwise the UI indicates that the source message is not in local history.
+- Reply metadata survives offline queuing, manual retry, restart recovery, account-scoped SQLite history, MAM/live receive paths, local search/context queries and JSON Lines export/import. Upgraded history to schema v7; v1-v6 migrations add reply ID, author JID and preview fields with empty defaults.
+- Added schema-v6 migration, JSONL round-trip/legacy, history query, queued retry/restart, message-model lookup and QXmpp reply API tests. Build/CTest and independent-client interoperability validation are pending.
+- MUC replies and creation of threaded conversations are deliberately out of scope; XEP-0461 remains Experimental.
+
 ### P1A: Preserve correction drafts and bind edits to the original wire stanza ID
 
 - Outgoing direct messages persist the sender-assigned stanza ID separately from the stable local message ID. XEP-0308 corrections use the original wire ID when available and fall back to the stable ID for older local records.
 - The history and message-model correction paths accept either the stable local ID or the original stanza ID. Regression coverage uses different Origin IDs and stanza IDs for incoming and outgoing correction targets.
 - The Edit composer waits for the asynchronous QXmpp send result. Failed corrections keep the draft available for another attempt; successful sends clear it. Completion callbacks are bound to the account-session generation so an old task cannot mutate a later connection.
-- Workflow #50579596017 built QXmpp, configured and compiled Asteria, but CTest found two local-history regressions: v5 migration tried to re-add the v5 encryption column, and normal saveMessage() did not persist the new edited flag. Both causes are fixed in the current follow-up; rerunning the complete suite is pending.
+- Workflow #50579596017 built QXmpp and Asteria but CTest exposed two local-history regressions: v5 migration tried to re-add the v5 encryption column, and saveMessage() did not persist the edited flag. Both fixes were merged in `ed27836`; workflow #50581239543 passed QXmpp 1.17.2 build, Asteria build and the complete CTest suite.
 - Cross-client interoperability remains pending.
 
 ### P1A: Secure one-to-one message corrections with XEP-0308

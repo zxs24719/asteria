@@ -588,7 +588,8 @@ public:
     {
         return {
             QStringLiteral("urn:xmpp:chat-markers:0"),
-            QStringLiteral("urn:xmpp:message-correct:0")
+            QStringLiteral("urn:xmpp:message-correct:0"),
+            QStringLiteral("urn:xmpp:reply:0")
         };
     }
 };
@@ -1743,6 +1744,7 @@ void ChatController::connectAccount(const QString &jid, const QString &password,
         m_pendingAutomaticRetries.clear();
         m_automaticRetryDueMs.clear();
         m_automaticRetryAttempts.clear();
+        clearReplyTarget();
         m_knownRoomJids.clear();
         m_ownPresenceStatus = QStringLiteral("online");
         m_ownPresenceText.clear();
@@ -4124,6 +4126,52 @@ bool ChatController::retryMessage(const QString &messageId)
     return true;
 }
 
+
+bool ChatController::beginReply(const QString &messageId)
+{
+    const QString peer = m_selectedPeer.section(u'/', 0, 0);
+    if (peer.isEmpty() || m_selectedIsRoom || m_knownRoomJids.contains(peer)
+        || m_historySearchActive || m_historyContextActive) {
+        setStatus(tr("Replies are available in recent direct-chat history only"));
+        return false;
+    }
+
+    ChatMessage target;
+    if (!m_messages.findMessage(peer, messageId, &target)
+        || target.id.isEmpty() || target.body.trimmed().isEmpty()
+        || !target.outOfBandUrl.isEmpty()
+        || target.status == ChatMessageStatus::Queued
+        || target.status == ChatMessageStatus::Sending
+        || target.status == ChatMessageStatus::Failed
+        || target.encryptionState == ChatMessageEncryptionState::DecryptionFailed) {
+        setStatus(tr("This message cannot be used as a reply target"));
+        return false;
+    }
+
+    m_replyTargetConversation = peer;
+    m_replyTargetId = target.id;
+    m_replyTargetJid = target.from;
+    if (m_replyTargetJid.isEmpty())
+        m_replyTargetJid = target.outgoing ? m_ownJid : peer;
+    m_replyTargetPreview = target.body.simplified().left(180);
+    emit replyTargetChanged();
+    setStatus(tr("Replying to a message"));
+    return true;
+}
+
+void ChatController::clearReplyTarget()
+{
+    if (m_replyTargetId.isEmpty() && m_replyTargetJid.isEmpty()
+        && m_replyTargetPreview.isEmpty() && m_replyTargetConversation.isEmpty()) {
+        return;
+    }
+    m_replyTargetConversation.clear();
+    m_replyTargetId.clear();
+    m_replyTargetJid.clear();
+    m_replyTargetPreview.clear();
+    emit replyTargetChanged();
+}
+
 bool ChatController::sendMessage(const QString &body)
 {
     return sendMessageTo(m_selectedPeer, m_selectedIsRoom, body, {});
@@ -4164,6 +4212,12 @@ bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QStri
         queued.status = ChatMessageStatus::Queued;
         queued.encryptionState = ChatMessageEncryptionState::Pending;
         queued.markerId = id;
+        if (m_replyTargetConversation == peer && !m_replyTargetId.isEmpty()
+            && outOfBandUrl.isEmpty()) {
+            queued.replyToId = m_replyTargetId;
+            queued.replyToJid = m_replyTargetJid;
+            queued.replyPreview = m_replyTargetPreview;
+        }
         if (!m_messages.append(queued))
             return false;
 
@@ -4173,6 +4227,8 @@ bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QStri
             setStatus(tr("Could not queue message locally: %1").arg(historyError));
             return false;
         }
+        if (outOfBandUrl.isEmpty())
+            clearReplyTarget();
         setStatus(tr("Message queued locally; it will be sent when the account reconnects"));
         return true;
     }
@@ -4221,8 +4277,16 @@ bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QStri
         outgoing.status = ChatMessageStatus::Sending;
         outgoing.encryptionState = ChatMessageEncryptionState::Pending;
         outgoing.markerId = id;
+        if (m_replyTargetConversation == peer && !m_replyTargetId.isEmpty()
+            && outOfBandUrl.isEmpty()) {
+            outgoing.replyToId = m_replyTargetId;
+            outgoing.replyToJid = m_replyTargetJid;
+            outgoing.replyPreview = m_replyTargetPreview;
+        }
         appendMessage(outgoing);
         sendQueuedMessage(outgoing);
+        if (outOfBandUrl.isEmpty())
+            clearReplyTarget();
     }
     return true;
 #else
@@ -5011,6 +5075,12 @@ void ChatController::sendQueuedMessageWithOmemoReady(const ChatMessage &message)
     stanza.setMarkable(true);
     if (!message.outOfBandUrl.isEmpty())
         stanza.setOutOfBandUrl(message.outOfBandUrl);
+    if (!message.replyToId.isEmpty()) {
+        QXmpp::Reply reply;
+        reply.id = message.replyToId;
+        reply.to = message.replyToJid;
+        stanza.setReply(reply);
+    }
 
     m_client->sendSensitive(std::move(stanza)).then(
         this, [this, peer, id = message.id, generation, message](auto result) {
@@ -5241,7 +5311,14 @@ void ChatController::appendArchivedMessage(const QXmppMessage &message, const QS
                           timestamp, message.from().section(u'/', 0, 0) == m_ownJid,
                           false, true, peer, message.outOfBandUrl()};
     archived.markerId = message.id();
-    archived.markerId = message.id();
+    if (const auto reply = message.reply(); reply && !reply->id.isEmpty()) {
+        archived.replyToId = reply->id;
+        archived.replyToJid = reply->to;
+        ChatMessage referenced;
+        archived.replyPreview = m_messages.findMessage(peer, reply->id, &referenced)
+            ? referenced.body.simplified().left(180)
+            : tr("Referenced message is not in local history");
+    }
 #if ASTERIA_WITH_QXMPP_OMEMO
     archived.encryptionState = Asteria::messageEncryptionStateForXmppMessage(message);
 #else
@@ -5345,6 +5422,16 @@ void ChatController::handleIncomingMessage(const QXmppMessage &message)
                : ChatMessageEncryptionState::OtherEncryption);
 #endif
     incoming.markerId = message.id();
+    if (!isRoomMessage) {
+        if (const auto reply = message.reply(); reply && !reply->id.isEmpty()) {
+            incoming.replyToId = reply->id;
+            incoming.replyToJid = reply->to;
+            ChatMessage referenced;
+            incoming.replyPreview = m_messages.findMessage(conversationJid, reply->id, &referenced)
+                ? referenced.body.simplified().left(180)
+                : tr("Referenced message is not in local history");
+        }
+    }
     if (undecryptableOmemo) {
         incoming.failureReason = tr("This message arrived as OMEMO ciphertext, but this device could not decrypt it. The original content is unavailable.");
     }

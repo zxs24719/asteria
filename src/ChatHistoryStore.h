@@ -10,7 +10,7 @@
 class ChatHistoryStore final
 {
 public:
-    static constexpr int CurrentSchemaVersion = 6;
+    static constexpr int CurrentSchemaVersion = 7;
 
     ChatHistoryStore() = default;
     ~ChatHistoryStore();

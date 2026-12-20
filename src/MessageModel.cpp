@@ -112,6 +112,9 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
     case ConversationJidRole: return message.conversationJid;
     case EncryptionStateRole: return messageEncryptionStateName(message.encryptionState);
     case EditedRole: return message.edited;
+    case ReplyToIdRole: return message.replyToId;
+    case ReplyToJidRole: return message.replyToJid;
+    case ReplyPreviewRole: return message.replyPreview;
     case CanCorrectRole: {
         if (!message.outgoing || message.id.isEmpty() || !message.outOfBandUrl.isEmpty()
             || (message.status != ChatMessageStatus::Sent
@@ -157,8 +160,29 @@ QHash<int, QByteArray> MessageModel::roleNames() const
         {ConversationJidRole, "conversationJid"},
         {EncryptionStateRole, "encryptionState"},
         {EditedRole, "edited"},
-        {CanCorrectRole, "canCorrect"}
+        {CanCorrectRole, "canCorrect"},
+        {ReplyToIdRole, "replyToId"},
+        {ReplyToJidRole, "replyToJid"},
+        {ReplyPreviewRole, "replyPreview"}
     };
+}
+
+
+bool MessageModel::findMessage(const QString &peerJid, const QString &messageId,
+                               ChatMessage *message) const
+{
+    const QString peer = peerJid.section(u'/', 0, 0);
+    if (peer.isEmpty() || messageId.isEmpty() || !message)
+        return false;
+    for (const auto &candidate : m_messages) {
+        if (candidate.conversationJid.section(u'/', 0, 0) != peer)
+            continue;
+        if (candidate.id != messageId && candidate.markerId != messageId)
+            continue;
+        *message = candidate;
+        return true;
+    }
+    return false;
 }
 
 QString MessageModel::conversationForHistoryRowId(qint64 historyRowId) const

@@ -43,6 +43,9 @@ struct ChatMessage final {
     bool markerSent = false;
     QString markerId;
     QString failureReason;
+    QString replyToId;
+    QString replyToJid;
+    QString replyPreview;
     ChatMessageEncryptionState encryptionState = ChatMessageEncryptionState::Unknown;
     bool edited = false;
     qint64 historyRowId = 0;
@@ -72,7 +75,10 @@ public:
         ConversationJidRole,
         EncryptionStateRole,
         EditedRole,
-        CanCorrectRole
+        CanCorrectRole,
+        ReplyToIdRole,
+        ReplyToJidRole,
+        ReplyPreviewRole
     };
     Q_ENUM(Roles)
 
@@ -85,6 +91,8 @@ public:
     void setConversation(const QString &bareJid);
     QString conversationForHistoryRowId(qint64 historyRowId) const;
     bool append(ChatMessage message);
+    bool findMessage(const QString &peerJid, const QString &messageId,
+                     ChatMessage *message) const;
     bool markDelivered(const QString &peerJid, const QString &messageId);
     bool markDisplayed(const QString &peerJid, const QString &messageId);
     bool isIncomingMarkable(const QString &peerJid, const QString &messageId,
