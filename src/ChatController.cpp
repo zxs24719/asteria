@@ -4280,7 +4280,7 @@ bool ChatController::editMessage(const QString &messageId, const QString &body)
     correction.setType(QXmppMessage::Chat);
     correction.setId(correctionId);
     correction.setOriginId(correctionId);
-    correction.setReplaceId(original.id);
+    correction.setReplaceId(original.markerId.isEmpty() ? original.id : original.markerId);
     correction.setBody(correctedBody);
 
     setStatus(tr("Sending encrypted message correction…"));
@@ -4302,12 +4302,6 @@ bool ChatController::editMessage(const QString &messageId, const QString &body)
                 ChatMessageEncryptionState::Omemo, &persistenceError);
 
             if (!persisted) {
-                m_messages.applyMessageCorrection(
-                    peer, originalId, m_ownJid, true, correctedBody,
-                    ChatMessageEncryptionState::Omemo);
-                m_historySearchResults.applyMessageCorrection(
-                    peer, originalId, m_ownJid, true, correctedBody,
-                    ChatMessageEncryptionState::Omemo);
                 setStatus(tr("The correction was sent, but local history could not be updated: %1")
                               .arg(persistenceError));
                 return;
@@ -5229,6 +5223,7 @@ void ChatController::appendArchivedMessage(const QXmppMessage &message, const QS
     ChatMessage archived {message.from(), message.to(), body, stableId,
                           timestamp, message.from().section(u'/', 0, 0) == m_ownJid,
                           false, true, peer, message.outOfBandUrl()};
+    archived.markerId = message.id();
     archived.markerId = message.id();
 #if ASTERIA_WITH_QXMPP_OMEMO
     archived.encryptionState = Asteria::messageEncryptionStateForXmppMessage(message);

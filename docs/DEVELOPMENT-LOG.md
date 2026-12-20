@@ -2,7 +2,7 @@
 
 - Added the XEP-0308 `urn:xmpp:message-correct:0` service-discovery feature and an Edit action for the latest successfully sent outgoing direct plain-text message.
 - Asteria creates a new correction stanza whose `replaceId` points to the original message ID, and sends it only through QXmpp `sendSensitive()`. Editing is blocked until the local OMEMO engine, recipient device list, missing sessions and local history are ready; a correction in flight temporarily blocks another outgoing message to that peer.
-- Incoming live and MAM corrections update the original record rather than appearing as a second chat bubble. A transactional local-history check requires a matching sender/direction, a direct Chat stanza, plain text without OOB file metadata, and the sender's latest eligible message. Group-chat corrections are explicitly rejected.
+- Incoming live and MAM corrections update the original record rather than appearing as a second chat bubble. A transactional local-history check requires a matching sender/direction, a direct Chat stanza, plain text without OOB file metadata, and the sender's latest eligible message. Origin IDs remain the application's deduplication key, while correction targets resolve through the separately stored wire stanza ID, including Message Carbon and MAM records. Group-chat corrections are explicitly rejected.
 - Upgraded local history to SQLite schema v6 with an `edited` flag. Old v1-v5 databases migrate with the flag cleared; JSON Lines export/import preserves it and older exports may omit it.
 - Added model, database migration, sender/target, history persistence, JSONL compatibility and QXmpp replace-ID API regressions. Full build and CTest validation is pending.
 

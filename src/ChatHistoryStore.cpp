@@ -815,10 +815,10 @@ bool ChatHistoryStore::loadCorrectableOutgoingMessage(
         "outgoing, delivered, archived, conversation_jid, out_of_band_url, status, "
         "displayed, markable, marker_sent, marker_id, failure_reason, encryption_state, "
         "edited, row_id FROM messages "
-        "WHERE account_jid = ? AND conversation_jid = ? AND message_id = ? "
+        "WHERE account_jid = ? AND conversation_jid = ? AND (message_id = ? OR marker_id = ?) "
         "AND outgoing = 1 AND out_of_band_url = '' AND status IN (?, ?) "
-        "AND message_id = ("
-        "SELECT message_id FROM messages WHERE account_jid = ? AND conversation_jid = ? "
+        "AND row_id = ("
+        "SELECT row_id FROM messages WHERE account_jid = ? AND conversation_jid = ? "
         "AND outgoing = 1 AND "
         "(CASE WHEN instr(sender_jid, '/') > 0 "
         "THEN substr(sender_jid, 1, instr(sender_jid, '/') - 1) ELSE sender_jid END) = ? "
@@ -826,6 +826,7 @@ bool ChatHistoryStore::loadCorrectableOutgoingMessage(
         "ORDER BY sent_at_utc DESC, row_id DESC LIMIT 1)"));
     query.addBindValue(account);
     query.addBindValue(peer);
+    query.addBindValue(messageId);
     query.addBindValue(messageId);
     query.addBindValue(static_cast<int>(ChatMessageStatus::Sent));
     query.addBindValue(static_cast<int>(ChatMessageStatus::Delivered));
