@@ -1,4 +1,4 @@
-find_package(Qt6 6.8 REQUIRED COMPONENTS Sql Test)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Sql Test Xml)
 
 qt_add_executable(tst_messagemodel
     tst_messagemodel.cpp
@@ -30,7 +30,7 @@ if(QXMPP_FOUND)
         tst_qxmppmessagecorrection.cpp
     )
     target_link_libraries(tst_qxmppmessagecorrection PRIVATE
-        Qt6::Core Qt6::Test PkgConfig::QXMPP
+        Qt6::Core Qt6::Xml Qt6::Test PkgConfig::QXMPP
     )
     add_test(NAME qxmpp-message-correction COMMAND tst_qxmppmessagecorrection)
 endif()
