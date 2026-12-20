@@ -336,7 +336,7 @@ ApplicationWindow {
                         text: "+"
                         enabled: newJid.text.trim().length > 2
                         onClicked: { chat.startChat(newJid.text); newJid.text = "" }
-                        background: Rectangle { radius: 10; color: parent.enabled ? window.accent : "#c6c9d4" }
+                        background: Rectangle { radius: 10; color: parent.enabled ? window.accent : window.disabledSurface }
                         contentItem: Label { text: startConversationButton.text; color: "white"; font.pixelSize: 20; font.bold: true; horizontalAlignment: Text.AlignHCenter }
                     }
                 }
@@ -691,7 +691,7 @@ ApplicationWindow {
                             Layout.minimumWidth: 84
                             implicitHeight: bubbleColumn.implicitHeight + 20
                             radius: 15
-                            color: outgoing ? "#6658d3" : "#f1f3f8"
+                            color: outgoing ? window.accent : window.surface
                             ColumnLayout {
                                 id: bubbleColumn
                                 anchors.fill: parent
@@ -995,7 +995,7 @@ ApplicationWindow {
                                 composer.clear()
                             }
                         }
-                        background: Rectangle { radius: 12; color: parent.enabled ? window.accent : "#c6c9d4" }
+                        background: Rectangle { radius: 12; color: parent.enabled ? window.accent : window.disabledSurface }
                         contentItem: Label { text: sendMessageButton.text; color: "white"; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                     }
                 }
@@ -2118,7 +2118,7 @@ ApplicationWindow {
                         chat.joinRoom(roomJidField.text, joinRoomNicknameField.text)
                         roomDialog.close()
                     }
-                    background: Rectangle { radius: 10; color: parent.enabled ? window.accent : "#c6c9d4" }
+                    background: Rectangle { radius: 10; color: parent.enabled ? window.accent : window.disabledSurface }
                     contentItem: Label { text: joinRoomButton.text; color: "white"; horizontalAlignment: Text.AlignHCenter }
                 }
             }
@@ -2548,7 +2548,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 visible: !chat.connected && !chat.connecting && chat.status !== "Not connected"
                 text: chat.status
-                color: "#a34d39"; wrapMode: Text.WordWrap; font.pixelSize: 11
+                color: window.dangerText; wrapMode: Text.WordWrap; font.pixelSize: 11
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -2572,7 +2572,7 @@ ApplicationWindow {
                         vaultPassphraseField.clear()
                         vaultPassphraseConfirmationField.clear()
                     }
-                    background: Rectangle { radius: 10; color: parent.enabled ? window.accent : "#c6c9d4" }
+                    background: Rectangle { radius: 10; color: parent.enabled ? window.accent : window.disabledSurface }
                     contentItem: Label { text: signInButton.text; color: "white"; horizontalAlignment: Text.AlignHCenter }
                 }
             }

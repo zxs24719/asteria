@@ -644,3 +644,11 @@ This file records verified repository work so a later development session can re
 - CI run #353 confirmed that QML's static type checker still treats objects returned by `ListView.itemAtIndex()` as `QQuickItem`, even when accessing delegate functions with bracket notation. The attempted dynamic lookup therefore still failed with three missing-property errors.
 - Removed cross-delegate method calls. The ListView now emits a `requestVisibleMarkerCheck` signal when its count, scroll position or height changes; each message delegate listens for that signal and invokes its own `markIfVisible()` method locally. Window activation, peer changes and displayed-marker setting changes request the same check through the ListView signal.
 - This keeps delegate-specific methods within their statically known delegate scope and preserves the existing visibility, history-search, outgoing-message, archive and marker-state checks. CI verification is pending.
+
+
+### P1: Finish system-aware dark theme and close out UI polish fixes
+
+- Follow-up review of issue #45 found that incoming message bubbles still used a fixed light background even after the main palette had become system-aware.
+- Switched incoming message bubbles to the shared theme surface and outgoing bubbles to the shared accent colour. Disabled buttons and login error text now also use the shared disabled and danger palette colours.
+- The dark-theme detection continues to use Qt Quick's `SystemPalette`, avoiding the unsupported `Qt.styleHints.colorScheme` property that caused the earlier QML lint failure.
+- This final UI polish batch accompanies the already implemented password drag-and-drop, scrollable preferences, roster/subscription action and message-copy menu. CI verification is pending.
