@@ -2289,14 +2289,18 @@ ApplicationWindow {
                 text: qsTr("OMEMO fingerprint (IdentityKey, lowercase hex in eight groups):")
                 color: window.muted
             }
-            Label {
+            TextEdit {
                 Layout.fillWidth: true
+                Layout.preferredHeight: contentHeight
                 text: window.pendingOmemoDeviceFingerprint
                 color: window.ink
                 font.family: "monospace"
                 font.pixelSize: 10
-                wrapMode: Text.WrapAnywhere
+                wrapMode: TextEdit.WrapAnywhere
+                textFormat: TextEdit.PlainText
+                readOnly: true
                 selectByMouse: true
+                selectByKeyboard: true
             }
             CheckBox {
                 id: independentVerificationCheck

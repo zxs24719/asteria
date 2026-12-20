@@ -624,8 +624,9 @@ This file records verified repository work so a later development session can re
 
 ### P0: Fix invalid selectable fingerprint property and lint QML during builds
 
-- Issue #44 found that the OMEMO fingerprint row assigned `selectByMouse` to a `Label`, which does not expose the text-editing selection API. This caused QML component creation to fail at startup.
-- Replaced that row with a read-only `TextEdit`, retaining wrapped monospace fingerprint display while explicitly enabling mouse and keyboard selection and using plain-text formatting.
+- Issue #44 found that the OMEMO fingerprint display assigned `selectByMouse` to a `Label`, which does not expose the text-selection API. This prevented the trust-confirmation dialog from loading.
+- The first correction changed the device-list fingerprint row to a read-only `TextEdit`, but the trust-confirmation dialog contained a second `Label` with the same invalid property. CI's new QML lint target exposed this remaining occurrence.
+- Replaced the confirmation-dialog `Label` with a read-only `TextEdit`, preserving wrapped monospace text while allowing mouse and keyboard selection and forcing plain-text rendering. The existing device-list `TextEdit` keeps its valid `selectByMouse` property.
 - Added `.qmllint.ini` with `MissingProperty=error`; Qt's QML module CMake integration generates the `AsteriaXMPP_qmllint` target.
 - Updated the shared GNU/Linux build helper and Debian CI dependencies so the QML lint target runs before CTest. Updated README and build documentation with the additional `qt6-declarative-dev-tools` package.
-- The first CI attempt stopped before running the build because the GitHub tree update accidentally reset `scripts/build-linux.sh` from executable mode `100755` to `100644`. Restored the executable bit in the follow-up commit; the QML fix and lint target still need a complete CI run.
+- CI run #348 initially stopped before the build because the helper's executable bit was lost during a Git tree update. Restored mode `100755` in the follow-up commit. CI run #349 then built the application and tests, and correctly failed at the remaining invalid `Label.selectByMouse` assignment. This follow-up addresses that exact lint error; final CI verification is pending.
