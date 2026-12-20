@@ -9,24 +9,39 @@ class OmemoIdentityKeyTest final : public QObject
 private Q_SLOTS:
     void decodesExactIdentityKeyBytes();
     void acceptsUppercaseHex();
+    void formatsFingerprintAsEightGroups();
     void rejectsMalformedHex();
-    void rejectsOversizedInput();
+    void rejectsWrongIdentityKeyLengths();
 };
 
 void OmemoIdentityKeyTest::decodesExactIdentityKeyBytes()
 {
     const auto key = Asteria::decodeOmemoIdentityKeyHex(
-        QStringLiteral("00112233445566778899aabbccddeeff"));
+        QStringLiteral("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"));
     QVERIFY(key.has_value());
-    QCOMPARE(*key, QByteArray::fromHex("00112233445566778899aabbccddeeff"));
+    QCOMPARE(key->size(), 32);
+    QCOMPARE(*key, QByteArray::fromHex(
+                       "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"));
 }
 
 void OmemoIdentityKeyTest::acceptsUppercaseHex()
 {
     const auto key = Asteria::decodeOmemoIdentityKeyHex(
-        QStringLiteral("AABBCCDDEEFF"));
+        QStringLiteral("00112233445566778899AABBCCDDEEFF00112233445566778899AABBCCDDEEFF"));
     QVERIFY(key.has_value());
-    QCOMPARE(*key, QByteArray::fromHex("aabbccddeeff"));
+    QCOMPARE(key->size(), 32);
+    QCOMPARE(*key, QByteArray::fromHex(
+                       "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"));
+}
+
+void OmemoIdentityKeyTest::formatsFingerprintAsEightGroups()
+{
+    const QByteArray key = QByteArray::fromHex(
+        "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff");
+    QCOMPARE(Asteria::formatOmemoIdentityKeyFingerprint(key),
+             QStringLiteral("00112233 44556677 8899aabb ccddeeff "
+                            "00112233 44556677 8899aabb ccddeeff"));
+    QCOMPARE(Asteria::formatOmemoIdentityKeyFingerprint(QByteArray(31, char(0))), QString());
 }
 
 void OmemoIdentityKeyTest::rejectsMalformedHex()
@@ -38,9 +53,10 @@ void OmemoIdentityKeyTest::rejectsMalformedHex()
     QVERIFY(!Asteria::decodeOmemoIdentityKeyHex(QString::fromUtf8("aaé")).has_value());
 }
 
-void OmemoIdentityKeyTest::rejectsOversizedInput()
+void OmemoIdentityKeyTest::rejectsWrongIdentityKeyLengths()
 {
-    QVERIFY(!Asteria::decodeOmemoIdentityKeyHex(QString(1026, QLatin1Char('a'))).has_value());
+    QVERIFY(!Asteria::decodeOmemoIdentityKeyHex(QString(32, QLatin1Char('a'))).has_value());
+    QVERIFY(!Asteria::decodeOmemoIdentityKeyHex(QString(66, QLatin1Char('a'))).has_value());
 }
 
 QTEST_GUILESS_MAIN(OmemoIdentityKeyTest)
