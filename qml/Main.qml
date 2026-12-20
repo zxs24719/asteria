@@ -90,6 +90,12 @@ ApplicationWindow {
     property color surface: darkMode ? "#2a303c" : "#f1f3f8"
     property color inputBackground: darkMode ? "#303746" : "#f4f5f9"
     property color accentSurface: darkMode ? "#37334f" : "#f0efff"
+    property color successSurface: darkMode ? "#193b2c" : "#e7f7ed"
+    property color warningSurface: darkMode ? "#44371e" : "#fff6df"
+    property color successText: darkMode ? "#8bd6a8" : "#247b49"
+    property color warningText: darkMode ? "#f1c875" : "#94630d"
+    property color dangerText: darkMode ? "#ffb4a6" : "#9a3412"
+    property color disabledSurface: darkMode ? "#4a5261" : "#c6c9d4"
 
     onActiveChanged: {
         if (active)
@@ -171,7 +177,7 @@ ApplicationWindow {
             }
             Item { Layout.fillWidth: true }
             Rectangle {
-                radius: 12; color: chat.connected ? "#e7f7ed" : (chat.connecting ? "#fff6df" : "#eef0f5")
+                radius: 12; color: chat.connected ? window.successSurface : (chat.connecting ? window.warningSurface : window.surface)
                 implicitWidth: stateLabel.implicitWidth + 24; implicitHeight: 32
                 RowLayout {
                     anchors.centerIn: parent; spacing: 7
@@ -179,7 +185,7 @@ ApplicationWindow {
                     Label {
                         id: stateLabel
                         text: chat.connected ? qsTr("Connected") : (chat.connecting ? qsTr("Connecting") : qsTr("Offline"))
-                        color: chat.connected ? "#247b49" : window.muted
+                        color: chat.connected ? window.successText : window.muted
                         font.pixelSize: 12; font.bold: true
                     }
                 }
@@ -187,7 +193,7 @@ ApplicationWindow {
             Rectangle {
                 visible: chat.connected
                 radius: 12
-                color: chat.omemoReady ? "#e7f7ed" : "#fff6df"
+                color: chat.omemoReady ? window.successSurface : window.warningSurface
                 implicitWidth: omemoStateLabel.implicitWidth + 24
                 implicitHeight: 32
                 RowLayout {
@@ -200,7 +206,7 @@ ApplicationWindow {
                     Label {
                         id: omemoStateLabel
                         text: chat.omemoReady ? qsTr("OMEMO engine ready") : qsTr("OMEMO unavailable")
-                        color: chat.omemoReady ? "#247b49" : "#94630d"
+                        color: chat.omemoReady ? window.successText : window.warningText
                         font.pixelSize: 12
                         font.bold: true
                     }
@@ -269,7 +275,7 @@ ApplicationWindow {
                         width: contactList.width
                         height: 66
                         radius: 12
-                        color: chat.selectedPeer === modelData ? "#f0efff" : "transparent"
+                        color: chat.selectedPeer === modelData ? window.accentSurface : "transparent"
                         RowLayout {
                             anchors.fill: parent
                             anchors.leftMargin: 9
@@ -277,7 +283,7 @@ ApplicationWindow {
                             spacing: 10
                             Rectangle {
                                 width: 38; height: 38; radius: 13
-                                color: chat.selectedPeer === modelData ? "#dcd8ff" : "#edf0f7"
+                                color: chat.selectedPeer === modelData ? (window.darkMode ? "#514a78" : "#dcd8ff") : window.surface
                                 Label { anchors.centerIn: parent; text: modelData.length > 0 ? modelData.substring(0, 1).toUpperCase() : "?"; color: window.accent; font.bold: true }
                                 Rectangle {
                                     width: 10; height: 10; radius: 5
@@ -691,7 +697,7 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     visible: chat.historySearchAcrossConversations
                                     text: conversationJid
-                                    color: outgoing ? "#dedbff" : window.accent
+                                    color: outgoing ? (window.darkMode ? "#e7e3ff" : "#dedbff") : window.accent
                                     font.pixelSize: 10
                                     font.bold: true
                                     textFormat: Text.PlainText
@@ -713,7 +719,7 @@ ApplicationWindow {
                                         Layout.fillWidth: true
                                         text: replyPreview.length > 0
                                             ? replyPreview : qsTr("Referenced message is not in local history")
-                                        color: outgoing ? "#dedbff" : window.muted
+                                        color: outgoing ? (window.darkMode ? "#e7e3ff" : "#dedbff") : window.muted
                                         font.pixelSize: 11
                                         maximumLineCount: 2
                                         elide: Text.ElideRight
@@ -829,7 +835,7 @@ ApplicationWindow {
                                     wrapMode: Text.WordWrap
                                     maximumLineCount: 4
                                     elide: Text.ElideRight
-                                    color: outgoing ? "#ffe3e3" : "#9a3412"
+                                    color: outgoing ? "#ffe3e3" : window.dangerText
                                     font.pixelSize: 11
                                 }
                                 Button {
@@ -1006,7 +1012,7 @@ ApplicationWindow {
         width: Math.min(window.width * 0.88, 340)
         height: window.height
         modal: true
-        background: Rectangle { color: "white" }
+        background: Rectangle { color: window.panel }
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 18
