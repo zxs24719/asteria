@@ -3216,8 +3216,10 @@ void ChatController::refreshOmemoDevices()
                                              ? tr("Unnamed device") : device.label()},
                                         {QStringLiteral("keyId"),
                                          keyId.isEmpty()
-                                             ? tr("Not available")
+                                             ? QString()
                                              : QString::fromLatin1(keyId.toHex())},
+                                        {QStringLiteral("fingerprint"),
+                                         Asteria::formatOmemoIdentityKeyFingerprint(keyId)},
                                         {QStringLiteral("trustLevel"), trust},
                                         {QStringLiteral("trustLevelCode"), trustLevelCode}
                                     });

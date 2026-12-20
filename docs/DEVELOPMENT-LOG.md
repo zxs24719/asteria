@@ -1,3 +1,10 @@
+### P1C: Present interoperable OMEMO identity fingerprints
+
+- XEP-0384 recommends presenting the public Curve25519 IdentityKey bytes themselves, encoded as lowercase hexadecimal and split into eight groups of eight characters to make manual comparison easier. The UI now displays that grouped representation; QXmpp ATM still receives the original, ungrouped key bytes.
+- Tightened the manual trust-decision decoder to accept only the 64-character hexadecimal representation of a 32-byte OMEMO 2 IdentityKey. Arbitrary even-length hex strings are no longer accepted as device identities.
+- Added regression tests for the 32-byte length, uppercase input, malformed encodings and the exact eight-group display string.
+- The previous main-branch CI run #50293077202 passed all workflow steps. CI for this fingerprint-format change is pending. QR/Trust Message URI scanning and independent-client interoperability remain outstanding.
+
 ### P1A: Harden XEP-0085 transient state exchange
 
 - Pure chat-state stanzas now carry XEP-0334 `no-store` and `no-permanent-store` processing hints so servers should not retain transient typing notifications as conversation history.

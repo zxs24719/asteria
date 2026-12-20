@@ -2037,7 +2037,7 @@ ApplicationWindow {
                         }
                         Label {
                             Layout.fillWidth: true
-                            text: qsTr("Public IdentityKey (hex): %1").arg(modelData.keyId)
+                            text: qsTr("OMEMO fingerprint: %1").arg(modelData.fingerprint)
                             color: window.muted
                             font.family: "monospace"
                             font.pixelSize: 10
@@ -2054,6 +2054,7 @@ ApplicationWindow {
                                 onClicked: {
                                     window.pendingOmemoDevicePeer = chat.selectedPeer
                                     window.pendingOmemoDeviceKeyId = modelData.keyId
+                                    window.pendingOmemoDeviceFingerprint = modelData.fingerprint
                                     window.pendingOmemoTrustAction = "authenticate"
                                     omemoTrustDecisionDialog.open()
                                 }
@@ -2066,6 +2067,7 @@ ApplicationWindow {
                                 onClicked: {
                                     window.pendingOmemoDevicePeer = chat.selectedPeer
                                     window.pendingOmemoDeviceKeyId = modelData.keyId
+                                    window.pendingOmemoDeviceFingerprint = modelData.fingerprint
                                     window.pendingOmemoTrustAction = "distrust"
                                     omemoTrustDecisionDialog.open()
                                 }
@@ -2123,12 +2125,12 @@ ApplicationWindow {
             }
             Label {
                 Layout.fillWidth: true
-                text: qsTr("Public IdentityKey (hex):")
+                text: qsTr("OMEMO fingerprint (IdentityKey, lowercase hex in eight groups):")
                 color: window.muted
             }
             Label {
                 Layout.fillWidth: true
-                text: window.pendingOmemoDeviceKeyId
+                text: window.pendingOmemoDeviceFingerprint
                 color: window.ink
                 font.family: "monospace"
                 font.pixelSize: 10
@@ -2151,7 +2153,7 @@ ApplicationWindow {
             }
             Label {
                 Layout.fillWidth: true
-                text: qsTr("This is the exact public IdentityKey encoded as hexadecimal, not a locally invented hash fingerprint.")
+                text: qsTr("This is the exact 32-byte public IdentityKey, shown as lowercase hexadecimal in eight groups of eight characters. It is not a locally invented hash.")
                 color: window.muted
                 wrapMode: Text.WordWrap
                 font.pixelSize: 11
