@@ -634,3 +634,10 @@ This file records verified repository work so a later development session can re
 - Replaced the remaining custom button text bindings with explicit button IDs, changed the ListView's delegate method lookups to dynamic property access, and declared the missing root fingerprint property. This preserves the existing message-display-marker behaviour while making the delegate boundary explicit to the QML type checker.
 - CI verification for this batch is pending.
 - CI run #348 initially stopped before the build because the helper's executable bit was lost during a Git tree update. Restored mode `100755` in the follow-up commit. CI run #349 then built the application and tests, and correctly failed at the remaining invalid `Label.selectByMouse` assignment. This follow-up addresses that exact lint error; final CI verification is pending.
+
+
+### P0: Keep displayed-marker checks inside typed message delegates
+
+- CI run #353 confirmed that QML's static type checker still treats objects returned by `ListView.itemAtIndex()` as `QQuickItem`, even when accessing delegate functions with bracket notation. The attempted dynamic lookup therefore still failed with three missing-property errors.
+- Removed cross-delegate method calls. The ListView now emits a `requestVisibleMarkerCheck` signal when its count, scroll position or height changes; each message delegate listens for that signal and invokes its own `markIfVisible()` method locally. Window activation, peer changes and displayed-marker setting changes request the same check through the ListView signal.
+- This keeps delegate-specific methods within their statically known delegate scope and preserves the existing visibility, history-search, outgoing-message, archive and marker-state checks. CI verification is pending.

@@ -87,7 +87,7 @@ ApplicationWindow {
 
     onActiveChanged: {
         if (active)
-            Qt.callLater(function() { messageList.markVisibleMessagesDisplayed() })
+            Qt.callLater(function() { messageList.requestVisibleMarkerCheck() })
     }
 
     Connections {
@@ -101,7 +101,7 @@ ApplicationWindow {
             window.archiveDateFilterBarOpen = false
             historySearchField.text = ""
             chat.clearLocalHistorySearch()
-            Qt.callLater(function() { messageList.markVisibleMessagesDisplayed() })
+            Qt.callLater(function() { messageList.requestVisibleMarkerCheck() })
         }
         function onSelectedIsRoomChanged() {
             if (chat.selectedIsRoom) {
@@ -129,10 +129,10 @@ ApplicationWindow {
             archiveEndDateField.text = chat.archiveEndDate
         }
         function onSendDisplayedMarkersEnabledChanged() {
-            Qt.callLater(function() { messageList.markVisibleMessagesDisplayed() })
+            Qt.callLater(function() { messageList.requestVisibleMarkerCheck() })
         }
         function onDisplayedMarkerSent() {
-            Qt.callLater(function() { messageList.markVisibleMessagesDisplayed() })
+            Qt.callLater(function() { messageList.requestVisibleMarkerCheck() })
         }
     }
 
@@ -614,27 +614,15 @@ ApplicationWindow {
                     clip: true
                     spacing: 11
                     model: chat.historySearchActive ? chat.historySearchResults : chat.messages
-                    function markVisibleMessagesDisplayed() {
-                        if (!window.active || !visible || chat.historySearchActive
-                            || !chat.sendDisplayedMarkersEnabled)
-                            return
-                        let newestVisibleMessage = null
-                        for (let i = 0; i < count; ++i) {
-                            const item = itemAtIndex(i)
-                            if (item && item["shouldSendDisplayedMarker"]
-                                && item["shouldSendDisplayedMarker"]())
-                                newestVisibleMessage = item
-                        }
-                        if (newestVisibleMessage)
-                            newestVisibleMessage["markIfVisible"]()
-                    }
+                    signal requestVisibleMarkerCheck()
                     onCountChanged: {
                         positionViewAtEnd()
-                        Qt.callLater(function() { markVisibleMessagesDisplayed() })
+                        Qt.callLater(function() { requestVisibleMarkerCheck() })
                     }
-                    onContentYChanged: Qt.callLater(function() { markVisibleMessagesDisplayed() })
-                    onHeightChanged: Qt.callLater(function() { markVisibleMessagesDisplayed() })
+                    onContentYChanged: Qt.callLater(function() { requestVisibleMarkerCheck() })
+                    onHeightChanged: Qt.callLater(function() { requestVisibleMarkerCheck() })
                     delegate: RowLayout {
+                        id: messageDelegate
                         required property string from
                         required property string body
                         required property string time
@@ -672,6 +660,12 @@ ApplicationWindow {
                         onYChanged: markIfVisible()
                         onHeightChanged: markIfVisible()
                         onMessageIdChanged: Qt.callLater(function() { markIfVisible() })
+                        Connections {
+                            target: messageList
+                            function onRequestVisibleMarkerCheck() {
+                                messageDelegate.markIfVisible()
+                            }
+                        }
                         width: messageList.width
                         layoutDirection: outgoing ? Qt.RightToLeft : Qt.LeftToRight
                         spacing: 8
