@@ -612,3 +612,11 @@ This file records verified repository work so a later development session can re
 
 
 - Follow-up review caught that the first wording-only edit had changed the earlier single-item lookup assertion instead of the multi-item removal assertion. Restored the stricter lookup assertion and applied the non-empty-error check specifically to the relock-during-removal test; the test still asserts one unlock prompt, one delete and overall failure.
+
+
+### P0: Fix duplicate QML object ID preventing startup
+
+- Issue #43 reported that the application failed to load `qml/Main.qml` because `roomNicknameField` was declared twice in the root component.
+- Kept the existing ID for the group-chat management dialog and renamed the join-room dialog field to `joinRoomNicknameField`, updating its validation and join action references.
+- Added a CTest check that scans the single-root-component `Main.qml` for duplicate `id` declarations. This catches the same class of startup failure without adding another runtime dependency.
+- The fix and regression check are awaiting the repository CI result.

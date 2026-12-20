@@ -167,6 +167,7 @@ These requirements apply throughout the roadmap, not just at the end:
 - Build and test on GNU/Linux, Microsoft Windows, Apple macOS, Android and HarmonyOS NEXT. A Debian-only green build is not evidence of five-platform compatibility.
 - Keep the Qt Quick/C++ core portable. Isolate platform-specific code behind small, optional adapters; proprietary SDKs must not become mandatory dependencies of the free-software core.
 - Use structured GitHub Issue Forms for bugs, feature requests, XMPP interoperability reports and platform/build failures. Templates collect actionable reproduction context and testable acceptance criteria while warning contributors not to publish secrets or private chat data.
+- Keep the main QML component's object IDs unique in CTest. A duplicate ID prevents `QQmlApplicationEngine` from loading the application; this regression check complements C++ unit tests and the normal build.
 - Test accessibility, keyboard navigation, screen readers, high-contrast modes, touch layouts, RTL scripts and low-bandwidth/restricted-network conditions.
 - Keep British English (en_GB) as the default source language. Build a real translation workflow targeting at least 200 language/locales, with reviewed translations, plural rules, fallback behaviour and RTL checks. A locale identifier in a selector is not a translation.
 - Provide import/export, interoperable data formats, migration paths and clear diagnostics.

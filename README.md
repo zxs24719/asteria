@@ -21,7 +21,7 @@ Asteria is a Qt Quick / C++20 XMPP client built around QXmpp. Its long-term ambi
 - Durable offline direct-message queue with visible queued/sending/sent/delivered/failed states, automatic flushing after reconnect, and manual retry of failed direct messages using the original message ID and content. Failed direct messages retain a bounded server error summary across restarts; manual retry clears it. Automatic reconnection after an unexpected disconnect is configurable and enabled by default; the preference is applied on the next account connection.
 - Basic XEP-0363 HTTP file upload and XEP-0066 file sharing. Incoming HTTPS links can be saved manually with progress, cancellation, a 256 MiB cap and atomic file replacement.
 - Message de-duplication by message ID and chronological insertion of archive results.
-- Qt Test coverage for the message model and a Debian Unstable build/test workflow.
+- Qt Test coverage for the message model, a CTest regression check for duplicate QML IDs and a Debian Unstable build/test workflow.
 
 ## Important limitations
 

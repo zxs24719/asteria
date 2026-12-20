@@ -293,3 +293,13 @@ if(ASTERIA_WITH_QXMPP_OMEMO)
     )
     add_test(NAME encrypted-omemo-trust-storage COMMAND tst_encryptedomemotruststorage)
 endif()
+
+
+# Main.qml is a single QML component. Keep its object IDs unique so a typo
+# cannot prevent QQmlApplicationEngine from loading the application at startup.
+add_test(
+    NAME qml-main-id-uniqueness
+    COMMAND "${CMAKE_COMMAND}"
+            "-DQML_FILE=${PROJECT_SOURCE_DIR}/qml/Main.qml"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/check_qml_ids.cmake"
+)

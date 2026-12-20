@@ -2046,7 +2046,7 @@ ApplicationWindow {
                 selectByMouse: true
             }
             TextField {
-                id: roomNicknameField
+                id: joinRoomNicknameField
                 Layout.fillWidth: true
                 placeholderText: qsTr("Nickname")
                 selectByMouse: true
@@ -2067,9 +2067,9 @@ ApplicationWindow {
                 Button {
                     text: qsTr("Join")
                     enabled: chat.connected && roomJidField.text.trim().length > 2
-                             && roomNicknameField.text.trim().length > 0
+                             && joinRoomNicknameField.text.trim().length > 0
                     onClicked: {
-                        chat.joinRoom(roomJidField.text, roomNicknameField.text)
+                        chat.joinRoom(roomJidField.text, joinRoomNicknameField.text)
                         roomDialog.close()
                     }
                     background: Rectangle { radius: 10; color: parent.enabled ? window.accent : "#c6c9d4" }
