@@ -2933,8 +2933,10 @@ void ChatController::maybeFetchRecentArchiveHistory()
 #endif
     const bool hasDateFilter = m_archiveStartByPeer.contains(m_selectedPeer)
         || m_archiveEndByPeer.contains(m_selectedPeer);
+    const bool isDirectConversation = !m_selectedIsRoom
+        && !m_knownRoomJids.contains(m_selectedPeer);
     if (!m_archiveAutoFetchPolicy.shouldFetch(
-            m_selectedPeer, m_connected, !m_selectedIsRoom, m_mamManager != nullptr,
+            m_selectedPeer, m_connected, isDirectConversation, m_mamManager != nullptr,
             m_historyLoading, hasDateFilter)) {
         return;
     }

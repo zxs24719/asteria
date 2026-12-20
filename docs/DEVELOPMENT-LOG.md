@@ -1,6 +1,6 @@
 ### P1A: Automatically load recent MAM history when opening a direct conversation
 
-- Direct conversation selection now requests the most recent MAM page automatically, once per peer per connection session. The request is limited to the active direct conversation rather than fanning out across the roster.
+- Direct conversation selection now requests the most recent MAM page automatically, once per peer per connection session. The request is limited to the active direct conversation rather than fanning out across the roster, and excludes known MUC room JIDs even when a room is temporarily not joined.
 - Cached SQLite history is restored before the network request; retrieved records continue through the existing chronological merge and de-duplication path. Older pages and optional date-range retrieval remain user-controlled.
 - The initial request waits for the OMEMO engine to become ready on builds with the OMEMO module, so QXmpp does not process encrypted archive entries before the protected account identity/session store has loaded.
 - The once-per-session policy is isolated and unit-tested for offline/group/no-MAM/busy/date-filtered cases, per-peer deduplication, resource normalisation and connection reset. CI for this addition is pending.
