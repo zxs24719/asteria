@@ -1,3 +1,10 @@
+### P1A: Automatically load recent MAM history when opening a direct conversation
+
+- Direct conversation selection now requests the most recent MAM page automatically, once per peer per connection session. The request is limited to the active direct conversation rather than fanning out across the roster.
+- Cached SQLite history is restored before the network request; retrieved records continue through the existing chronological merge and de-duplication path. Older pages and optional date-range retrieval remain user-controlled.
+- The initial request waits for the OMEMO engine to become ready on builds with the OMEMO module, so QXmpp does not process encrypted archive entries before the protected account identity/session store has loaded.
+- The once-per-session policy is isolated and unit-tested for offline/group/no-MAM/busy/date-filtered cases, per-peer deduplication, resource normalisation and connection reset. CI for this addition is pending.
+
 ### P1C: Persist and display per-message encryption state
 
 - Added a separate `ChatMessageEncryptionState` model field and QML role so end-to-end encryption state is not conflated with the existing sent/delivered/failed lifecycle. The bubble distinguishes `pending`, `omemo`, `not-encrypted`, `decryption-failed`, `encryption-failed`, `other-encryption` and `unknown`.
@@ -5,14 +12,14 @@
 - Incoming live messages and MAM results are classified from QXmpp's public `QXmppE2eeMetadata` and EME fallback APIs. A successfully decrypted OMEMO message is not inferred from contact readiness; a failed decryption remains distinct from an ordinary plaintext message.
 - Upgraded local history to SQLite schema v5. Old v1-v4 databases migrate with encryption state `unknown`; all history, search, context, queue and retry queries preserve the new column. Manual retry resets it to pending.
 - Version-1 JSONL backups now include an optional string `encryptionState`; imports validate known values, accept older backups without the field as `unknown`, and still restore queued/sending messages as failed for manual review rather than automatically resending them.
-- Regression coverage includes model updates, send/receive classification, database restart, v4 migration, old JSONL compatibility, export/import and retry reset. CI is pending; the latest fingerprint-test correction is workflow #50571618122.
+- Regression coverage includes model updates, send/receive classification, database restart, v4 migration, old JSONL compatibility, export/import and retry reset. The complete Debian unstable/QXmpp 1.17.2 build and CTest workflow #50572545085 passed on 2026-12-20.
 
 ### P1C: Present interoperable OMEMO identity fingerprints
 
 - XEP-0384 recommends presenting the public Curve25519 IdentityKey bytes themselves, encoded as lowercase hexadecimal and split into eight groups of eight characters to make manual comparison easier. The UI now displays that grouped representation; QXmpp ATM still receives the original, ungrouped key bytes.
 - Tightened the manual trust-decision decoder to accept only the 64-character hexadecimal representation of a 32-byte OMEMO 2 IdentityKey. Arbitrary even-length hex strings are no longer accepted as device identities.
 - Added regression tests for the 32-byte length, uppercase input, malformed encodings and the exact eight-group display string.
-- The previous main-branch CI run #50293077202 passed all workflow steps. CI for this fingerprint-format change is pending. QR/Trust Message URI scanning and independent-client interoperability remain outstanding.
+- Workflow #50572545085 passed the complete Debian unstable/QXmpp 1.17.2 build and CTest suite, including these fingerprint-format regressions. QR/Trust Message URI scanning and independent-client interoperability remain outstanding.
 
 ### P1A: Harden XEP-0085 transient state exchange
 

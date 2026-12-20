@@ -777,6 +777,7 @@ ChatController::ChatController(QObject *parent)
         m_connectedAccountJid = m_ownJid;
         setConnecting(false);
         setConnected(true);
+        maybeFetchRecentArchiveHistory();
         emit knownAccountJidsChanged();
         refreshMucServices();
         persistPendingAccountPassword();
@@ -902,6 +903,7 @@ ChatController::ChatController(QObject *parent)
         m_archiveHasMoreByPeer.clear();
         m_archiveStartByPeer.clear();
         m_archiveEndByPeer.clear();
+        m_archiveAutoFetchPolicy.reset();
         emit archiveDateFiltersChanged();
         setHistoryHasMore(false);
         setHistoryLoading(false);
@@ -951,6 +953,7 @@ ChatController::ChatController(QObject *parent)
         setConnecting(false);
         setConnected(false);
         setHistoryLoading(false);
+        m_archiveAutoFetchPolicy.reset();
         clearPendingAccountPassword();
         if (!m_subscriptionRequests.isEmpty()) {
             m_subscriptionRequests.clear();
@@ -1234,6 +1237,8 @@ void ChatController::setOmemoReady(bool ready)
     m_omemoReady = ready;
     emit omemoReadyChanged();
     emit omemoDevicesChanged();
+    if (ready)
+        maybeFetchRecentArchiveHistory();
 }
 
 QString ChatController::omemoConversationStatus() const
@@ -1682,6 +1687,7 @@ void ChatController::connectAccount(const QString &jid, const QString &password,
                                    const QString &vaultPassphraseConfirmation)
 {
     ++m_sessionGeneration;
+    m_archiveAutoFetchPolicy.reset();
     const quint64 connectionRequest = ++m_accountConnectionRequest;
     const QString cleanJid = jid.trimmed();
     if (cleanJid.isEmpty() || password.isEmpty()) {
@@ -2911,6 +2917,30 @@ void ChatController::selectContact(const QString &jid)
     }
     setHistoryHasMore(m_archiveHasMoreByPeer.value(bareJid, false));
     setSelectedIsRoom(m_joinedRooms.contains(bareJid));
+    maybeFetchRecentArchiveHistory();
+}
+
+void ChatController::maybeFetchRecentArchiveHistory()
+{
+#if ASTERIA_WITH_QXMPP
+    if (m_historyContextActive || m_historySearchActive)
+        return;
+#if ASTERIA_WITH_QXMPP_OMEMO
+    // MAM can contain OMEMO payloads. Wait until protected identity/session
+    // state is loaded before allowing QXmpp to process archived ciphertext.
+    if (!m_omemoReady || m_omemoStorageFailed)
+        return;
+#endif
+    const bool hasDateFilter = m_archiveStartByPeer.contains(m_selectedPeer)
+        || m_archiveEndByPeer.contains(m_selectedPeer);
+    if (!m_archiveAutoFetchPolicy.shouldFetch(
+            m_selectedPeer, m_connected, !m_selectedIsRoom, m_mamManager != nullptr,
+            m_historyLoading, hasDateFilter)) {
+        return;
+    }
+    m_archiveAutoFetchPolicy.markAttempted(m_selectedPeer);
+    retrieveArchivePage(m_selectedPeer, QString());
+#endif
 }
 
 void ChatController::invalidateOmemoDeviceReadiness(const QString &peer)
@@ -3974,6 +4004,8 @@ void ChatController::retrieveArchivePage(const QString &peer, const QString &bef
 #if ASTERIA_WITH_QXMPP
     if (!m_connected || !m_mamManager || peer.isEmpty() || m_historyLoading)
         return;
+    if (beforeCursor.isEmpty())
+        m_archiveAutoFetchPolicy.markAttempted(peer);
 
     QXmppResultSetQuery page;
     page.setMax(50);

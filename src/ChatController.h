@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ArchiveAutoFetchPolicy.h"
 #include "ChatHistoryStore.h"
 #include "MessageModel.h"
 #include "CredentialRequestEpoch.h"
@@ -321,6 +322,7 @@ private:
     void clearOmemoExtensions();
     void setHistoryLoading(bool loading);
     void setHistoryHasMore(bool hasMore);
+    void maybeFetchRecentArchiveHistory();
     void retrieveArchivePage(const QString &peer, const QString &beforeCursor);
     void setSelectedIsRoom(bool isRoom);
     void setRoomParticipants(QVariantList participants);
@@ -435,6 +437,7 @@ private:
     QHash<QString, bool> m_archiveHasMoreByPeer;
     QHash<QString, QDateTime> m_archiveStartByPeer;
     QHash<QString, QDateTime> m_archiveEndByPeer;
+    Asteria::ArchiveAutoFetchPolicy m_archiveAutoFetchPolicy;
     quint64 m_historyRequestSerial = 0;
     QString m_language = QStringLiteral("en_GB");
     QString m_scheduledHistoryBackupDirectory;

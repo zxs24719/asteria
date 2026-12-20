@@ -49,6 +49,14 @@ target_link_libraries(tst_archivedaterange PRIVATE Qt6::Core Qt6::Test)
 
 add_test(NAME archive-date-range COMMAND tst_archivedaterange)
 
+qt_add_executable(tst_archiveautofetchpolicy
+    tst_archiveautofetchpolicy.cpp
+    ../src/ArchiveAutoFetchPolicy.h
+)
+target_include_directories(tst_archiveautofetchpolicy PRIVATE ../src)
+target_link_libraries(tst_archiveautofetchpolicy PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME archive-auto-fetch-policy COMMAND tst_archiveautofetchpolicy)
+
  
 qt_add_executable(tst_secretstore
     tst_secretstore.cpp
