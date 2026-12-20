@@ -18,6 +18,7 @@ ApplicationWindow {
     property url pendingDownloadUrl: ""
     property string pendingKickNickname: ""
     property string pendingOmemoDevicePeer: ""
+    property string pendingOmemoDeviceFingerprint: ""
     property string pendingOmemoDeviceKeyId: ""
     property string pendingOmemoTrustAction: ""
     property string activeInvitationRoom: ""
@@ -315,11 +316,12 @@ ApplicationWindow {
                         onAccepted: { chat.startChat(text); text = "" }
                     }
                     Button {
+                        id: startConversationButton
                         text: "+"
                         enabled: newJid.text.trim().length > 2
                         onClicked: { chat.startChat(newJid.text); newJid.text = "" }
                         background: Rectangle { radius: 10; color: parent.enabled ? window.accent : "#c6c9d4" }
-                        contentItem: Label { text: parent.text; color: "white"; font.pixelSize: 20; font.bold: true; horizontalAlignment: Text.AlignHCenter }
+                        contentItem: Label { text: startConversationButton.text; color: "white"; font.pixelSize: 20; font.bold: true; horizontalAlignment: Text.AlignHCenter }
                     }
                 }
             }
@@ -619,12 +621,12 @@ ApplicationWindow {
                         let newestVisibleMessage = null
                         for (let i = 0; i < count; ++i) {
                             const item = itemAtIndex(i)
-                            if (item && item.shouldSendDisplayedMarker
-                                && item.shouldSendDisplayedMarker())
+                            if (item && item["shouldSendDisplayedMarker"]
+                                && item["shouldSendDisplayedMarker"]())
                                 newestVisibleMessage = item
                         }
                         if (newestVisibleMessage)
-                            newestVisibleMessage.markIfVisible()
+                            newestVisibleMessage["markIfVisible"]()
                     }
                     onCountChanged: {
                         positionViewAtEnd()
@@ -942,6 +944,7 @@ ApplicationWindow {
                         }
                     }
                     Button {
+                        id: sendMessageButton
                         text: window.editingMessageId.length > 0 ? qsTr("Save edit") : qsTr("Send")
                         enabled: !window.editSubmissionPending
                             && composer.text.trim().length > 0 && (window.editingMessageId.length > 0
@@ -960,7 +963,7 @@ ApplicationWindow {
                             }
                         }
                         background: Rectangle { radius: 12; color: parent.enabled ? window.accent : "#c6c9d4" }
-                        contentItem: Label { text: parent.text; color: "white"; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                        contentItem: Label { text: sendMessageButton.text; color: "white"; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                     }
                 }
                 Label {
@@ -2009,13 +2012,14 @@ ApplicationWindow {
                 Item { Layout.fillWidth: true }
                 Button { text: qsTr("Cancel"); onClicked: uploadConfirmDialog.close() }
                 Button {
+                    id: uploadFileButton
                     text: qsTr("Upload")
                     onClicked: {
                         uploadConfirmDialog.close()
                         chat.uploadFile(window.pendingUploadFile)
                     }
                     background: Rectangle { radius: 10; color: window.accent }
-                    contentItem: Label { text: parent.text; color: "white"; horizontalAlignment: Text.AlignHCenter }
+                    contentItem: Label { text: uploadFileButton.text; color: "white"; horizontalAlignment: Text.AlignHCenter }
                 }
             }
         }
@@ -2066,6 +2070,7 @@ ApplicationWindow {
                 Item { Layout.fillWidth: true }
                 Button { text: qsTr("Cancel"); onClicked: roomDialog.close() }
                 Button {
+                    id: joinRoomButton
                     text: qsTr("Join")
                     enabled: chat.connected && roomJidField.text.trim().length > 2
                              && joinRoomNicknameField.text.trim().length > 0
@@ -2074,7 +2079,7 @@ ApplicationWindow {
                         roomDialog.close()
                     }
                     background: Rectangle { radius: 10; color: parent.enabled ? window.accent : "#c6c9d4" }
-                    contentItem: Label { text: parent.text; color: "white"; horizontalAlignment: Text.AlignHCenter }
+                    contentItem: Label { text: joinRoomButton.text; color: "white"; horizontalAlignment: Text.AlignHCenter }
                 }
             }
         }
