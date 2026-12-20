@@ -26,7 +26,7 @@ ApplicationWindow {
     property bool editSubmissionPending: false
     visible: true
     title: qsTr("Asteria XMPP")
-    color: "#f4f6fb"
+    color: window.appBackground
     LayoutMirroring.enabled: Qt.locale().textDirection === Qt.RightToLeft
     LayoutMirroring.childrenInherit: true
 
@@ -43,7 +43,7 @@ ApplicationWindow {
         anchors.centerIn: Overlay.overlay
         width: Math.min(window.width - 36, 460)
         standardButtons: Dialog.NoButton
-        background: Rectangle { color: "white"; radius: 18; border.color: "#e7eaf1" }
+        background: Rectangle { color: window.panel; radius: 18; border.color: window.border }
 
         contentItem: ColumnLayout {
             spacing: 12
@@ -80,10 +80,16 @@ ApplicationWindow {
         }
     }
 
-    property color ink: "#1f2937"
-    property color muted: "#718096"
-    property color accent: "#6658d3"
-    property color panel: "#ffffff"
+    property bool darkMode: Qt.styleHints.colorScheme === Qt.Dark
+    property color appBackground: darkMode ? "#151922" : "#f4f6fb"
+    property color ink: darkMode ? "#f1f3f7" : "#1f2937"
+    property color muted: darkMode ? "#a5adbc" : "#718096"
+    property color accent: darkMode ? "#9a90ff" : "#6658d3"
+    property color panel: darkMode ? "#202530" : "#ffffff"
+    property color border: darkMode ? "#3b4352" : "#e7eaf1"
+    property color surface: darkMode ? "#2a303c" : "#f1f3f8"
+    property color inputBackground: darkMode ? "#303746" : "#f4f5f9"
+    property color accentSurface: darkMode ? "#37334f" : "#f0efff"
 
     onActiveChanged: {
         if (active)
@@ -138,7 +144,7 @@ ApplicationWindow {
 
     header: ToolBar {
         height: 66
-        background: Rectangle { color: "#ffffff"; border.color: "#e7eaf1" }
+        background: Rectangle { color: window.panel; border.color: window.border }
         RowLayout {
             anchors.fill: parent
             anchors.leftMargin: 22
@@ -229,7 +235,7 @@ ApplicationWindow {
             Layout.fillHeight: true
             radius: 18
             color: window.panel
-            border.color: "#e7eaf1"
+            border.color: window.border
 
             ColumnLayout {
                 anchors.fill: parent
@@ -247,7 +253,7 @@ ApplicationWindow {
                     placeholderText: qsTr("Find a contact")
                     selectByMouse: true
                     leftPadding: 38
-                    background: Rectangle { radius: 11; color: "#f4f5f9"; border.color: "#eceef4" }
+                    background: Rectangle { radius: 11; color: window.inputBackground; border.color: window.border }
                     Label { anchors.left: parent.left; anchors.leftMargin: 13; anchors.verticalCenter: parent.verticalCenter; text: "⌕"; color: window.muted; font.pixelSize: 20 }
                 }
                 ListView {
@@ -303,7 +309,7 @@ ApplicationWindow {
                         color: window.muted; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter
                     }
                 }
-                Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+                Rectangle { Layout.fillWidth: true; height: 1; color: window.border }
                 Label { text: qsTr("Start a conversation"); font.bold: true; color: window.ink; font.pixelSize: 12 }
                 RowLayout {
                     Layout.fillWidth: true
@@ -332,7 +338,7 @@ ApplicationWindow {
             Layout.fillHeight: true
             radius: 18
             color: window.panel
-            border.color: "#e7eaf1"
+            border.color: window.border
 
             ColumnLayout {
                 anchors.fill: parent
@@ -394,7 +400,7 @@ ApplicationWindow {
                         text: "＋"
                         onClicked: chat.requestContactSubscription(chat.selectedPeer)
                         ToolTip.visible: hovered
-                        ToolTip.text: qsTr("Request presence subscription")
+                        ToolTip.text: qsTr("Add this contact to your roster and request their presence")
                     }
                     ToolButton {
                         visible: chat.selectedPeer.length > 0 && !chat.selectedIsRoom
@@ -474,7 +480,7 @@ ApplicationWindow {
                             : qsTr("Load recent archive history")
                     }
                 }
-                Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+                Rectangle { Layout.fillWidth: true; height: 1; color: window.border }
 
                 RowLayout {
                     Layout.fillWidth: true
@@ -593,7 +599,7 @@ ApplicationWindow {
                         spacing: 10
                         Rectangle {
                             Layout.alignment: Qt.AlignHCenter
-                            width: 82; height: 82; radius: 28; color: "#f0efff"
+                            width: 82; height: 82; radius: 28; color: window.accentSurface
                             Label { anchors.centerIn: parent; text: "✦"; color: window.accent; font.pixelSize: 44 }
                         }
                         Label { Layout.alignment: Qt.AlignHCenter; text: qsTr("A little more connected."); color: window.ink; font.pixelSize: 19; font.bold: true }
@@ -715,14 +721,37 @@ ApplicationWindow {
                                         textFormat: Text.PlainText
                                     }
                                 }
-                                Text {
+                                TextEdit {
                                     id: messageText
                                     Layout.fillWidth: true
+                                    Layout.preferredHeight: Math.max(implicitHeight, contentHeight)
                                     text: body
                                     color: outgoing ? "#ffffff" : window.ink
-                                    wrapMode: Text.Wrap
+                                    wrapMode: TextEdit.Wrap
                                     font.pixelSize: 14
-                                    textFormat: Text.PlainText
+                                    textFormat: TextEdit.PlainText
+                                    readOnly: true
+                                    selectByMouse: true
+                                    persistentSelection: true
+                                    activeFocusOnPress: true
+                                    TapHandler {
+                                        acceptedButtons: Qt.RightButton
+                                        onTapped: messageContextMenu.popup()
+                                    }
+                                    Menu {
+                                        id: messageContextMenu
+                                        MenuItem {
+                                            text: qsTr("Copy message")
+                                            onTriggered: {
+                                                const hadSelection = messageText.selectedText.length > 0
+                                                if (!hadSelection)
+                                                    messageText.selectAll()
+                                                messageText.copy()
+                                                if (!hadSelection)
+                                                    messageText.deselect()
+                                            }
+                                        }
+                                    }
                                 }
                                 Button {
                                     visible: chat.historySearchActive
@@ -840,7 +869,7 @@ ApplicationWindow {
                     }
                 }
 
-                Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+                Rectangle { Layout.fillWidth: true; height: 1; color: window.border }
                 RowLayout {
                     Layout.fillWidth: true
                     visible: chat.downloading
@@ -903,7 +932,7 @@ ApplicationWindow {
                                 : qsTr("Write a message…")
                         wrapMode: TextEdit.Wrap
                         selectByMouse: true
-                        background: Rectangle { radius: 13; color: "#f5f6fa"; border.color: "#eaedf3" }
+                        background: Rectangle { radius: 13; color: window.surface; border.color: window.border }
                         onTextChanged: {
                             if (text.length > 0)
                                 chat.notifyComposing()
@@ -995,7 +1024,7 @@ ApplicationWindow {
                 enabled: drawerJid.text.trim().length > 2
                 onClicked: { chat.startChat(drawerJid.text); drawerJid.text = ""; contactDrawer.close() }
             }
-            Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+            Rectangle { Layout.fillWidth: true; height: 1; color: window.border }
             ListView {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -1018,13 +1047,19 @@ ApplicationWindow {
         x: Math.max(12, window.width - width - 22)
         y: 58
         width: 320
+        height: Math.min(window.height - 76, 620)
         padding: 18
         modal: false
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        background: Rectangle { color: "white"; radius: 15; border.color: "#e7eaf1" }
-        ColumnLayout {
-            width: parent.width
-            spacing: 12
+        background: Rectangle { color: window.panel; radius: 15; border.color: window.border }
+        contentItem: ScrollView {
+            id: settingsScrollView
+            clip: true
+            contentWidth: availableWidth
+            ColumnLayout {
+                id: settingsColumn
+                width: settingsScrollView.availableWidth
+                spacing: 12
             Label { text: qsTr("Preferences"); font.pixelSize: 16; font.bold: true; color: window.ink }
             Label { text: qsTr("Your availability"); color: window.muted; font.pixelSize: 12 }
             ComboBox {
@@ -1076,7 +1111,7 @@ ApplicationWindow {
                 wrapMode: Text.WordWrap
                 font.pixelSize: 10
             }
-            Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+            Rectangle { Layout.fillWidth: true; height: 1; color: window.border }
             RowLayout {
                 Layout.fillWidth: true
                 Label {
@@ -1099,7 +1134,7 @@ ApplicationWindow {
                 wrapMode: Text.WordWrap
                 font.pixelSize: 10
             }
-            Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+            Rectangle { Layout.fillWidth: true; height: 1; color: window.border }
             RowLayout {
                 Layout.fillWidth: true
                 Label {
@@ -1128,7 +1163,7 @@ ApplicationWindow {
                 enabled: chat.connected && chat.subscriptionRequests.length > 0
                 onClicked: { settingsPopup.close(); subscriptionRequestsDialog.open() }
             }
-            Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+            Rectangle { Layout.fillWidth: true; height: 1; color: window.border }
             Label { text: qsTr("Local history retention"); color: window.muted; font.pixelSize: 12 }
             ComboBox {
                 id: historyRetentionPicker
@@ -1151,7 +1186,7 @@ ApplicationWindow {
                 wrapMode: Text.WordWrap
                 font.pixelSize: 10
             }
-            Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+            Rectangle { Layout.fillWidth: true; height: 1; color: window.border }
             Label { text: qsTr("Scheduled history backups"); color: window.muted; font.pixelSize: 12 }
             RowLayout {
                 Layout.fillWidth: true
@@ -1209,7 +1244,7 @@ ApplicationWindow {
                 wrapMode: Text.WordWrap
                 font.pixelSize: 10
             }
-            Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+            Rectangle { Layout.fillWidth: true; height: 1; color: window.border }
             Label { text: qsTr("Interface language"); color: window.muted; font.pixelSize: 12 }
             ComboBox {
                 id: languagePicker
@@ -1240,7 +1275,7 @@ ApplicationWindow {
                     else loginDialog.open()
                 }
             }
-            Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+            Rectangle { Layout.fillWidth: true; height: 1; color: window.border }
             Label { text: qsTr("Account password storage"); color: window.muted; font.pixelSize: 12 }
             ComboBox {
                 id: credentialProviderPicker
@@ -1352,6 +1387,7 @@ ApplicationWindow {
                     changeVaultPassphraseDialog.open()
                 }
             }
+            }
         }
     }
 
@@ -1372,7 +1408,7 @@ ApplicationWindow {
             ? qsTr("passphrase-encrypted vault") : qsTr("Secret Service provider")
         property string targetProviderLabel: targetIsVault
             ? qsTr("passphrase-encrypted vault") : qsTr("Secret Service provider")
-        background: Rectangle { color: "white"; radius: 18; border.color: "#e7eaf1" }
+        background: Rectangle { color: window.panel; radius: 18; border.color: window.border }
         onOpened: {
             sourceVaultPassphraseField.clear()
             targetVaultPassphraseField.clear()
@@ -1486,7 +1522,7 @@ ApplicationWindow {
         standardButtons: Dialog.NoButton
         property string operationStatus: ""
         property bool rotationInProgress: false
-        background: Rectangle { color: "white"; radius: 18; border.color: "#e7eaf1" }
+        background: Rectangle { color: window.panel; radius: 18; border.color: window.border }
         onOpened: {
             currentVaultPassphraseField.clear()
             newVaultPassphraseField.clear()
@@ -1633,7 +1669,7 @@ ApplicationWindow {
         width: Math.min(window.width - 36, 480)
         height: Math.min(window.height - 48, 520)
         standardButtons: Dialog.NoButton
-        background: Rectangle { color: "white"; radius: 18; border.color: "#e7eaf1" }
+        background: Rectangle { color: window.panel; radius: 18; border.color: window.border }
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 18
@@ -1656,7 +1692,7 @@ ApplicationWindow {
                     width: ListView.view.width
                     height: requestColumn.implicitHeight + 20
                     radius: 12
-                    color: "#f5f6fa"
+                    color: window.surface
                     ColumnLayout {
                         id: requestColumn
                         anchors.fill: parent
@@ -1710,7 +1746,7 @@ ApplicationWindow {
             roomSubjectField.text = chat.roomSubject
             roomNicknameField.text = chat.roomNickname
         }
-        background: Rectangle { color: "white"; radius: 18; border.color: "#e7eaf1" }
+        background: Rectangle { color: window.panel; radius: 18; border.color: window.border }
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 18
@@ -1747,7 +1783,7 @@ ApplicationWindow {
                 placeholderText: qsTr("Optional invitation message")
                 selectByMouse: true
             }
-            Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+            Rectangle { Layout.fillWidth: true; height: 1; color: window.border }
             Label { text: qsTr("Room subject"); color: window.ink; font.bold: true }
             RowLayout {
                 Layout.fillWidth: true
@@ -1778,7 +1814,7 @@ ApplicationWindow {
                     onClicked: chat.setRoomNickname(roomNicknameField.text)
                 }
             }
-            Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+            Rectangle { Layout.fillWidth: true; height: 1; color: window.border }
             RowLayout {
                 Layout.fillWidth: true
                 Label { text: qsTr("Participants"); color: window.ink; font.bold: true }
@@ -1844,7 +1880,7 @@ ApplicationWindow {
         anchors.centerIn: Overlay.overlay
         width: Math.min(window.width - 36, 390)
         standardButtons: Dialog.NoButton
-        background: Rectangle { color: "white"; radius: 18; border.color: "#e7eaf1" }
+        background: Rectangle { color: window.panel; radius: 18; border.color: window.border }
         ColumnLayout {
             width: parent.width
             spacing: 12
@@ -1877,7 +1913,7 @@ ApplicationWindow {
         anchors.centerIn: Overlay.overlay
         width: Math.min(window.width - 36, 430)
         standardButtons: Dialog.NoButton
-        background: Rectangle { color: "white"; radius: 18; border.color: "#e7eaf1" }
+        background: Rectangle { color: window.panel; radius: 18; border.color: window.border }
         onOpened: invitationNicknameField.forceActiveFocus()
         ColumnLayout {
             width: parent.width
@@ -1926,7 +1962,7 @@ ApplicationWindow {
         anchors.centerIn: Overlay.overlay
         width: Math.min(window.width - 36, 430)
         standardButtons: Dialog.NoButton
-        background: Rectangle { color: "white"; radius: 18; border.color: "#e7eaf1" }
+        background: Rectangle { color: window.panel; radius: 18; border.color: window.border }
         ColumnLayout {
             width: parent.width
             spacing: 14
@@ -1985,7 +2021,7 @@ ApplicationWindow {
         anchors.centerIn: Overlay.overlay
         width: Math.min(window.width - 36, 430)
         standardButtons: Dialog.NoButton
-        background: Rectangle { color: "white"; radius: 18; border.color: "#e7eaf1" }
+        background: Rectangle { color: window.panel; radius: 18; border.color: window.border }
         ColumnLayout {
             width: parent.width
             spacing: 14
@@ -2027,7 +2063,7 @@ ApplicationWindow {
         anchors.centerIn: Overlay.overlay
         width: Math.min(window.width - 36, 430)
         standardButtons: Dialog.NoButton
-        background: Rectangle { color: "white"; radius: 18; border.color: "#e7eaf1" }
+        background: Rectangle { color: window.panel; radius: 18; border.color: window.border }
         onOpened: roomJidField.forceActiveFocus()
         ColumnLayout {
             width: parent.width
@@ -2088,7 +2124,7 @@ ApplicationWindow {
         width: Math.min(window.width - 36, 500)
         height: Math.min(window.height - 48, 600)
         standardButtons: Dialog.NoButton
-        background: Rectangle { color: "white"; radius: 18; border.color: "#e7eaf1" }
+        background: Rectangle { color: window.panel; radius: 18; border.color: window.border }
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 18
@@ -2120,7 +2156,7 @@ ApplicationWindow {
                     color: window.muted
                 }
             }
-            Rectangle { Layout.fillWidth: true; height: 1; color: "#edf0f5" }
+            Rectangle { Layout.fillWidth: true; height: 1; color: window.border }
             RowLayout {
                 Layout.fillWidth: true
                 Label { text: qsTr("Public rooms"); color: window.ink; font.bold: true }
@@ -2361,7 +2397,7 @@ ApplicationWindow {
         anchors.centerIn: Overlay.overlay
         width: Math.min(window.width - 36, 430)
         standardButtons: Dialog.NoButton
-        background: Rectangle { color: "white"; radius: 18; border.color: "#e7eaf1" }
+        background: Rectangle { color: window.panel; radius: 18; border.color: window.border }
         onOpened: {
             if (jidField.text.length === 0)
                 jidField.text = chat.lastAccountJid
@@ -2415,6 +2451,18 @@ ApplicationWindow {
                 echoMode: TextInput.Password
                 selectByMouse: true
                 onAccepted: signInButton.clicked()
+            }
+            DropArea {
+                anchors.fill: passwordField
+                keys: ["text/plain"]
+                onDropped: function(drop) {
+                    if (!drop.hasText)
+                        return
+                    passwordField.text = drop.text
+                    passwordField.forceActiveFocus()
+                    passwordField.cursorPosition = passwordField.text.length
+                    drop.acceptProposedAction()
+                }
             }
             TextField {
                 id: vaultPassphraseField

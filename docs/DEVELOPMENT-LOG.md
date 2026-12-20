@@ -1,3 +1,6 @@
+- **Implemented (message, roster and desktop interaction):** message bodies are selectable and offer a right-click copy action; the sign-in password field accepts compatible plain-text drag-and-drop from password managers. The Preferences panel now has a bounded scrollable viewport. The contact presence action adds a missing JID to the server roster before requesting its presence. The other person still controls whether to approve the request; reciprocal presence sharing remains subject to their own request and the user's approval.
+- **Implemented (system colour scheme):** common window, panel, input, border and message surfaces follow Qt's system light/dark colour-scheme hint. Remaining status/accent colours and live scheme changes still need review.
+
 ### P1: Make the GNU/Linux QXmpp build reproducible for developers and CI
 
 - Added a shared dependency bootstrap for QXmpp 1.17.2. The official release archive is pinned by SHA-256 (`82c5d89e832d124e73d4284d18c0146a7a3e684af90dd12120e1964bb2a889d7`) and is verified before extraction.

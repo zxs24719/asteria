@@ -2560,18 +2560,43 @@ void ChatController::requestContactSubscription(const QString &jid)
     }
 
     const quint64 generation = m_sessionGeneration;
-    setStatus(tr("Requesting presence from %1…").arg(bareJid));
-    m_rosterManager->subscribeTo(bareJid).then(this, [this, bareJid, generation](auto result) {
-        if (generation != m_sessionGeneration)
+    setStatus(tr("Adding %1 to the roster…").arg(bareJid));
+
+    const auto requestPresence = [this, bareJid, generation] {
+        if (generation != m_sessionGeneration || !m_client || !m_client->isConnected())
             return;
-        if (const auto *error = std::get_if<QXmppError>(&result)) {
-            setStatus(tr("Could not request presence from %1: %2")
-                          .arg(bareJid, error->description));
-            return;
-        }
-        setStatus(tr("Presence subscription requested from %1").arg(bareJid));
-        refreshRoster();
-    });
+        setStatus(tr("Requesting presence from %1…").arg(bareJid));
+        m_rosterManager->subscribeTo(bareJid).then(
+            this, [this, bareJid, generation](auto result) {
+                if (generation != m_sessionGeneration)
+                    return;
+                if (const auto *error = std::get_if<QXmppError>(&result)) {
+                    setStatus(tr("The roster entry was added, but the presence request failed: %1")
+                                  .arg(error->description.simplified().left(256)));
+                    refreshRoster();
+                    return;
+                }
+                setStatus(tr("Added %1 to the roster and requested its presence").arg(bareJid));
+                refreshRoster();
+            });
+    };
+
+    if (m_rosterManager->getRosterBareJids().contains(bareJid)) {
+        requestPresence();
+        return;
+    }
+
+    m_rosterManager->addRosterItem(bareJid).then(
+        this, [this, bareJid, generation, requestPresence](auto result) {
+            if (generation != m_sessionGeneration)
+                return;
+            if (const auto *error = std::get_if<QXmppError>(&result)) {
+                setStatus(tr("Could not add %1 to the roster: %2")
+                              .arg(bareJid, error->description.simplified().left(256)));
+                return;
+            }
+            requestPresence();
+        });
 #else
     Q_UNUSED(jid)
     setStatus(tr("Presence support is unavailable in this build"));
