@@ -619,4 +619,13 @@ This file records verified repository work so a later development session can re
 - Issue #43 reported that the application failed to load `qml/Main.qml` because `roomNicknameField` was declared twice in the root component.
 - Kept the existing ID for the group-chat management dialog and renamed the join-room dialog field to `joinRoomNicknameField`, updating its validation and join action references.
 - Added a CTest check that scans the single-root-component `Main.qml` for duplicate `id` declarations. This catches the same class of startup failure without adding another runtime dependency.
-- The fix and regression check are awaiting the repository CI result.
+- CI run #347 passed the complete Debian unstable build and all 37/37 CTest checks, including `qml-main-id-uniqueness`.
+
+
+### P0: Fix invalid selectable fingerprint property and lint QML during builds
+
+- Issue #44 found that the OMEMO fingerprint row assigned `selectByMouse` to a `Label`, which does not expose the text-editing selection API. This caused QML component creation to fail at startup.
+- Replaced that row with a read-only `TextEdit`, retaining wrapped monospace fingerprint display while explicitly enabling mouse and keyboard selection and using plain-text formatting.
+- Added `.qmllint.ini` with `MissingProperty=error`; Qt's QML module CMake integration generates the `AsteriaXMPP_qmllint` target.
+- Updated the shared GNU/Linux build helper and Debian CI dependencies so the QML lint target runs before CTest. Updated README and build documentation with the additional `qt6-declarative-dev-tools` package.
+- CI verification for this issue is pending.

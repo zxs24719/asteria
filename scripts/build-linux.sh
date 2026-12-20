@@ -19,6 +19,11 @@ cmake -S "$ROOT_DIR" -B "$BUILD_DIR" -G Ninja \
 
 cmake --build "$BUILD_DIR" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-2}"
 
+# qt_add_qml_module() generates this target. Fail the developer build on invalid
+# QML properties instead of discovering them only when the app starts.
+cmake --build "$BUILD_DIR" --target AsteriaXMPP_qmllint \
+    --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-2}"
+
 if [ "$RUN_TESTS" = 1 ]; then
     ctest --test-dir "$BUILD_DIR" --output-on-failure
 fi

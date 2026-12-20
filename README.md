@@ -21,7 +21,7 @@ Asteria is a Qt Quick / C++20 XMPP client built around QXmpp. Its long-term ambi
 - Durable offline direct-message queue with visible queued/sending/sent/delivered/failed states, automatic flushing after reconnect, and manual retry of failed direct messages using the original message ID and content. Failed direct messages retain a bounded server error summary across restarts; manual retry clears it. Automatic reconnection after an unexpected disconnect is configurable and enabled by default; the preference is applied on the next account connection.
 - Basic XEP-0363 HTTP file upload and XEP-0066 file sharing. Incoming HTTPS links can be saved manually with progress, cancellation, a 256 MiB cap and atomic file replacement.
 - Message de-duplication by message ID and chronological insertion of archive results.
-- Qt Test coverage for the message model, a CTest regression check for duplicate QML IDs and a Debian Unstable build/test workflow.
+- Qt Test coverage for the message model, CTest regression checks for duplicate QML IDs, strict QML property linting and a Debian Unstable build/test workflow.
 
 ## Important limitations
 
@@ -41,13 +41,13 @@ See the [Roadmap](docs/ROADMAP.md), [Feature status](docs/FEATURES.md), [secret 
 
 ## Build
 
-The GNU/Linux build helper builds the project's pinned QXmpp 1.17.2 dependency, verifies its source archive with SHA-256, configures Asteria with OMEMO required, builds the application and runs the test suite. QXmpp is installed only under the ignored `.deps/` directory; no system-wide QXmpp installation is needed.
+The GNU/Linux build helper builds the project's pinned QXmpp 1.17.2 dependency, verifies its source archive with SHA-256, configures Asteria with OMEMO required, builds the application, runs Qt's QML property linter and executes the test suite. QXmpp is installed only under the ignored `.deps/` directory; no system-wide QXmpp installation is needed.
 
 On Debian GNU/Linux (including Debian Unstable), install the build dependencies:
 
 ~~~
 sudo apt install ca-certificates build-essential cmake ninja-build pkg-config curl xz-utils \
-  qt6-base-dev qt6-declarative-dev qt6-tools-dev qt6-tools-dev-tools \
+  qt6-base-dev qt6-declarative-dev qt6-declarative-dev-tools qt6-tools-dev qt6-tools-dev-tools \
   libqt6sql6-sqlite libsodium-dev libsecret-1-dev libssl-dev \
   libomemo-c-dev libqca-qt6-dev libqca-qt6-plugins dbus-daemon
 ~~~

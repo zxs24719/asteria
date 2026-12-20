@@ -8,6 +8,7 @@
 - libsodium development headers and library, used by Asteria's file-backed encrypted secret vault.
 - On GNU/Linux, libsecret development files (Freedesktop Secret Service adapter).
 - For the GNU/Linux QXmpp 1.17.2 bootstrap: curl, xz-utils, coreutils (sha256sum), OpenSSL development files, libomemo-c-dev, libqca-qt6-dev and Qt 6 QCA plugins.
+- Install `qt6-declarative-dev-tools` to run Qt's `qmllint` target; the shared GNU/Linux build helper runs it automatically.
 - To run the GNU/Linux Secret Service D-Bus integration tests, install dbus-daemon; CI installs it automatically.
 
 QXmpp is a separate library dependency under LGPL-2.1-or-later. Its upstream repository is https://invent.kde.org/libraries/qxmpp/ and its API documentation is https://doc.qxmpp.org/qxmpp-dev/.
@@ -20,7 +21,7 @@ Install the system packages on Debian GNU/Linux:
 
 ~~~
 sudo apt install ca-certificates build-essential cmake ninja-build pkg-config curl xz-utils \
-  qt6-base-dev qt6-declarative-dev qt6-tools-dev qt6-tools-dev-tools \
+  qt6-base-dev qt6-declarative-dev qt6-declarative-dev-tools qt6-tools-dev qt6-tools-dev-tools \
   libqt6sql6-sqlite libsodium-dev libsecret-1-dev libssl-dev \
   libomemo-c-dev libqca-qt6-dev libqca-qt6-plugins dbus-daemon
 ~~~
@@ -37,7 +38,7 @@ The helper script:
 - Verifies the archive against the pinned SHA-256 digest before extraction.
 - Builds QXmpp with Qt 6, shared libraries and its optional OMEMO component enabled.
 - Installs QXmpp into the repository-local, ignored .deps/ directory. It does not write to /usr or require root privileges for QXmpp.
-- Configures Asteria with ASTERIA_REQUIRE_QXMPP_OMEMO=ON, builds it and runs CTest.
+- Configures Asteria with ASTERIA_REQUIRE_QXMPP_OMEMO=ON, builds it, runs the generated `AsteriaXMPP_qmllint` target and executes CTest. The repository's `.qmllint.ini` treats missing QML properties as errors.
 
 The archive SHA-256 pin is:
 

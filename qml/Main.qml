@@ -2192,14 +2192,18 @@ ApplicationWindow {
                             color: window.ink
                             wrapMode: Text.WordWrap
                         }
-                        Label {
+                        TextEdit {
                             Layout.fillWidth: true
+                            Layout.preferredHeight: contentHeight
                             text: qsTr("OMEMO fingerprint: %1").arg(modelData.fingerprint)
                             color: window.muted
                             font.family: "monospace"
                             font.pixelSize: 10
-                            wrapMode: Text.WrapAnywhere
+                            wrapMode: TextEdit.WrapAnywhere
+                            textFormat: TextEdit.PlainText
+                            readOnly: true
                             selectByMouse: true
+                            selectByKeyboard: true
                         }
                         RowLayout {
                             Layout.fillWidth: true
