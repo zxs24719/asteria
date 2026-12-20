@@ -1956,7 +1956,7 @@ ApplicationWindow {
                         downloadSaveDialog.open()
                     }
                     background: Rectangle { radius: 10; color: window.accent }
-                    contentItem: Label { text: parent.text; color: "white"; horizontalAlignment: Text.AlignHCenter }
+                    contentItem: Label { text: signInButton.text; color: "white"; horizontalAlignment: Text.AlignHCenter }
                 }
             }
         }
