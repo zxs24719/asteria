@@ -1950,13 +1950,14 @@ ApplicationWindow {
                 Item { Layout.fillWidth: true }
                 Button { text: qsTr("Cancel"); onClicked: downloadConfirmDialog.close() }
                 Button {
+                    id: downloadSaveButton
                     text: qsTr("Choose save location")
                     onClicked: {
                         downloadConfirmDialog.close()
                         downloadSaveDialog.open()
                     }
                     background: Rectangle { radius: 10; color: window.accent }
-                    contentItem: Label { text: signInButton.text; color: "white"; horizontalAlignment: Text.AlignHCenter }
+                    contentItem: Label { text: downloadSaveButton.text; color: "white"; horizontalAlignment: Text.AlignHCenter }
                 }
             }
         }
@@ -2511,7 +2512,7 @@ ApplicationWindow {
                         vaultPassphraseConfirmationField.clear()
                     }
                     background: Rectangle { radius: 10; color: parent.enabled ? window.accent : "#c6c9d4" }
-                    contentItem: Label { text: parent.text; color: "white"; horizontalAlignment: Text.AlignHCenter }
+                    contentItem: Label { text: signInButton.text; color: "white"; horizontalAlignment: Text.AlignHCenter }
                 }
             }
         }
