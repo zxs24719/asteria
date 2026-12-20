@@ -80,7 +80,11 @@ ApplicationWindow {
         }
     }
 
-    property bool darkMode: Qt.styleHints.colorScheme === Qt.Dark
+    SystemPalette {
+        id: systemPalette
+        colorGroup: SystemPalette.Active
+    }
+    property bool darkMode: systemPalette.window.hsvValue < 0.5
     property color appBackground: darkMode ? "#151922" : "#f4f6fb"
     property color ink: darkMode ? "#f1f3f7" : "#1f2937"
     property color muted: darkMode ? "#a5adbc" : "#718096"
