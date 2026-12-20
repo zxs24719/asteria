@@ -321,7 +321,7 @@ private slots:
                                           QStringLiteral("wire-carbon")));
     }
 
-    void exposesAndUpdatesOutgoingMessageStatus()
+    void setMessageEncryptionStateUpdatesOutgoingOnly()
     {
         MessageModel model;
         model.setConversation(QStringLiteral("bob@example.org"));
@@ -354,6 +354,7 @@ private slots:
             ChatMessageEncryptionState::Omemo));
     }
 
+    void exposesAndUpdatesOutgoingMessageStatus()
     {
         MessageModel model;
         model.setConversation(QStringLiteral("bob@example.org"));
