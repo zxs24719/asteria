@@ -32,6 +32,9 @@
 <message><source>Choose a contact or enter a JID to begin. Your conversations use the open XMPP network.</source><translation>选择联系人或输入 JID 开始聊天。你的会话使用开放的 XMPP 网络。</translation></message>
 <message><source>No messages here yet. Say hello 👋</source><translation>这里还没有消息。打个招呼吧 👋</translation></message>
 <message><source>Write a message…</source><translation>输入消息……</translation></message>
+<message><source>Allow unencrypted messages in this conversation</source><translation>允许在此会话中发送未加密消息</translation></message>
+<message><source>Enable sending without end-to-end encryption for this conversation</source><translation>启用此会话的非端到端加密发送</translation></message>
+<message><source>Warning: Messages in this conversation will not be end-to-end encrypted. The XMPP service and other intermediaries may be able to read them.</source><translation>警告：此会话中的消息不会进行端到端加密。XMPP 服务及其他中间节点可能能够读取这些消息。</translation></message>
 <message><source>Send</source><translation>发送</translation></message>
 <message><source>Preferences</source><translation>偏好设置</translation></message>
 <message><source>Send displayed markers</source><translation>发送已显示标记</translation></message>

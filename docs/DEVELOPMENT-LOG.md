@@ -652,3 +652,11 @@ This file records verified repository work so a later development session can re
 - Switched incoming message bubbles to the shared theme surface and outgoing bubbles to the shared accent colour. Disabled buttons and login error text now also use the shared disabled and danger palette colours.
 - The dark-theme detection continues to use Qt Quick's `SystemPalette`, avoiding the unsupported `Qt.styleHints.colorScheme` property that caused the earlier QML lint failure.
 - This final UI polish batch accompanies the already implemented password drag-and-drop, scrollable preferences, roster/subscription action and message-copy menu. CI verification is pending.
+
+### P1: Username drag-and-drop and explicit per-conversation unencrypted sending (issues #46 and #51)
+
+- Extended the login form's plain-text drop target to the XMPP address field as well as the password field. Dropping a JID invalidates any pending remembered-password lookup and clears the previous password before populating the new address.
+- Added an account- and conversation-scoped preference for explicitly sending direct messages without end-to-end encryption. The preference is off by default and persists across restarts.
+- When enabled, the composer displays a warning that the XMPP service and intermediaries may be able to read messages in that conversation. The opt-in path uses QXmpp's `send()` API, which does not apply end-to-end encryption; the default path continues to use `sendSensitive()`.
+- The actual encryption state is persisted per message. Explicitly unencrypted messages can be queued while offline and are sent without E2EE after reconnection; manual retry preserves their unencrypted state. Encryption failures never silently switch an encrypted message to plaintext.
+- Added a history-store regression test proving that a failed explicitly unencrypted message remains marked unencrypted when manually re-queued.

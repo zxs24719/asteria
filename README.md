@@ -12,7 +12,7 @@ Asteria is a Qt Quick / C++20 XMPP client built around QXmpp. Its long-term ambi
 - British English (en_GB) as the initial UI language.
 - XMPP account sign-in and roster retrieval through QXmpp.
 - Public XMPP identity is configured as **Asteria** with the project version; software-version replies omit the operating system by default, with an explicit opt-in privacy switch.
-- Direct text messaging with stable message IDs, composing state, latest-message corrections and contextual replies.
+- Direct text messaging with stable message IDs, composing state, latest-message corrections and contextual replies. End-to-end encryption remains the default; a per-conversation opt-in can explicitly send unencrypted messages, with a warning shown below the composer and per-message encryption status retained in history.
 - XEP-0184 delivery-receipt requests and delivery-state indicators.
 - Resource-aware contact presence with per-device states and priorities, configurable own availability, outbound presence-subscription requests, and accept/refuse controls for incoming requests.
 - Basic XEP-0045 group chat: join and leave rooms, send and receive group messages, view participants and their roles, change subject/nickname when permitted, remove participants when permitted, send and receive mediated invitations, accept/decline invitations and browse advertised public MUC rooms.
