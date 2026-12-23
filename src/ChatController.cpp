@@ -722,6 +722,12 @@ ChatController::ChatController(QObject *parent)
         QSettings().setValue(QStringLiteral("security/rememberAccountPassword"), false);
     }
     m_lastAccountJid = QSettings().value(QStringLiteral("accounts/lastJid")).toString();
+    const QStringList unencryptedChats = QSettings().value(
+        QStringLiteral("messaging/unencryptedSendingChats")).toStringList();
+    for (const QString &key : unencryptedChats) {
+        if (key.count(QChar(0x1f)) == 1)
+            m_unencryptedSendingChatKeys.insert(key);
+    }
     m_scheduledHistoryBackupEnabled = QSettings().value(
         QStringLiteral("history/scheduledBackupEnabled"), false).toBool();
     m_scheduledHistoryBackupDirectory = QSettings().value(
@@ -1659,6 +1665,7 @@ void ChatController::setSelectedIsRoom(bool isRoom)
     if (m_selectedIsRoom != isRoom) {
         m_selectedIsRoom = isRoom;
         emit selectedIsRoomChanged();
+        emit selectedChatEncryptionPolicyChanged();
         emit omemoDevicesChanged();
     }
     if (!isRoom) {
@@ -1752,6 +1759,7 @@ void ChatController::connectAccount(const QString &jid, const QString &password,
     }
     m_ownJid = nextOwnJid;
     emit ownJidChanged();
+    emit selectedChatEncryptionPolicyChanged();
     ++m_historyRequestSerial;
     m_contacts.clear();
     m_contactPresence.clear();
@@ -2927,6 +2935,42 @@ void ChatController::removeSubscriptionRequest(const QString &bareJid)
 }
 
 
+QString ChatController::unencryptedSendingChatKey(const QString &peer) const
+{
+    const QString account = m_ownJid.isEmpty() ? m_lastAccountJid : m_ownJid;
+    const QString barePeer = peer.trimmed().section(u'/', 0, 0);
+    if (account.isEmpty() || barePeer.isEmpty())
+        return {};
+    return account + QChar(0x1f) + barePeer;
+}
+
+bool ChatController::unencryptedSendingEnabledFor(const QString &peer) const
+{
+    const QString key = unencryptedSendingChatKey(peer);
+    return !key.isEmpty() && m_unencryptedSendingChatKeys.contains(key);
+}
+
+bool ChatController::selectedChatUnencryptedSendingEnabled() const
+{
+    return !m_selectedIsRoom && unencryptedSendingEnabledFor(m_selectedPeer);
+}
+
+void ChatController::setSelectedChatUnencryptedSendingEnabled(bool enabled)
+{
+    if (m_selectedIsRoom)
+        return;
+    const QString key = unencryptedSendingChatKey(m_selectedPeer);
+    if (key.isEmpty() || m_unencryptedSendingChatKeys.contains(key) == enabled)
+        return;
+    if (enabled)
+        m_unencryptedSendingChatKeys.insert(key);
+    else
+        m_unencryptedSendingChatKeys.remove(key);
+    QSettings().setValue(QStringLiteral("messaging/unencryptedSendingChats"),
+                         m_unencryptedSendingChatKeys.values());
+    emit selectedChatEncryptionPolicyChanged();
+}
+
 void ChatController::selectContact(const QString &jid)
 {
     const QString bareJid = jid.trimmed().section(u'/', 0, 0);
@@ -2952,6 +2996,7 @@ void ChatController::selectContact(const QString &jid)
         restoreLocalHistory(m_selectedPeer);
         emit archiveDateFiltersChanged();
         emit selectedPeerChanged();
+        emit selectedChatEncryptionPolicyChanged();
         emit omemoDevicesChanged();
     }
     setHistoryHasMore(m_archiveHasMoreByPeer.value(bareJid, false));
@@ -4216,12 +4261,13 @@ bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QStri
 #if ASTERIA_WITH_QXMPP
     if (!isRoom)
         notifyActive();
+    const bool sendWithoutOmemo = !isRoom && unencryptedSendingEnabledFor(peer);
     const QString correctionLock = m_ownJid + QChar(0x1f) + peer;
     if (!isRoom && m_messageCorrectionsInFlight.contains(correctionLock)) {
         setStatus(tr("Wait for the message correction to finish before sending another message"));
         return false;
     }
-    if (!isRoom && m_client && m_client->isConnected()
+    if (!isRoom && !sendWithoutOmemo && m_client && m_client->isConnected()
         && (!m_omemoReady || !m_omemoManager || m_omemoStorageFailed)) {
         setStatus(tr("OMEMO is not ready; refusing to send this direct message without end-to-end encryption"));
         return false;
@@ -4240,7 +4286,9 @@ bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QStri
         ChatMessage queued {m_ownJid, peer, text, id, QDateTime::currentDateTimeUtc(),
                             true, false, false, peer, outOfBandUrl};
         queued.status = ChatMessageStatus::Queued;
-        queued.encryptionState = ChatMessageEncryptionState::Pending;
+        queued.encryptionState = sendWithoutOmemo
+            ? ChatMessageEncryptionState::NotEncrypted
+            : ChatMessageEncryptionState::Pending;
         queued.markerId = id;
         if (m_replyTargetConversation == peer && !m_replyTargetId.isEmpty()
             && outOfBandUrl.isEmpty()) {
@@ -4305,7 +4353,9 @@ bool ChatController::sendMessageTo(const QString &peer, bool isRoom, const QStri
         ChatMessage outgoing {m_ownJid, peer, text, id, sentAt,
                               true, false, false, peer, outOfBandUrl};
         outgoing.status = ChatMessageStatus::Sending;
-        outgoing.encryptionState = ChatMessageEncryptionState::Pending;
+        outgoing.encryptionState = sendWithoutOmemo
+            ? ChatMessageEncryptionState::NotEncrypted
+            : ChatMessageEncryptionState::Pending;
         outgoing.markerId = id;
         if (m_replyTargetConversation == peer && !m_replyTargetId.isEmpty()
             && outOfBandUrl.isEmpty()) {
@@ -4803,8 +4853,6 @@ void ChatController::scheduleAutomaticMessageRetry(const ChatMessage &message, i
 void ChatController::flushQueuedMessages()
 {
 #if ASTERIA_WITH_QXMPP
-    if (!m_omemoReady || !m_omemoManager || m_omemoStorageFailed)
-        return;
     if (!m_client || !m_client->isConnected() || m_ownJid.isEmpty()
         || !m_historyStore.isOpen()) {
         rescheduleAutomaticMessageRetries();
@@ -4835,12 +4883,17 @@ void ChatController::flushQueuedMessages()
 
 void ChatController::sendQueuedMessage(const ChatMessage &message)
 {
-#if ASTERIA_WITH_QXMPP_OMEMO
+#if ASTERIA_WITH_QXMPP
     if (!m_client || !m_client->isConnected() || !message.outgoing
         || message.id.isEmpty() || message.to.isEmpty()
         || m_outgoingSendGenerations.contains(message.id)) {
         return;
     }
+    if (message.encryptionState == ChatMessageEncryptionState::NotEncrypted) {
+        sendQueuedMessageDirect(message, true);
+        return;
+    }
+#if ASTERIA_WITH_QXMPP_OMEMO
     if (!m_omemoReady || !m_omemoManager || m_omemoStorageFailed) {
         setStatus(tr("OMEMO is not ready; refusing to send a queued direct message without end-to-end encryption"));
         return;
@@ -4889,7 +4942,7 @@ void ChatController::sendQueuedMessage(const ChatMessage &message)
     };
 
     if (m_omemoDeviceReadiness.phase(peer) == Asteria::OmemoDeviceReadiness::Phase::Ready) {
-        sendQueuedMessageWithOmemoReady(message);
+        sendQueuedMessageDirect(message, false);
         return;
     }
     if (!markQueued())
@@ -4911,6 +4964,9 @@ void ChatController::sendQueuedMessage(const ChatMessage &message)
         return;
 
     prepareOmemoRecipient(peer);
+#else
+    setStatus(tr("OMEMO support is unavailable in this build; the encrypted message remains queued"));
+#endif
 #else
     Q_UNUSED(message)
 #endif
@@ -5063,7 +5119,7 @@ void ChatController::prepareOmemoRecipient(const QString &peer)
 #endif
 }
 
-void ChatController::sendQueuedMessageWithOmemoReady(const ChatMessage &message)
+void ChatController::sendQueuedMessageDirect(const ChatMessage &message, bool unencrypted)
 {
 #if ASTERIA_WITH_QXMPP
     if (!m_client || !m_client->isConnected() || !message.outgoing
@@ -5073,10 +5129,13 @@ void ChatController::sendQueuedMessageWithOmemoReady(const ChatMessage &message)
 
     const QString peer = message.to.section(u'/', 0, 0);
     const quint64 generation = m_sessionGeneration;
+    const ChatMessageEncryptionState sendingEncryptionState = unencrypted
+        ? ChatMessageEncryptionState::NotEncrypted
+        : ChatMessageEncryptionState::Pending;
     if (m_historyStore.isOpen()) {
         QString encryptionError;
         if (!m_historyStore.updateOutgoingMessageEncryptionState(
-                m_ownJid, peer, message.id, ChatMessageEncryptionState::Pending,
+                m_ownJid, peer, message.id, sendingEncryptionState,
                 &encryptionError)) {
             setStatus(tr("Could not persist the pending OMEMO state: %1").arg(encryptionError));
             return;
@@ -5089,8 +5148,8 @@ void ChatController::sendQueuedMessageWithOmemoReady(const ChatMessage &message)
         }
     }
 
-    m_messages.setMessageEncryptionState(peer, message.id, ChatMessageEncryptionState::Pending);
-    m_historySearchResults.setMessageEncryptionState(peer, message.id, ChatMessageEncryptionState::Pending);
+    m_messages.setMessageEncryptionState(peer, message.id, sendingEncryptionState);
+    m_historySearchResults.setMessageEncryptionState(peer, message.id, sendingEncryptionState);
     m_messages.setMessageStatus(peer, message.id, ChatMessageStatus::Sending);
     m_historySearchResults.setMessageStatus(peer, message.id, ChatMessageStatus::Sending);
     m_outgoingSendGenerations.insert(message.id, generation);
@@ -5112,8 +5171,11 @@ void ChatController::sendQueuedMessageWithOmemoReady(const ChatMessage &message)
         stanza.setReply(reply);
     }
 
-    m_client->sendSensitive(std::move(stanza)).then(
-        this, [this, peer, id = message.id, generation, message](auto result) {
+    auto sendTask = unencrypted
+        ? m_client->send(std::move(stanza))
+        : m_client->sendSensitive(std::move(stanza));
+    sendTask.then(
+        this, [this, peer, id = message.id, generation, message, unencrypted](auto result) {
             if (m_outgoingSendGenerations.value(id, 0) != generation)
                 return;
             m_outgoingSendGenerations.remove(id);
@@ -5195,13 +5257,16 @@ void ChatController::sendQueuedMessageWithOmemoReady(const ChatMessage &message)
                                             .arg(Asteria::MaximumAutomaticMessageRetries)
                                             .arg(diagnostic);
                     }
-                    updateEncryptionState(ChatMessageEncryptionState::Unknown);
+                    if (!unencrypted)
+                        updateEncryptionState(ChatMessageEncryptionState::Unknown);
                 } else if (category == Asteria::MessageSendFailureCategory::EncryptionRequiresAttention) {
                     failureReason = tr("Encryption failure: %1").arg(diagnostic);
-                    updateEncryptionState(ChatMessageEncryptionState::EncryptionFailed);
+                    if (!unencrypted)
+                        updateEncryptionState(ChatMessageEncryptionState::EncryptionFailed);
                 } else {
                     failureReason = tr("Unclassified send failure: %1").arg(diagnostic);
-                    updateEncryptionState(ChatMessageEncryptionState::Unknown);
+                    if (!unencrypted)
+                        updateEncryptionState(ChatMessageEncryptionState::Unknown);
                 }
                 failureReason = failureReason.left(512);
                 if (nextText == tr("Message sent; awaiting delivery receipt"))
@@ -5210,7 +5275,9 @@ void ChatController::sendQueuedMessageWithOmemoReady(const ChatMessage &message)
                 m_automaticRetryAttempts.remove(id);
                 m_pendingAutomaticRetries.remove(id);
                 m_automaticRetryDueMs.remove(id);
-                updateEncryptionState(ChatMessageEncryptionState::Omemo);
+                updateEncryptionState(unencrypted
+                    ? ChatMessageEncryptionState::NotEncrypted
+                    : ChatMessageEncryptionState::Omemo);
             }
 
             QString historyError;

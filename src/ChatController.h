@@ -97,6 +97,8 @@ class ChatController final : public QObject
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString ownJid READ ownJid NOTIFY ownJidChanged)
     Q_PROPERTY(QString selectedPeer READ selectedPeer NOTIFY selectedPeerChanged)
+    Q_PROPERTY(bool selectedChatUnencryptedSendingEnabled READ selectedChatUnencryptedSendingEnabled
+               NOTIFY selectedChatEncryptionPolicyChanged)
     Q_PROPERTY(QStringList contacts READ contacts NOTIFY contactsChanged)
     Q_PROPERTY(QVariantMap contactPresence READ contactPresence NOTIFY contactPresenceChanged)
     Q_PROPERTY(QVariantMap contactSubscriptions READ contactSubscriptions NOTIFY contactSubscriptionsChanged)
@@ -171,6 +173,7 @@ public:
     QString status() const { return m_status; }
     QString ownJid() const { return m_ownJid; }
     QString selectedPeer() const { return m_selectedPeer; }
+    bool selectedChatUnencryptedSendingEnabled() const;
     QStringList contacts() const { return m_contacts; }
     QVariantMap contactPresence() const { return m_contactPresence; }
     QVariantMap contactSubscriptions() const { return m_contactSubscriptions; }
@@ -247,6 +250,7 @@ public:
                                                      const QString &newPassphrase,
                                                      const QString &confirmation);
     Q_INVOKABLE bool sendMessage(const QString &body);
+    Q_INVOKABLE void setSelectedChatUnencryptedSendingEnabled(bool enabled);
     Q_INVOKABLE bool beginReply(const QString &messageId);
     Q_INVOKABLE void clearReplyTarget();
     Q_INVOKABLE bool editMessage(const QString &messageId, const QString &body);
@@ -299,6 +303,7 @@ signals:
     void statusChanged();
     void ownJidChanged();
     void selectedPeerChanged();
+    void selectedChatEncryptionPolicyChanged();
     void contactsChanged();
     void contactPresenceChanged();
     void contactSubscriptionsChanged();
@@ -319,8 +324,10 @@ private:
     bool networkDefinitelyDisconnected() const;
     void runScheduledHistoryBackup();
     void sendQueuedMessage(const ChatMessage &message);
-    void sendQueuedMessageWithOmemoReady(const ChatMessage &message);
+    void sendQueuedMessageDirect(const ChatMessage &message, bool unencrypted);
     void prepareOmemoRecipient(const QString &peer);
+    QString unencryptedSendingChatKey(const QString &peer) const;
+    bool unencryptedSendingEnabledFor(const QString &peer) const;
     void requeueSendingMessages(const QString &accountJid);
     void setConnected(bool connected);
     void setConnecting(bool connecting);
@@ -422,6 +429,7 @@ private:
     QSet<QString> m_pendingAutomaticRetries;
     QHash<QString, qint64> m_automaticRetryDueMs;
     QHash<QString, int> m_automaticRetryAttempts;
+    QSet<QString> m_unencryptedSendingChatKeys;
     QString m_selectedPeer;
     QString m_replyTargetConversation;
     QString m_replyTargetId;

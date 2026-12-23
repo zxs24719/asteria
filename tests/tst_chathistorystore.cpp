@@ -852,8 +852,41 @@ private slots:
         QVERIFY(error.contains(QStringLiteral("not eligible")));
     }
 
-    void requeuesInFlightMessagesAfterDisconnect()
+    void keepsUnencryptedModeWhenRequeuingFailedMessage()
     {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+
+        ChatHistoryStore store;
+        QString error;
+        QVERIFY2(store.open(databasePath(directory), &error), qPrintable(error));
+
+        ChatMessage failed = sampleMessage(
+            QStringLiteral("failed-plain-retry"),
+            QStringLiteral("This message was explicitly sent without E2EE"),
+            QDateTime::currentDateTimeUtc());
+        failed.status = ChatMessageStatus::Failed;
+        failed.encryptionState = ChatMessageEncryptionState::NotEncrypted;
+        QVERIFY2(store.saveMessage(QStringLiteral("me@example.org"), failed, &error),
+                 qPrintable(error));
+
+        ChatMessage queued;
+        QVERIFY2(store.requeueFailedMessage(QStringLiteral("me@example.org"),
+                                            QStringLiteral("bob@example.org"),
+                                            failed.id, &queued, &error),
+                 qPrintable(error));
+        QCOMPARE(queued.status, ChatMessageStatus::Queued);
+        QCOMPARE(queued.encryptionState, ChatMessageEncryptionState::NotEncrypted);
+
+        const auto pending = store.loadQueuedMessages(QStringLiteral("me@example.org"), 20, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QCOMPARE(pending.size(), 1);
+        QCOMPARE(pending.constFirst().id, failed.id);
+        QCOMPARE(pending.constFirst().encryptionState, ChatMessageEncryptionState::NotEncrypted);
+    }
+
+    void requeuesInFlightMessagesAfterDisconnect()
+{
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
 

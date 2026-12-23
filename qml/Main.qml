@@ -999,6 +999,31 @@ ApplicationWindow {
                         contentItem: Label { text: sendMessageButton.text; color: "white"; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                     }
                 }
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: chat.selectedPeer.length > 0 && !chat.selectedIsRoom
+                        && window.editingMessageId.length === 0
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("Allow unencrypted messages in this conversation")
+                        color: window.ink
+                        wrapMode: Text.WordWrap
+                    }
+                    Switch {
+                        checked: chat.selectedChatUnencryptedSendingEnabled
+                        onToggled: chat.setSelectedChatUnencryptedSendingEnabled(checked)
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Enable sending without end-to-end encryption for this conversation")
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    visible: chat.selectedChatUnencryptedSendingEnabled && !chat.selectedIsRoom
+                    text: qsTr("Warning: Messages in this conversation will not be end-to-end encrypted. The XMPP service and other intermediaries may be able to read them.")
+                    color: window.dangerText
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 11
+                }
                 Label {
                     Layout.fillWidth: true
                     text: chat.status
@@ -2437,21 +2462,39 @@ ApplicationWindow {
                         : qsTr("Sign in with your XMPP address. Account passwords will not be saved.")
                 color: window.muted; wrapMode: Text.WordWrap
             }
-            TextField {
-                id: jidField
+            Item {
                 Layout.fillWidth: true
-                placeholderText: "you@example.org"
-                selectByMouse: true
-                inputMethodHints: Qt.ImhEmailCharactersOnly
-                onTextEdited: {
-                    // A lookup for the previous address must not populate this account.
-                    chat.invalidateRememberedPasswordLookup()
-                    passwordField.clear()
+                implicitHeight: jidField.implicitHeight
+                TextField {
+                    id: jidField
+                    anchors.fill: parent
+                    placeholderText: "you@example.org"
+                    selectByMouse: true
+                    inputMethodHints: Qt.ImhEmailCharactersOnly
+                    onTextEdited: {
+                        // A lookup for the previous address must not populate this account.
+                        chat.invalidateRememberedPasswordLookup()
+                        passwordField.clear()
+                    }
+                    onEditingFinished: {
+                        if (chat.credentialProvider === "system-keyring" && chat.rememberAccountPassword
+                            && passwordField.text.length === 0 && text.trim().length > 0)
+                            chat.requestRememberedPassword(text)
+                    }
                 }
-                onEditingFinished: {
-                    if (chat.credentialProvider === "system-keyring" && chat.rememberAccountPassword
-                        && passwordField.text.length === 0 && text.trim().length > 0)
-                        chat.requestRememberedPassword(text)
+                DropArea {
+                    anchors.fill: parent
+                    keys: ["text/plain"]
+                    onDropped: function(drop) {
+                        if (!drop.hasText || drop.text.trim().length === 0)
+                            return
+                        chat.invalidateRememberedPasswordLookup()
+                        passwordField.clear()
+                        jidField.text = drop.text.trim()
+                        jidField.forceActiveFocus()
+                        jidField.cursorPosition = jidField.text.length
+                        drop.acceptProposedAction()
+                    }
                 }
             }
             Item {

@@ -1088,12 +1088,16 @@ bool ChatHistoryStore::requeueFailedMessage(const QString &accountJid,
     retry.historyRowId = select.value(21).toLongLong();
     select.finish();
 
+    const auto retryEncryptionState =
+        retry.encryptionState == ChatMessageEncryptionState::NotEncrypted
+            ? ChatMessageEncryptionState::NotEncrypted
+            : ChatMessageEncryptionState::Pending;
     QSqlQuery update(m_database);
     update.prepare(QStringLiteral(
         "UPDATE messages SET status = ?, failure_reason = '', encryption_state = ? WHERE account_jid = ? AND conversation_jid = ? "
         "AND message_id = ? AND outgoing = 1 AND status = ? AND delivered = 0"));
     update.addBindValue(static_cast<int>(ChatMessageStatus::Queued));
-    update.addBindValue(static_cast<int>(ChatMessageEncryptionState::Pending));
+    update.addBindValue(static_cast<int>(retryEncryptionState));
     update.addBindValue(account);
     update.addBindValue(peer);
     update.addBindValue(messageId);
@@ -1119,7 +1123,7 @@ bool ChatHistoryStore::requeueFailedMessage(const QString &accountJid,
     retry.status = ChatMessageStatus::Queued;
     retry.delivered = false;
     retry.failureReason.clear();
-    retry.encryptionState = ChatMessageEncryptionState::Pending;
+    retry.encryptionState = retryEncryptionState;
     *message = std::move(retry);
     return true;
 }
