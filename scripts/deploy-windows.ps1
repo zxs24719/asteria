@@ -97,9 +97,13 @@ if ($LASTEXITCODE -ne 0) {
 # QSQLITE is selected by driver name at runtime, so it may not appear in the
 # executable's ordinary DLL import table. Deploy it explicitly and include it
 # in the runtime dependency scan.
-$sqlitePluginName = if ($BuildType -eq "Debug") { "qsqlited.dll" } else { "qsqlite.dll" }
-$sqlitePlugin = Get-ChildItem -LiteralPath $QtPrefix -Filter $sqlitePluginName -File -Recurse -ErrorAction SilentlyContinue |
-    Where-Object { $_.FullName -match "[\\/]plugins[\\/]sqldrivers[\\/]" } |
+$sqlitePlugins = Get-ChildItem -LiteralPath $QtPrefix -Filter "qsqlite*.dll" -File -Recurse -ErrorAction SilentlyContinue |
+    Where-Object { $_.FullName -match "[\\/]plugins[\\/]sqldrivers[\\/]" }
+$sqlitePlugin = $sqlitePlugins |
+    Where-Object {
+        $isDebugPlugin = $_.BaseName -eq "qsqlited" -or $_.FullName -match "[\\/]debug[\\/]"
+        if ($BuildType -eq "Debug") { $isDebugPlugin } else { -not $isDebugPlugin -and $_.BaseName -eq "qsqlite" }
+    } |
     Select-Object -First 1
 if ($null -eq $sqlitePlugin) {
     throw "The Qt QSQLITE driver plugin (qsqlite.dll) was not found beneath '$QtPrefix'. Install the SQL driver for the selected Qt kit."
@@ -117,7 +121,8 @@ $pluginModules = [System.Collections.Generic.List[string]]::new()
 foreach ($prefix in @($QtPrefix) + $DependencyPrefixes) {
     $pluginFiles = Get-ChildItem -LiteralPath $prefix -Filter "qca-*.dll" -File -Recurse -ErrorAction SilentlyContinue |
         Where-Object {
-            $isDebugPlugin = $_.BaseName.EndsWith("d", [System.StringComparison]::OrdinalIgnoreCase)
+            $isDebugPlugin = $_.BaseName.EndsWith("d", [System.StringComparison]::OrdinalIgnoreCase) -or
+                $_.FullName -match "[\\/]debug[\\/]"
             if ($BuildType -eq "Debug") { $isDebugPlugin } else { -not $isDebugPlugin }
         }
     foreach ($pluginFile in $pluginFiles) {
