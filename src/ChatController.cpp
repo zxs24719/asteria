@@ -3061,15 +3061,16 @@ void ChatController::checkOwnOmemoPublication()
 
     const QString deviceListNode = QStringLiteral("urn:xmpp:omemo:2:devices");
     const QString bundlesNode = QStringLiteral("urn:xmpp:omemo:2:bundles");
-    const QString ownDeviceId = QString::number(m_omemoManager->ownDevice().id());
     const quint64 request = ++m_ownOmemoPublicationRequestSerial;
     const quint64 generation = m_sessionGeneration;
     auto *pubSub = m_pubSubManager;
     auto *omemo = m_omemoManager;
-    const auto isCurrent = [this, request, generation, pubSub, omemo] {
+    const auto storage = m_omemoStorage;
+    const auto isCurrent = [this, request, generation, pubSub, omemo, storage] {
         return request == m_ownOmemoPublicationRequestSerial
             && generation == m_sessionGeneration
             && pubSub == m_pubSubManager && omemo == m_omemoManager
+            && storage == m_omemoStorage
             && m_client && m_client->isConnected() && m_omemoReady;
     };
 
@@ -3113,58 +3114,75 @@ void ChatController::checkOwnOmemoPublication()
         emit omemoDevicesChanged();
     };
 
-    pubSub->requestOwnPepNodes().then(
-        this, [this, pubSub, request, generation, ownDeviceId, deviceListNode,
-               bundlesNode, isCurrent, finish](QXmppPubSubManager::NodesResult result) {
+    storage->allData().then(
+        this, [this, storage, pubSub, deviceListNode, bundlesNode, isCurrent, finish](
+                  QXmppOmemoStorage::OmemoData omemoData) {
             if (!isCurrent())
                 return;
-            if (const auto *error = std::get_if<QXmppError>(&result)) {
-                finish(false, false, false, error->description);
+            if (!omemoData.ownDevice) {
+                finish(false, false, false,
+                       tr("The current OMEMO device record is missing from protected storage"));
                 return;
             }
+            // The public QXmppOmemoOwnDevice API exposes its key ID and label,
+            // not the numeric XEP-0384 device ID. Read that ID from the
+            // protected QXmppOmemoStorage record instead.
+            const QString ownDeviceId = QString::number(omemoData.ownDevice->id);
 
-            const auto &nodes = std::get<QVector<QString>>(result);
-            const bool bundleNodeExists = nodes.contains(bundlesNode);
-            const bool deviceNodeExists = nodes.contains(deviceListNode);
-
-            const auto checkDeviceList = [this, pubSub, deviceListNode,
-                                          deviceNodeExists, finish, isCurrent](
-                                             bool bundleItemExists) {
-                if (!isCurrent())
-                    return;
-                if (!deviceNodeExists) {
-                    finish(bundleItemExists, false, false, {});
-                    return;
-                }
-                pubSub->requestOwnPepItemIds(deviceListNode).then(
-                    this, [this, bundleItemExists, finish, isCurrent](
-                              QXmppPubSubManager::ItemIdsResult itemResult) {
-                        if (!isCurrent())
-                            return;
-                        if (const auto *error = std::get_if<QXmppError>(&itemResult)) {
-                            finish(bundleItemExists, true, false, error->description);
-                            return;
-                        }
-                        const auto &ids = std::get<QVector<QString>>(itemResult);
-                        finish(bundleItemExists, true, ids.contains(QStringLiteral("current")), {});
-                    });
-            };
-
-            if (!bundleNodeExists) {
-                checkDeviceList(false);
-                return;
-            }
-            pubSub->requestOwnPepItemIds(bundlesNode).then(
-                this, [this, ownDeviceId, checkDeviceList, finish, isCurrent](
-                          QXmppPubSubManager::ItemIdsResult itemResult) {
+            pubSub->requestOwnPepNodes().then(
+                this, [this, pubSub, ownDeviceId, deviceListNode, bundlesNode,
+                       isCurrent, finish](QXmppPubSubManager::NodesResult result) {
                     if (!isCurrent())
                         return;
-                    if (const auto *error = std::get_if<QXmppError>(&itemResult)) {
+                    if (const auto *error = std::get_if<QXmppError>(&result)) {
                         finish(false, false, false, error->description);
                         return;
                     }
-                    const auto &ids = std::get<QVector<QString>>(itemResult);
-                    checkDeviceList(ids.contains(ownDeviceId));
+
+                    const auto &nodes = std::get<QVector<QString>>(result);
+                    const bool bundleNodeExists = nodes.contains(bundlesNode);
+                    const bool deviceNodeExists = nodes.contains(deviceListNode);
+
+                    const auto checkDeviceList = [this, pubSub, deviceListNode,
+                                                  deviceNodeExists, finish, isCurrent](
+                                                     bool bundleItemExists) {
+                        if (!isCurrent())
+                            return;
+                        if (!deviceNodeExists) {
+                            finish(bundleItemExists, false, false, {});
+                            return;
+                        }
+                        pubSub->requestOwnPepItemIds(deviceListNode).then(
+                            this, [this, bundleItemExists, finish, isCurrent](
+                                      QXmppPubSubManager::ItemIdsResult itemResult) {
+                                if (!isCurrent())
+                                    return;
+                                if (const auto *error = std::get_if<QXmppError>(&itemResult)) {
+                                    finish(bundleItemExists, true, false, error->description);
+                                    return;
+                                }
+                                const auto &ids = std::get<QVector<QString>>(itemResult);
+                                finish(bundleItemExists, true,
+                                       ids.contains(QStringLiteral("current")), {});
+                            });
+                    };
+
+                    if (!bundleNodeExists) {
+                        checkDeviceList(false);
+                        return;
+                    }
+                    pubSub->requestOwnPepItemIds(bundlesNode).then(
+                        this, [this, ownDeviceId, checkDeviceList, finish, isCurrent](
+                                  QXmppPubSubManager::ItemIdsResult itemResult) {
+                            if (!isCurrent())
+                                return;
+                            if (const auto *error = std::get_if<QXmppError>(&itemResult)) {
+                                finish(false, false, false, error->description);
+                                return;
+                            }
+                            const auto &ids = std::get<QVector<QString>>(itemResult);
+                            checkDeviceList(ids.contains(ownDeviceId));
+                        });
                 });
         });
 #else
