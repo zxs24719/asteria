@@ -1,3 +1,11 @@
+### P1C: Diagnose own-account OMEMO PEP publication
+
+- Added an own-publication status section to the OMEMO Devices dialog. It checks the account's bundle/device-list PEP nodes, the bundle item keyed by the local numeric device ID and the `current` device-list singleton item.
+- The local numeric ID is read from the protected QXmpp OMEMO storage record; it is not confused with the public identity-key ID exposed by `QXmppOmemoOwnDevice`.
+- If the bundle exists but the own device-list item is absent, the user can republish only that list through QXmpp's existing-device label update path. This preserves the existing identity. A missing bundle is reported without re-running setup or resetting keys.
+- Commit `4f31129d4520cf25dc89111ea9bd84c7b218ddc0` passed Debian unstable / QXmpp 1.17.2 CI run #52711646656, including all 37 CTest targets. A follow-up storage-diagnostic refinement is in commit `d0608a469b6ea710df5f7a5a4b855927ff02b798`.
+- The check confirms PEP node/item presence only; it does not validate the complete bundle payload or prove cross-client OMEMO interoperability. Issue #47 remains open pending external-client discovery and bidirectional encrypted-message tests.
+
 - **Implemented (message, roster and desktop interaction):** message bodies are selectable and offer a right-click copy action; the sign-in password field accepts compatible plain-text drag-and-drop from password managers. The Preferences panel now has a bounded scrollable viewport. The contact presence action adds a missing JID to the server roster before requesting its presence. The other person still controls whether to approve the request; reciprocal presence sharing remains subject to their own request and the user's approval.
 - **Implemented (system colour scheme):** common window, panel, input, border and message surfaces follow Qt's system light/dark colour-scheme hint. Remaining status/accent colours and live scheme changes still need review.
 
