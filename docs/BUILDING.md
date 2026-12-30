@@ -128,8 +128,8 @@ The build helper:
 
 - Configures and builds Asteria with the selected Qt/compiler kit, then runs the QML lint target.
 - Uses windeployqt with the project QML directory to deploy Qt runtime libraries, QML modules and Qt plugins.
-- Copies QCA crypto-provider plugins into the application plugin tree and sets QCA_PLUGIN_PATH in the generated launcher.
-- Uses CMake runtime-dependency inspection to collect the transitive non-system DLL dependencies of Asteria and the QCA providers. It fails rather than silently omitting an unresolved dependency or overwriting a different DLL with the same filename.
+- Copies the QSQLITE driver into the Qt sqldrivers plugin tree and includes it in DLL dependency scanning. It also copies QCA crypto-provider plugins and sets QCA_PLUGIN_PATH in the generated launcher.
+- Uses CMake runtime-dependency inspection to collect the transitive non-system DLL dependencies of Asteria, QSQLITE and the QCA providers. It fails rather than silently omitting an unresolved dependency or overwriting a different DLL with the same filename.
 - Creates build-windows/runtime/ as the deployable application directory and build-windows/run-asteria.cmd as its launcher. The launcher sets only process-local runtime paths and forwards command-line arguments.
 
 Start Asteria with:
