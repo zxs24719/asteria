@@ -74,6 +74,7 @@
 #include <QXmppAtmManager.h>
 #include <QXmppOmemoManager.h>
 #include <QXmppPubSubManager.h>
+#include <QXmppPubSubNodeConfig.h>
 #endif
 #endif
 
@@ -3098,7 +3099,7 @@ void ChatController::checkOwnOmemoPublication()
 
         if (!diagnostic.isEmpty()) {
             m_ownOmemoPublicationStatus =
-                tr("Could not inspect your own OMEMO publication: %1").arg(diagnostic);
+                tr("Could not validate your own OMEMO publication: %1").arg(diagnostic);
         } else if (bundlePublished && deviceListPublished) {
             m_ownOmemoPublicationStatus =
                 tr("Your own OMEMO device bundle and device-list item are published.");
@@ -3150,17 +3151,116 @@ void ChatController::checkOwnOmemoPublication()
                     const bool bundleNodeExists = nodes.contains(bundlesNode);
                     const bool deviceNodeExists = nodes.contains(deviceListNode);
 
+                    const auto checkOwnNodeConfiguration =
+                        [this, pubSub, isCurrent](const QString &nodeName,
+                                                  bool requireUnlimitedItems,
+                                                  auto continuation) {
+                            pubSub->requestOwnPepNodeConfiguration(nodeName).then(
+                                this, [this, pubSub, nodeName, requireUnlimitedItems,
+                                       isCurrent, continuation](auto configResult) {
+                                    if (!isCurrent())
+                                        return;
+                                    if (const auto *error = std::get_if<QXmppError>(&configResult)) {
+                                        continuation(tr("Could not inspect the '%1' PEP node configuration: %2")
+                                                         .arg(nodeName, error->description));
+                                        return;
+                                    }
+
+                                    const auto &config = std::get<QXmppPubSubNodeConfig>(configResult);
+                                    QStringList problems;
+                                    const auto accessModel = config.accessModel();
+                                    if (!accessModel
+                                        || *accessModel != QXmppPubSubNodeConfig::Open) {
+                                        problems.append(
+                                            tr("the '%1' node does not explicitly use the open access model")
+                                                .arg(nodeName));
+                                    }
+                                    if (requireUnlimitedItems
+                                        && !std::holds_alternative<QXmppPubSubNodeConfig::Max>(
+                                            config.maxItems())) {
+                                        problems.append(
+                                            tr("the '%1' node does not allow max_items='max'")
+                                                .arg(nodeName));
+                                    }
+                                    const QString problem = problems.join(QStringLiteral("; "));
+
+                                    // requestOwnPepNodeConfiguration() begins a configuration
+                                    // session. Always cancel it after reading, rather than
+                                    // leaving the server-side form open.
+                                    pubSub->cancelOwnPepNodeConfiguration(nodeName).then(
+                                        this, [this, isCurrent, nodeName, continuation,
+                                               problem](auto cancelResult) {
+                                            if (!isCurrent())
+                                                return;
+                                            if (const auto *error = std::get_if<QXmppError>(&cancelResult)) {
+                                                continuation(
+                                                    tr("Could not close the PEP configuration form for '%1': %2")
+                                                        .arg(nodeName, error->description));
+                                                return;
+                                            }
+                                            continuation(problem);
+                                        });
+                                });
+                        };
+
+                    const auto finishAfterConfiguration =
+                        [this, checkOwnNodeConfiguration, deviceListNode, bundlesNode,
+                         bundleNodeExists, deviceNodeExists, finish, isCurrent](
+                            bool bundleItemExists, bool deviceListPublished) {
+                            const auto finishWithDiagnostic =
+                                [finish, bundleItemExists, deviceNodeExists, deviceListPublished](
+                                    const QString &diagnostic) {
+                                    finish(bundleItemExists, deviceNodeExists,
+                                           deviceListPublished, diagnostic);
+                                };
+                            if (!deviceNodeExists) {
+                                finishWithDiagnostic({});
+                                return;
+                            }
+
+                            checkOwnNodeConfiguration(
+                                deviceListNode, false,
+                                [this, checkOwnNodeConfiguration, bundlesNode,
+                                 bundleNodeExists, finishWithDiagnostic, isCurrent](
+                                    const QString &deviceConfigProblem) {
+                                    if (!isCurrent())
+                                        return;
+                                    if (!deviceConfigProblem.isEmpty()) {
+                                        finishWithDiagnostic(
+                                            tr("OMEMO PEP configuration does not meet XEP-0384: %1")
+                                                .arg(deviceConfigProblem));
+                                        return;
+                                    }
+                                    if (!bundleNodeExists) {
+                                        finishWithDiagnostic({});
+                                        return;
+                                    }
+
+                                    checkOwnNodeConfiguration(
+                                        bundlesNode, true,
+                                        [this, finishWithDiagnostic, isCurrent](
+                                            const QString &bundleConfigProblem) {
+                                            if (!isCurrent())
+                                                return;
+                                            finishWithDiagnostic(
+                                                bundleConfigProblem.isEmpty()
+                                                    ? QString()
+                                                    : tr("OMEMO PEP configuration does not meet XEP-0384: %1")
+                                                          .arg(bundleConfigProblem));
+                                        });
+                                });
+                        };
+
                     const auto checkDeviceList = [this, pubSub, deviceListNode,
-                                                  deviceNodeExists, finish, isCurrent](
-                                                     bool bundleItemExists) {
-                        if (!isCurrent())
-                            return;
+                                                  deviceNodeExists, finishAfterConfiguration,
+                                                  finish, isCurrent](bool bundleItemExists) {
                         if (!deviceNodeExists) {
                             finish(bundleItemExists, false, false, {});
                             return;
                         }
                         pubSub->requestOwnPepItemIds(deviceListNode).then(
-                            this, [this, bundleItemExists, finish, isCurrent](
+                            this, [this, bundleItemExists, finishAfterConfiguration,
+                                   finish, isCurrent](
                                       QXmppPubSubManager::ItemIdsResult itemResult) {
                                 if (!isCurrent())
                                     return;
@@ -3169,8 +3269,8 @@ void ChatController::checkOwnOmemoPublication()
                                     return;
                                 }
                                 const auto &ids = std::get<QVector<QString>>(itemResult);
-                                finish(bundleItemExists, true,
-                                       ids.contains(QStringLiteral("current")), {});
+                                finishAfterConfiguration(
+                                    bundleItemExists, ids.contains(QStringLiteral("current")));
                             });
                     };
 

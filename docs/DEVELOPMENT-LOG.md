@@ -1,3 +1,9 @@
+### Validate OMEMO PEP access configuration
+
+- Extended the own-account OMEMO publication check to inspect the server-side configuration of the `urn:xmpp:omemo:2:devices` and `urn:xmpp:omemo:2:bundles` nodes, not just their existence and item IDs.
+- The check now reports when either node does not explicitly use the XEP-0384-required `open` access model, or when the bundle node does not permit `max_items=max`. It is read-only: each QXmpp configuration form is cancelled after inspection, and no key, bundle or device-list item is changed.
+- This can distinguish a present-but-unreadable PEP node from a missing node. It does not yet prove that another client can retrieve the published payload; independent-client verification remains required.
+
 ### Fix the QXmpp trust-message incomplete-type build failure
 
 - Added the direct `QXmppTrustMessageElement.h` include to `ChatController.cpp`. `QXmppMessage.h` intentionally forward-declares this type, but `trustMessageElement()` returns it by value inside `std::optional`, which requires a complete type at the call site.
