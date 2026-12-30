@@ -103,7 +103,7 @@ $sqlitePlugin = Get-ChildItem -LiteralPath $QtPrefix -Filter "qsqlite.dll" -File
 if ($null -eq $sqlitePlugin) {
     throw "The Qt QSQLITE driver plugin (qsqlite.dll) was not found beneath '$QtPrefix'. Install the SQL driver for the selected Qt kit."
 }
-$sqlDriverDir = Join-Path $runtimeDir "plugins\\sqldrivers"
+$sqlDriverDir = Join-Path $runtimeDir "plugins\sqldrivers"
 New-Item -ItemType Directory -Force -Path $sqlDriverDir | Out-Null
 $sqlitePluginDestination = Join-Path $sqlDriverDir "qsqlite.dll"
 Copy-FileWithoutConflicts -Source $sqlitePlugin.FullName -Destination $sqlitePluginDestination
