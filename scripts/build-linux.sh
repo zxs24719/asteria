@@ -24,6 +24,44 @@ cmake --build "$BUILD_DIR" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-2}"
 cmake --build "$BUILD_DIR" --target AsteriaXMPP_qmllint \
     --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-2}"
 
+# Generate a self-contained launcher next to the built executable. It carries
+# the exact QXmpp runtime library search path so users do not need to export
+# LD_LIBRARY_PATH or locate the executable themselves.
+APP_EXECUTABLE="$BUILD_DIR/AsteriaXMPP"
+LAUNCHER="$BUILD_DIR/run-asteria"
+if [ ! -x "$APP_EXECUTABLE" ]; then
+    printf 'The Asteria executable was not created at %s\n' "$APP_EXECUTABLE" >&2
+    exit 1
+fi
+
+shell_quote() {
+    printf "'"
+    printf '%s' "$1" | sed "s/'/'\\\\''/g"
+    printf "'"
+}
+
+{
+    printf '%s\n' '#!/usr/bin/env sh' 'set -eu'
+    printf 'APP_EXECUTABLE=%s\n' "$(shell_quote "$APP_EXECUTABLE")"
+    printf 'QXMPP_LIBRARY_DIRS=%s\n' "$(shell_quote "$QXMPP_LIB_DIRS")"
+    cat <<'LAUNCHER_EOF'
+if [ ! -x "$APP_EXECUTABLE" ]; then
+    printf 'Asteria executable not found: %s\\n' "$APP_EXECUTABLE" >&2
+    exit 1
+fi
+
+if [ -n "$QXMPP_LIBRARY_DIRS" ]; then
+    export LD_LIBRARY_PATH="$QXMPP_LIBRARY_DIRS${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+
+exec "$APP_EXECUTABLE" "$@"
+LAUNCHER_EOF
+} > "$LAUNCHER"
+chmod 755 "$LAUNCHER"
+sh -n "$LAUNCHER"
+printf 'Launcher created: %s\\n' "$LAUNCHER" >&2
+printf 'Run Asteria with: %s\\n' "$LAUNCHER" >&2
+
 if [ "$RUN_TESTS" = 1 ]; then
     ctest --test-dir "$BUILD_DIR" --output-on-failure
 fi

@@ -38,7 +38,9 @@ The helper script:
 - Verifies the archive against the pinned SHA-256 digest before extraction.
 - Builds QXmpp with Qt 6, shared libraries and its optional OMEMO component enabled.
 - Installs QXmpp into the repository-local, ignored .deps/ directory. It does not write to /usr or require root privileges for QXmpp.
-- Configures Asteria with ASTERIA_REQUIRE_QXMPP_OMEMO=ON, builds it, runs the generated `AsteriaXMPP_qmllint` target and executes CTest. The repository's `.qmllint.ini` treats missing QML properties as errors.
+- Configures Asteria with ASTERIA_REQUIRE_QXMPP_OMEMO=ON, builds it and runs the generated `AsteriaXMPP_qmllint` target. The repository's `.qmllint.ini` treats missing QML properties as errors.
+- Generates an executable `run-asteria` launcher inside the selected build directory. For the default build directory, launch the app with `./build/run-asteria`; the script sets the local QXmpp runtime library path automatically and forwards command-line arguments.
+- Executes CTest after creating and syntax-checking the launcher. The launcher is available once the application binary and QML lint target have built successfully, even if a later test fails.
 
 The archive SHA-256 pin is:
 

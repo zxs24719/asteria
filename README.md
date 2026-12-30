@@ -58,7 +58,15 @@ Then build and test:
 ./scripts/build-linux.sh -DCMAKE_BUILD_TYPE=Debug
 ~~~
 
-The first run downloads and verifies QXmpp 1.17.2, then builds it locally. Subsequent runs reuse the dependency build and install. See [docs/BUILDING.md](docs/BUILDING.md) for manual configuration and Windows, macOS, Android and HarmonyOS guidance.
+The first run downloads and verifies QXmpp 1.17.2, then builds it locally. Subsequent runs reuse the dependency build and install. After compiling Asteria and running QML lint, the helper creates an executable launcher at `build/run-asteria`. Start the application with:
+
+~~~sh
+./build/run-asteria
+~~~
+
+The launcher remembers the exact executable and local QXmpp library paths from the build, sets the runtime library search path and forwards any command-line arguments. No manual `find`, `LD_LIBRARY_PATH` or other environment setup is needed. When using a custom `BUILD_DIR`, the launcher is created as `$BUILD_DIR/run-asteria`.
+
+See [docs/BUILDING.md](docs/BUILDING.md) for manual configuration and Windows, macOS, Android and HarmonyOS guidance.
 
 ## Translation
 

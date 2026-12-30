@@ -1,3 +1,9 @@
+### P1: Generate a self-contained GNU/Linux application launcher
+
+- Updated `scripts/build-linux.sh` to create an executable `run-asteria` script in the selected build directory after the application and QML lint target build successfully.
+- The generated launcher embeds the exact Asteria executable path and the QXmpp library directories discovered by the dependency bootstrap, sets `LD_LIBRARY_PATH` only when required, and forwards all command-line arguments.
+- The launcher is syntax-checked with `sh -n` during the build. With the default build directory, users can start Asteria using `./build/run-asteria`; no manual library search or environment setup is required.
+
 ### P1C: Diagnose own-account OMEMO PEP publication
 
 - Added an own-publication status section to the OMEMO Devices dialog. It checks the account's bundle/device-list PEP nodes, the bundle item keyed by the local numeric device ID and the `current` device-list singleton item.
