@@ -101,17 +101,54 @@ The Asteria CMake project checks the pkg-config module names QXmppQt6, qxmpp-qt6
 
 ## Microsoft Windows
 
-Use a Qt 6 desktop kit with its matching compiler (MSVC or MinGW), CMake and Ninja. QXmpp must be built with the same Qt kit and compiler. Do not mix MSVC and MinGW binaries. Build QXmpp 1.17.2 with its OMEMO component enabled and install it to a prefix visible to CMake and pkg-config.
+The repository provides a PowerShell build and deployment helper. It builds Asteria and creates a runnable directory containing the executable, Qt libraries, QML imports, Qt plugins and the third-party DLLs detected from the executable and QCA crypto providers.
 
-From a Qt command prompt / developer shell:
+### Prerequisites
 
+- Windows 10 or newer (64-bit).
+- Qt 6.8 or newer, including Core, Gui, Network, Sql, QML, Quick, Quick Controls 2, LinguistTools and the Qt SQLite driver plugin.
+- A matching compiler/toolchain: for example, the MSVC 2022 x64 Qt kit with the Visual Studio 2022 x64 C++ build tools. Do not mix MSVC and MinGW.
+- CMake 3.24+, Ninja and a native Windows pkg-config executable.
+- QXmpp 1.17.2 built and installed for the exact same Qt kit, compiler and architecture, with WITH_ENCRYPTION=ON and BUILD_OMEMO=ON.
+- The QXmpp OMEMO dependencies, libsodium and their development/runtime files installed beneath one or more dependency prefixes. Their .pc metadata and QXmppOmemoQt6Config.cmake must be present under those prefixes.
+
+The helper does not download or build QXmpp or its external dependencies. This keeps the dependency toolchain explicit: the Qt kit, QXmpp and every third-party library must use a compatible compiler and architecture.
+
+### Build, deploy and launch
+
+Run the following from a Developer PowerShell or another shell where the selected compiler, CMake and Ninja are available. Adjust the Qt and dependency paths to match the installed kit:
+
+~~~powershell
+.\scripts\build-windows.ps1 -QtPrefix 'C:\Qt\6.12.0\msvc2022_64' -DependencyPrefixes @('C:\deps\asteria')
 ~~~
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="C:/Qt/6.12.0/msvc2022_64;C:/deps/qxmpp" -DASTERIA_REQUIRE_QXMPP_OMEMO=ON
-cmake --build build
-ctest --test-dir build --output-on-failure
+
+DependencyPrefixes accepts multiple prefixes when QXmpp, libsodium, QCA, OpenSSL or other dependencies are installed separately. The helper searches those prefixes for .pc files, verifies that QXmpp 1.17.2 and libsodium are visible, and requires the QXmpp OMEMO CMake package.
+
+The build helper:
+
+- Configures and builds Asteria with the selected Qt/compiler kit, then runs the QML lint target.
+- Uses windeployqt with the project QML directory to deploy Qt runtime libraries, QML modules and Qt plugins.
+- Copies QCA crypto-provider plugins into the application plugin tree and sets QCA_PLUGIN_PATH in the generated launcher.
+- Uses CMake runtime-dependency inspection to collect the transitive non-system DLL dependencies of Asteria and the QCA providers. It fails rather than silently omitting an unresolved dependency or overwriting a different DLL with the same filename.
+- Creates build-windows/runtime/ as the deployable application directory and build-windows/run-asteria.cmd as its launcher. The launcher sets only process-local runtime paths and forwards command-line arguments.
+
+Start Asteria with:
+
+~~~powershell
+.\build-windows\run-asteria.cmd
 ~~~
 
-Ensure the pkg-config module and QXmpp CMake package files point at the Windows build of QXmpp. Alternatively configure from Qt Creator with the matching desktop kit.
+The deployment helper may also be run on an existing Windows build:
+
+~~~powershell
+.\scripts\deploy-windows.ps1 -BuildDir 'build-windows' -QtPrefix 'C:\Qt\6.12.0\msvc2022_64' -DependencyPrefixes @('C:\deps\asteria') -BuildType Release
+~~~
+
+Use BuildDir to choose another build directory and SkipTests to omit CTest during the build. The generated launcher and runtime directory are recreated on each deployment.
+
+This helper packages dependencies for local development and testing; it is not an installer or a signed release package. Before redistributing binaries, review the licences and notices for Qt, QXmpp and every bundled dependency. For MSVC release builds, use the official Microsoft Visual C++ Redistributable distribution mechanism rather than treating individual compiler runtime DLLs as a substitute.
+
+Windows secret-storage integration and OMEMO key storage are not implemented to GNU/Linux parity. A successful Windows build therefore does not establish Windows OMEMO support or production readiness. A native Windows build and runtime test are still required before this platform can be marked verified.
 
 ## Apple macOS
 

@@ -31,3 +31,30 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build and test
         run: ./scripts/build-linux.sh -DCMAKE_BUILD_TYPE=Release
+
+  windows-script-syntax:
+    name: Windows PowerShell script syntax
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse Windows build and deployment scripts
+        shell: pwsh
+        run: |
+          $scripts = @(
+            "scripts/build-windows.ps1",
+            "scripts/deploy-windows.ps1"
+          )
+          foreach ($script in $scripts) {
+            $tokens = $null
+            $parseErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Join-Path $PWD $script),
+              [ref]$tokens,
+              [ref]$parseErrors
+            ) | Out-Null
+            if ($parseErrors.Count -gt 0) {
+              $parseErrors | ForEach-Object { Write-Host $_.ToString() }
+              throw "PowerShell syntax validation failed for $script"
+            }
+          }
+          Write-Host "PowerShell syntax validation passed."

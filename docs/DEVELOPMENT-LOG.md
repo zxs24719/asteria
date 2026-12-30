@@ -1,3 +1,10 @@
+### P1: Add a Windows build, runtime deployment and launcher helper
+
+- Added scripts/build-windows.ps1 for configuring, compiling, QML-linting and testing Asteria against a caller-supplied Qt 6 / QXmpp 1.17.2 toolchain and dependency prefixes.
+- Added scripts/deploy-windows.ps1 and scripts/deploy-windows-runtime.cmake. Qt/QML deployment is handled by windeployqt; CMake inspects the executable and QCA provider DLL dependencies, copies resolved non-system DLLs, and fails on unresolved dependencies or conflicting DLL names.
+- The deployment step generates build-windows/run-asteria.cmd, which starts the bundled executable with a process-local DLL search path and QCA plugin path. It forwards the caller's arguments.
+- Added a Windows GitHub Actions job that validates PowerShell syntax. This is not a Windows application build: the Windows dependency prefix and native runtime have not yet been exercised on a Windows machine. Windows OMEMO key storage remains unimplemented.
+
 ### P1: Generate a self-contained GNU/Linux application launcher
 
 - Updated `scripts/build-linux.sh` to create an executable `run-asteria` script in the selected build directory after the application and QML lint target build successfully.
