@@ -110,14 +110,14 @@ if ($null -eq $sqlitePlugin) {
 }
 $sqlDriverDir = Join-Path $runtimeDir "plugins\sqldrivers"
 New-Item -ItemType Directory -Force -Path $sqlDriverDir | Out-Null
-$sqlitePluginDestination = Join-Path $sqlDriverDir "qsqlite.dll"
+$sqlitePluginDestination = Join-Path $sqlDriverDir $sqlitePlugin.Name
 Copy-FileWithoutConflicts -Source $sqlitePlugin.FullName -Destination $sqlitePluginDestination
 
 # QCA crypto providers are runtime-loaded plugins, so the executable's static
 # import table may not reveal them. Bundle and scan those modules explicitly.
 $cryptoPluginDir = Join-Path $runtimeDir "plugins\crypto"
 New-Item -ItemType Directory -Force -Path $cryptoPluginDir | Out-Null
-$pluginModules = [System.Collections.Generic.List[string]]::new()
+$qcaPluginCount = 0
 foreach ($prefix in @($QtPrefix) + $DependencyPrefixes) {
     $pluginFiles = Get-ChildItem -LiteralPath $prefix -Filter "qca-*.dll" -File -Recurse -ErrorAction SilentlyContinue |
         Where-Object {
@@ -128,13 +128,24 @@ foreach ($prefix in @($QtPrefix) + $DependencyPrefixes) {
     foreach ($pluginFile in $pluginFiles) {
         $destination = Join-Path $cryptoPluginDir $pluginFile.Name
         Copy-FileWithoutConflicts -Source $pluginFile.FullName -Destination $destination
-        $pluginModules.Add($destination)
+        $qcaPluginCount++
     }
 }
-if ($pluginModules.Count -eq 0) {
-    throw "No QCA crypto provider plugins (qca-*.dll) were found under the Qt or dependency prefixes."
+if ($qcaPluginCount -eq 0) {
+    throw "No QCA crypto provider plugins (qca-*.dll) for the selected build type were found under the Qt or dependency prefixes."
 }
-$pluginModules.Add($sqlitePluginDestination)
+
+# Scan every deployed Qt and application plugin, including plugins that are
+# loaded by a factory at runtime and never appear in the executable's imports.
+$pluginModules = [System.Collections.Generic.List[string]]::new()
+$runtimePluginRoot = Join-Path $runtimeDir "plugins"
+$runtimePlugins = Get-ChildItem -LiteralPath $runtimePluginRoot -Filter "*.dll" -File -Recurse -ErrorAction SilentlyContinue
+foreach ($runtimePlugin in $runtimePlugins) {
+    $pluginModules.Add($runtimePlugin.FullName)
+}
+if ($pluginModules.Count -eq 0) {
+    throw "No runtime plugins were deployed under '$runtimePluginRoot'."
+}
 
 $env:ASTERIA_DEPLOY_RUNTIME_DIRS = $runtimeSearchDirs -join ";"
 $env:ASTERIA_DEPLOY_RUNTIME_MODULES = $pluginModules -join ";"
