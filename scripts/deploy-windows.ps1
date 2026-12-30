@@ -94,6 +94,20 @@ if ($LASTEXITCODE -ne 0) {
     throw "windeployqt failed with exit code $LASTEXITCODE."
 }
 
+# QSQLITE is selected by driver name at runtime, so it may not appear in the
+# executable's ordinary DLL import table. Deploy it explicitly and include it
+# in the runtime dependency scan.
+$sqlitePlugin = Get-ChildItem -LiteralPath $QtPrefix -Filter "qsqlite.dll" -File -Recurse -ErrorAction SilentlyContinue |
+    Where-Object { $_.FullName -match "[\\/]plugins[\\/]sqldrivers[\\/]" } |
+    Select-Object -First 1
+if ($null -eq $sqlitePlugin) {
+    throw "The Qt QSQLITE driver plugin (qsqlite.dll) was not found beneath '$QtPrefix'. Install the SQL driver for the selected Qt kit."
+}
+$sqlDriverDir = Join-Path $runtimeDir "plugins\\sqldrivers"
+New-Item -ItemType Directory -Force -Path $sqlDriverDir | Out-Null
+$sqlitePluginDestination = Join-Path $sqlDriverDir "qsqlite.dll"
+Copy-FileWithoutConflicts -Source $sqlitePlugin.FullName -Destination $sqlitePluginDestination
+
 # QCA crypto providers are runtime-loaded plugins, so the executable's static
 # import table may not reveal them. Bundle and scan those modules explicitly.
 $cryptoPluginDir = Join-Path $runtimeDir "plugins\crypto"
@@ -107,6 +121,10 @@ foreach ($prefix in @($QtPrefix) + $DependencyPrefixes) {
         $pluginModules.Add($destination)
     }
 }
+if ($pluginModules.Count -eq 0) {
+    throw "No QCA crypto provider plugins (qca-*.dll) were found under the Qt or dependency prefixes."
+}
+$pluginModules.Add($sqlitePluginDestination)
 
 $env:ASTERIA_DEPLOY_RUNTIME_DIRS = $runtimeSearchDirs -join ";"
 $env:ASTERIA_DEPLOY_RUNTIME_MODULES = $pluginModules -join ";"
