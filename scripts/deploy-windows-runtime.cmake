@@ -23,6 +23,9 @@ file(GET_RUNTIME_DEPENDENCIES
     UNRESOLVED_DEPENDENCIES_VAR _unresolved_dependencies
     CONFLICTING_DEPENDENCIES_PREFIX _conflicting_dependencies
     PRE_EXCLUDE_REGEXES
+        "^[Vv][Cc][Rr][Uu][Nn][Tt][Ii][Mm][Ee].*"
+        "^[Mm][Ss][Vv][Cc][Pp].*"
+        "^[Cc][Oo][Nn][Cc][Rr][Tt].*"
         "^[Aa][Pp][Ii]-[Mm][Ss]-[Ww][Ii][Nn]-.*"
         "^[Ee][Xx][Tt]-[Mm][Ss]-[Ww][Ii][Nn]-.*"
     POST_EXCLUDE_REGEXES
