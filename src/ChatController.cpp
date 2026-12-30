@@ -851,6 +851,7 @@ ChatController::ChatController(QObject *parent)
                             }
                             setOmemoReady(true);
                             refreshOmemoDeviceListSubscriptions();
+                            checkOwnOmemoPublication();
                             setStatus(tr("Connected · OMEMO engine ready"));
                             flushQueuedMessages();
                         });
@@ -873,6 +874,7 @@ ChatController::ChatController(QObject *parent)
         }
         setOmemoReady(true);
         refreshOmemoDeviceListSubscriptions();
+        checkOwnOmemoPublication();
         setStatus(tr("Connected · OMEMO engine ready"));
         flushQueuedMessages();
 #else
@@ -1309,6 +1311,14 @@ void ChatController::clearOmemoExtensions()
     m_omemoDeviceListSubscriptions.clear();
     m_omemoDeviceListSubscriptionsInFlight.clear();
     m_omemoDeviceListSubscriptionErrors.clear();
+    ++m_ownOmemoPublicationRequestSerial;
+    m_ownOmemoPublicationLoading = false;
+    m_ownOmemoPublicationChecked = false;
+    m_ownOmemoBundlePublished = false;
+    m_ownOmemoDeviceListNodeExists = false;
+    m_ownOmemoDeviceListPublished = false;
+    m_ownOmemoPublicationStatus.clear();
+    emit omemoDevicesChanged();
 }
 
 void ChatController::setStatus(const QString &status)
@@ -3034,6 +3044,171 @@ void ChatController::invalidateOmemoDeviceReadiness(const QString &peer)
     m_omemoDeviceReadiness.invalidate(peer);
     if (peer == m_selectedPeer)
         emit omemoDevicesChanged();
+}
+
+void ChatController::checkOwnOmemoPublication()
+{
+#if ASTERIA_WITH_QXMPP_OMEMO
+    if (!m_client || !m_client->isConnected() || !m_omemoManager
+        || !m_omemoReady || m_omemoStorageFailed || !m_pubSubManager) {
+        m_ownOmemoPublicationLoading = false;
+        m_ownOmemoPublicationChecked = false;
+        m_ownOmemoPublicationStatus =
+            tr("Select a connected account with OMEMO enabled to check own publication.");
+        emit omemoDevicesChanged();
+        return;
+    }
+
+    const QString deviceListNode = QStringLiteral("urn:xmpp:omemo:2:devices");
+    const QString bundlesNode = QStringLiteral("urn:xmpp:omemo:2:bundles");
+    const QString ownDeviceId = QString::number(m_omemoManager->ownDevice().id());
+    const quint64 request = ++m_ownOmemoPublicationRequestSerial;
+    const quint64 generation = m_sessionGeneration;
+    auto *pubSub = m_pubSubManager;
+    auto *omemo = m_omemoManager;
+    const auto isCurrent = [this, request, generation, pubSub, omemo] {
+        return request == m_ownOmemoPublicationRequestSerial
+            && generation == m_sessionGeneration
+            && pubSub == m_pubSubManager && omemo == m_omemoManager
+            && m_client && m_client->isConnected() && m_omemoReady;
+    };
+
+    m_ownOmemoPublicationLoading = true;
+    m_ownOmemoPublicationChecked = false;
+    m_ownOmemoBundlePublished = false;
+    m_ownOmemoDeviceListNodeExists = false;
+    m_ownOmemoDeviceListPublished = false;
+    m_ownOmemoPublicationStatus = tr("Checking your own OMEMO publication…");
+    emit omemoDevicesChanged();
+
+    const auto finish = [this, request, generation, pubSub, omemo](
+        bool bundlePublished, bool deviceListNodeExists,
+        bool deviceListPublished, const QString &diagnostic) {
+        if (request != m_ownOmemoPublicationRequestSerial
+            || generation != m_sessionGeneration
+            || pubSub != m_pubSubManager || omemo != m_omemoManager)
+            return;
+        m_ownOmemoPublicationLoading = false;
+        m_ownOmemoPublicationChecked = diagnostic.isEmpty();
+        m_ownOmemoBundlePublished = bundlePublished;
+        m_ownOmemoDeviceListNodeExists = deviceListNodeExists;
+        m_ownOmemoDeviceListPublished = deviceListPublished;
+
+        if (!diagnostic.isEmpty()) {
+            m_ownOmemoPublicationStatus =
+                tr("Could not inspect your own OMEMO publication: %1").arg(diagnostic);
+        } else if (bundlePublished && deviceListPublished) {
+            m_ownOmemoPublicationStatus =
+                tr("Your own OMEMO device bundle and device-list item are published.");
+        } else if (!bundlePublished) {
+            m_ownOmemoPublicationStatus =
+                tr("Your own OMEMO bundle is missing. Asteria cannot safely recreate an existing bundle through the available public API. Do not reset this identity.");
+        } else if (!deviceListNodeExists) {
+            m_ownOmemoPublicationStatus =
+                tr("The OMEMO bundle is published, but the device-list node is missing.");
+        } else {
+            m_ownOmemoPublicationStatus =
+                tr("The OMEMO bundle is published, but the current own-device list item is missing. The list can be republished without regenerating the identity key.");
+        }
+        emit omemoDevicesChanged();
+    };
+
+    pubSub->requestOwnPepNodes().then(
+        this, [this, pubSub, request, generation, ownDeviceId, deviceListNode,
+               bundlesNode, isCurrent, finish](QXmppPubSubManager::NodesResult result) {
+            if (!isCurrent())
+                return;
+            if (const auto *error = std::get_if<QXmppError>(&result)) {
+                finish(false, false, false, error->description);
+                return;
+            }
+
+            const auto &nodes = std::get<QVector<QString>>(result);
+            const bool bundleNodeExists = nodes.contains(bundlesNode);
+            const bool deviceNodeExists = nodes.contains(deviceListNode);
+
+            const auto checkDeviceList = [this, pubSub, deviceListNode,
+                                          deviceNodeExists, finish, isCurrent](
+                                             bool bundleItemExists) {
+                if (!isCurrent())
+                    return;
+                if (!deviceNodeExists) {
+                    finish(bundleItemExists, false, false, {});
+                    return;
+                }
+                pubSub->requestOwnPepItemIds(deviceListNode).then(
+                    this, [this, bundleItemExists, finish, isCurrent](
+                              QXmppPubSubManager::ItemIdsResult itemResult) {
+                        if (!isCurrent())
+                            return;
+                        if (const auto *error = std::get_if<QXmppError>(&itemResult)) {
+                            finish(bundleItemExists, true, false, error->description);
+                            return;
+                        }
+                        const auto &ids = std::get<QVector<QString>>(itemResult);
+                        finish(bundleItemExists, true, ids.contains(QStringLiteral("current")), {});
+                    });
+            };
+
+            if (!bundleNodeExists) {
+                checkDeviceList(false);
+                return;
+            }
+            pubSub->requestOwnPepItemIds(bundlesNode).then(
+                this, [this, ownDeviceId, checkDeviceList, finish, isCurrent](
+                          QXmppPubSubManager::ItemIdsResult itemResult) {
+                    if (!isCurrent())
+                        return;
+                    if (const auto *error = std::get_if<QXmppError>(&itemResult)) {
+                        finish(false, false, false, error->description);
+                        return;
+                    }
+                    const auto &ids = std::get<QVector<QString>>(itemResult);
+                    checkDeviceList(ids.contains(ownDeviceId));
+                });
+        });
+#else
+    m_ownOmemoPublicationLoading = false;
+    m_ownOmemoPublicationChecked = false;
+    m_ownOmemoPublicationStatus = tr("This build does not include QXmpp OMEMO support.");
+    emit omemoDevicesChanged();
+#endif
+}
+
+void ChatController::repairOwnOmemoDeviceList()
+{
+#if ASTERIA_WITH_QXMPP_OMEMO
+    if (!ownOmemoDeviceListRepairAvailable() || !m_omemoManager
+        || !m_client || !m_client->isConnected()) {
+        setStatus(tr("The own OMEMO device list cannot be repaired in the current state"));
+        return;
+    }
+
+    const quint64 request = m_ownOmemoPublicationRequestSerial;
+    const quint64 generation = m_sessionGeneration;
+    auto *omemo = m_omemoManager;
+    m_ownOmemoPublicationLoading = true;
+    m_ownOmemoPublicationStatus = tr("Republishing your own OMEMO device list…");
+    emit omemoDevicesChanged();
+    const QString existingLabel = omemo->ownDevice().label();
+    omemo->changeDeviceLabel(existingLabel).then(
+        this, [this, omemo, request, generation](bool success) {
+            if (request != m_ownOmemoPublicationRequestSerial
+                || generation != m_sessionGeneration || omemo != m_omemoManager
+                || !m_client || !m_client->isConnected())
+                return;
+            m_ownOmemoPublicationLoading = false;
+            if (!success) {
+                m_ownOmemoPublicationStatus =
+                    tr("Could not republish your own OMEMO device list.");
+                emit omemoDevicesChanged();
+                return;
+            }
+            checkOwnOmemoPublication();
+        });
+#else
+    setStatus(tr("This build does not include QXmpp OMEMO support."));
+#endif
 }
 
 void ChatController::refreshOmemoDevicesIfSelected(const QString &peer)

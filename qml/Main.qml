@@ -2228,9 +2228,51 @@ ApplicationWindow {
         modal: true
         standardButtons: Dialog.Close
         width: Math.min(window.width - 40, 620)
+        onOpened: chat.checkOwnOmemoPublication()
 
         contentItem: ColumnLayout {
             spacing: 10
+
+            Frame {
+                Layout.fillWidth: true
+                ColumnLayout {
+                    anchors.fill: parent
+                    spacing: 6
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("Your device's server-side OMEMO publication")
+                        color: window.ink
+                        font.bold: true
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: chat.ownOmemoPublicationStatus
+                        color: window.muted
+                        wrapMode: Text.WordWrap
+                    }
+                    BusyIndicator {
+                        Layout.alignment: Qt.AlignHCenter
+                        running: chat.ownOmemoPublicationLoading
+                        visible: running
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Button {
+                            text: qsTr("Check own publication")
+                            enabled: chat.connected && chat.omemoReady
+                                && !chat.ownOmemoPublicationLoading
+                            onClicked: chat.checkOwnOmemoPublication()
+                        }
+                        Button {
+                            text: qsTr("Repair own device list")
+                            visible: chat.ownOmemoDeviceListRepairAvailable
+                            enabled: chat.connected && chat.omemoReady
+                                && !chat.ownOmemoPublicationLoading
+                            onClicked: chat.repairOwnOmemoDeviceList()
+                        }
+                    }
+                }
+            }
 
             Label {
                 Layout.fillWidth: true

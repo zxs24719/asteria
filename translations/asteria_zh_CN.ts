@@ -52,6 +52,9 @@
 <message><source>Connecting…</source><translation>正在连接……</translation></message>
 <message><source>Connect</source><translation>连接</translation></message>
 <message><source>Conversation options</source><translation>会话选项</translation></message>
+<message><source>Your device's server-side OMEMO publication</source><translation>你的设备在服务器上的 OMEMO 发布状态</translation></message>
+<message><source>Check own publication</source><translation>检查自己的发布状态</translation></message>
+<message><source>Repair own device list</source><translation>修复自己的设备列表</translation></message>
 </context>
 
 <context><name>ChatController</name>
@@ -117,6 +120,17 @@
 <message><source>Could not save message to local history: %1</source><translation>无法将消息保存到本地历史记录：%1</translation></message>
 <message><source>Local history is unavailable; previously saved messages could not be loaded</source><translation>本地历史记录不可用；无法加载此前保存的消息</translation></message>
 <message><source>Could not load local history: %1</source><translation>无法加载本地历史记录：%1</translation></message>
+<message><source>Select a connected account with OMEMO enabled to check own publication.</source><translation>请连接启用了 OMEMO 的账户后再检查自己的发布状态。</translation></message>
+<message><source>Checking your own OMEMO publication…</source><translation>正在检查你自己的 OMEMO 发布状态……</translation></message>
+<message><source>Could not inspect your own OMEMO publication: %1</source><translation>无法检查你自己的 OMEMO 发布状态：%1</translation></message>
+<message><source>Your own OMEMO device bundle and device-list item are published.</source><translation>你自己的 OMEMO 设备 bundle 和设备列表条目均已发布。</translation></message>
+<message><source>Your own OMEMO bundle is missing. Asteria cannot safely recreate an existing bundle through the available public API. Do not reset this identity.</source><translation>你自己的 OMEMO bundle 缺失。通过当前可用的公共 API，Asteria 无法安全地重新创建已有 bundle。请勿重置此身份。</translation></message>
+<message><source>The OMEMO bundle is published, but the device-list node is missing.</source><translation>OMEMO bundle 已发布，但设备列表节点缺失。</translation></message>
+<message><source>The OMEMO bundle is published, but the current own-device list item is missing. The list can be republished without regenerating the identity key.</source><translation>OMEMO bundle 已发布，但当前自己的设备列表条目缺失。可以在不重新生成身份密钥的情况下重新发布列表。</translation></message>
+<message><source>The own OMEMO device list cannot be repaired in the current state</source><translation>当前状态下无法修复自己的 OMEMO 设备列表</translation></message>
+<message><source>Republishing your own OMEMO device list…</source><translation>正在重新发布你自己的 OMEMO 设备列表……</translation></message>
+<message><source>Could not republish your own OMEMO device list.</source><translation>无法重新发布你自己的 OMEMO 设备列表。</translation></message>
+<message><source>This build does not include QXmpp OMEMO support.</source><translation>此构建未包含 QXmpp OMEMO 支持。</translation></message>
 </context>
 <context><name>Main</name>
 <message><source>Group chat</source><translation>群聊</translation></message>

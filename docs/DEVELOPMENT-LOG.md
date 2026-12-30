@@ -660,3 +660,11 @@ This file records verified repository work so a later development session can re
 - When enabled, the composer displays a warning that the XMPP service and intermediaries may be able to read messages in that conversation. The opt-in path uses QXmpp's `send()` API, which does not apply end-to-end encryption; the default path continues to use `sendSensitive()`.
 - The actual encryption state is persisted per message. Explicitly unencrypted messages can be queued while offline and are sent without E2EE after reconnection; manual retry preserves their unencrypted state. Encryption failures never silently switch an encrypted message to plaintext.
 - Added a history-store regression test proving that a failed explicitly unencrypted message remains marked unencrypted when manually re-queued.
+
+### P1: Diagnose own OMEMO PEP publication without rotating identity keys (issue #47)
+
+- Added a check of the account's own PEP nodes and item IDs for XEP-0384 device bundles and device lists. The check verifies the current own device's bundle item ID and the singleton `current` device-list item.
+- The OMEMO devices dialog now reports whether the own bundle and device-list item are visible on the account's PEP service. This separates local recipient-device discovery failures from a missing own publication.
+- When the bundle exists and only the own device-list item is missing, Asteria can ask QXmpp to republish that list by retaining the current device label. This uses QXmpp's public `changeDeviceLabel()` path and does not regenerate the identity key.
+- When the bundle is missing, Asteria explicitly refuses to reset or recreate the identity automatically. QXmpp 1.17.2 exposes setup and reset operations but no public operation to republish an already-existing local bundle independently.
+- The diagnostic and the limited list-only recovery do not by themselves prove cross-client interoperability. Issue #47 remains open pending a real server-side check and an interoperable test.

@@ -53,6 +53,9 @@ class ChatController final : public QObject
     Q_PROPERTY(QVariantList omemoDevices READ omemoDevices NOTIFY omemoDevicesChanged)
     Q_PROPERTY(bool omemoDevicesLoading READ omemoDevicesLoading NOTIFY omemoDevicesChanged)
     Q_PROPERTY(QString omemoDevicesStatus READ omemoDevicesStatus NOTIFY omemoDevicesChanged)
+    Q_PROPERTY(QString ownOmemoPublicationStatus READ ownOmemoPublicationStatus NOTIFY omemoDevicesChanged)
+    Q_PROPERTY(bool ownOmemoPublicationLoading READ ownOmemoPublicationLoading NOTIFY omemoDevicesChanged)
+    Q_PROPERTY(bool ownOmemoDeviceListRepairAvailable READ ownOmemoDeviceListRepairAvailable NOTIFY omemoDevicesChanged)
     Q_PROPERTY(bool omemoTrustDecisionLoading READ omemoTrustDecisionLoading NOTIFY omemoDevicesChanged)
     Q_PROPERTY(bool automaticReconnectEnabled READ automaticReconnectEnabled NOTIFY automaticReconnectEnabledChanged)
     Q_PROPERTY(bool historyLoading READ historyLoading NOTIFY historyLoadingChanged)
@@ -123,6 +126,13 @@ public:
     QVariantList omemoDevices() const { return m_omemoDevices; }
     bool omemoDevicesLoading() const { return m_omemoDevicesLoading; }
     QString omemoDevicesStatus() const { return m_omemoDevicesStatus; }
+    QString ownOmemoPublicationStatus() const { return m_ownOmemoPublicationStatus; }
+    bool ownOmemoPublicationLoading() const { return m_ownOmemoPublicationLoading; }
+    bool ownOmemoDeviceListRepairAvailable() const
+    {
+        return m_ownOmemoPublicationChecked && m_ownOmemoBundlePublished
+            && m_ownOmemoDeviceListNodeExists && !m_ownOmemoDeviceListPublished;
+    }
     bool omemoTrustDecisionLoading() const { return m_omemoTrustDecisionLoading; }
     bool historyLoading() const { return m_historyLoading; }
     bool historyHasMore() const { return m_historyHasMore; }
@@ -194,6 +204,8 @@ public:
     Q_INVOKABLE void notifyComposing();
     Q_INVOKABLE void notifyActive();
     Q_INVOKABLE void refreshOmemoDevices();
+    Q_INVOKABLE void checkOwnOmemoPublication();
+    Q_INVOKABLE void repairOwnOmemoDeviceList();
     Q_INVOKABLE void makeOmemoDeviceTrustDecision(const QString &peer, const QString &keyIdHex,
                                                  bool authenticate, bool explicitlyConfirmed);
     Q_INVOKABLE void disconnectAccount();
@@ -392,7 +404,14 @@ private:
     QString m_remoteComposingPeer;
     QVariantList m_omemoDevices;
     QString m_omemoDevicesStatus;
+    QString m_ownOmemoPublicationStatus;
     quint64 m_omemoDeviceRequestSerial = 0;
+    quint64 m_ownOmemoPublicationRequestSerial = 0;
+    bool m_ownOmemoPublicationLoading = false;
+    bool m_ownOmemoPublicationChecked = false;
+    bool m_ownOmemoBundlePublished = false;
+    bool m_ownOmemoDeviceListNodeExists = false;
+    bool m_ownOmemoDeviceListPublished = false;
     quint64 m_omemoTrustDecisionRequestSerial = 0;
     bool m_omemoDevicesLoading = false;
     bool m_omemoTrustDecisionLoading = false;
