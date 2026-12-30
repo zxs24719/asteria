@@ -116,15 +116,7 @@ The helper does not download or build QXmpp or its external dependencies. This k
 
 ### Build, deploy and launch
 
-Use a Visual Studio Developer Command Prompt for the same compiler/architecture as the Qt kit. With Qt Online Installer installations, call the kit's `qtenv2.bat` in that Command Prompt, then start PowerShell from the same prompt so the Qt and compiler environments are inherited. Adjust the Qt and dependency paths to match the installed kit:
-
-~~~cmd
-:: In a Visual Studio Developer Command Prompt for VS 2022 x64
-call C:\Qt\6.12.0\msvc2022_64\bin\qtenv2.bat
-powershell.exe
-~~~
-
-Then, in that PowerShell session:
+Run the following from a Developer PowerShell or another shell where the selected compiler, CMake and Ninja are available. Adjust the Qt and dependency paths to match the installed kit:
 
 ~~~powershell
 .\scripts\build-windows.ps1 -QtPrefix 'C:\Qt\6.12.0\msvc2022_64' -DependencyPrefixes @('C:\deps\asteria')
@@ -136,8 +128,8 @@ The build helper:
 
 - Configures and builds Asteria with the selected Qt/compiler kit, then runs the QML lint target.
 - Uses windeployqt with the project QML directory to deploy Qt runtime libraries, QML modules and Qt plugins.
-- Copies the QSQLITE driver into the Qt sqldrivers plugin tree and includes it in DLL dependency scanning. It also copies QCA crypto-provider plugins and sets QCA_PLUGIN_PATH in the generated launcher. It selects matching Debug/Release plugin variants; use QXmpp, QCA and Qt plugins built for the same configuration as Asteria.
-- Uses CMake runtime-dependency inspection to collect the transitive non-system DLL dependencies of Asteria, QSQLITE and the QCA providers. It fails rather than silently omitting an unresolved dependency or overwriting a different DLL with the same filename.
+- Copies QCA crypto-provider plugins into the application plugin tree and sets QCA_PLUGIN_PATH in the generated launcher.
+- Uses CMake runtime-dependency inspection to collect the transitive non-system DLL dependencies of Asteria and the QCA providers. It fails rather than silently omitting an unresolved dependency or overwriting a different DLL with the same filename.
 - Creates build-windows/runtime/ as the deployable application directory and build-windows/run-asteria.cmd as its launcher. The launcher sets only process-local runtime paths and forwards command-line arguments.
 
 Start Asteria with:
@@ -154,7 +146,7 @@ The deployment helper may also be run on an existing Windows build:
 
 Use BuildDir to choose another build directory and SkipTests to omit CTest during the build. The generated launcher and runtime directory are recreated on each deployment.
 
-This helper packages dependencies for local development and testing; it is not an installer or a signed release package. Before redistributing binaries, review the licences and notices for Qt, QXmpp and every bundled dependency. The helper passes `--no-compiler-runtime` to windeployqt and deliberately excludes MSVC runtime DLLs from its dependency collection. Install the official Microsoft Visual C++ Redistributable matching the build toolset on target systems; Debug builds additionally require the corresponding non-redistributable debug runtime from the development environment.
+This helper packages dependencies for local development and testing; it is not an installer or a signed release package. Before redistributing binaries, review the licences and notices for Qt, QXmpp and every bundled dependency. For MSVC release builds, use the official Microsoft Visual C++ Redistributable distribution mechanism rather than treating individual compiler runtime DLLs as a substitute.
 
 Windows secret-storage integration and OMEMO key storage are not implemented to GNU/Linux parity. A successful Windows build therefore does not establish Windows OMEMO support or production readiness. A native Windows build and runtime test are still required before this platform can be marked verified.
 

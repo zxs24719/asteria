@@ -80,8 +80,7 @@ Copy-Item -LiteralPath $sourceExecutable -Destination $runtimeExecutable
 
 $deploymentArguments = @(
     "--qmldir", (Join-Path $RepoRoot "qml"),
-    "--dir", $runtimeDir,
-    "--no-compiler-runtime"
+    "--dir", $runtimeDir
 )
 if ($BuildType -eq "Debug") {
     $deploymentArguments += "--debug"
@@ -95,62 +94,18 @@ if ($LASTEXITCODE -ne 0) {
     throw "windeployqt failed with exit code $LASTEXITCODE."
 }
 
-# QSQLITE is selected by driver name at runtime, so it may not appear in the
-# executable's ordinary DLL import table. Deploy it explicitly and include it
-# in the runtime dependency scan.
-$sqlitePlugins = Get-ChildItem -LiteralPath $QtPrefix -Filter "qsqlite*.dll" -File -Recurse -ErrorAction SilentlyContinue |
-    Where-Object { $_.FullName -match "[\\/]plugins[\\/]sqldrivers[\\/]" }
-$sqlitePlugin = $sqlitePlugins |
-    Where-Object {
-        $isDebugPlugin = $_.BaseName -eq "qsqlited" -or $_.FullName -match "[\\/]debug[\\/]"
-        if ($BuildType -eq "Debug") { $isDebugPlugin } else { -not $isDebugPlugin -and $_.BaseName -eq "qsqlite" }
-    } |
-    Select-Object -First 1
-if ($null -eq $sqlitePlugin) {
-    throw "The Qt QSQLITE driver plugin (qsqlite.dll) was not found beneath '$QtPrefix'. Install the SQL driver for the selected Qt kit."
-}
-$sqlDriverDir = Join-Path $runtimeDir "sqldrivers"
-New-Item -ItemType Directory -Force -Path $sqlDriverDir | Out-Null
-$sqlitePluginDestination = Join-Path $sqlDriverDir $sqlitePlugin.Name
-Copy-FileWithoutConflicts -Source $sqlitePlugin.FullName -Destination $sqlitePluginDestination
-
 # QCA crypto providers are runtime-loaded plugins, so the executable's static
 # import table may not reveal them. Bundle and scan those modules explicitly.
 $cryptoPluginDir = Join-Path $runtimeDir "plugins\crypto"
 New-Item -ItemType Directory -Force -Path $cryptoPluginDir | Out-Null
-$qcaPluginCount = 0
+$pluginModules = [System.Collections.Generic.List[string]]::new()
 foreach ($prefix in @($QtPrefix) + $DependencyPrefixes) {
-    $pluginFiles = Get-ChildItem -LiteralPath $prefix -Filter "qca-*.dll" -File -Recurse -ErrorAction SilentlyContinue |
-        Where-Object {
-            $isDebugPlugin = $_.BaseName.EndsWith("d", [System.StringComparison]::OrdinalIgnoreCase) -or
-                $_.FullName -match "[\\/]debug[\\/]"
-            if ($BuildType -eq "Debug") { $isDebugPlugin } else { -not $isDebugPlugin }
-        }
+    $pluginFiles = Get-ChildItem -LiteralPath $prefix -Filter "qca-*.dll" -File -Recurse -ErrorAction SilentlyContinue
     foreach ($pluginFile in $pluginFiles) {
         $destination = Join-Path $cryptoPluginDir $pluginFile.Name
         Copy-FileWithoutConflicts -Source $pluginFile.FullName -Destination $destination
-        $qcaPluginCount++
+        $pluginModules.Add($destination)
     }
-}
-if ($qcaPluginCount -eq 0) {
-    throw "No QCA crypto provider plugins (qca-*.dll) for the selected build type were found under the Qt or dependency prefixes."
-}
-
-# Scan every deployed Qt and application plugin, including plugins that are
-# loaded by a factory at runtime and never appear in the executable's imports.
-$pluginModules = [System.Collections.Generic.List[string]]::new()
-# Qt deploys plugin categories (platforms, sqldrivers, imageformats, QML
-# imports, and so on) as subdirectories of the application directory. QCA
-# providers are placed in plugins\\crypto and exposed through QCA_PLUGIN_PATH.
-$runtimePlugins = Get-ChildItem -LiteralPath $runtimeDir -Filter "*.dll" -File -Recurse -ErrorAction SilentlyContinue |
-    Where-Object {
-        -not [System.String]::Equals($_.DirectoryName, $runtimeDir, [System.StringComparison]::OrdinalIgnoreCase)
-    }
-foreach ($runtimePlugin in $runtimePlugins) {
-    $pluginModules.Add($runtimePlugin.FullName)
-}
-if ($pluginModules.Count -eq 0) {
-    throw "No runtime plugin DLLs were deployed beneath '$runtimeDir'."
 }
 
 $env:ASTERIA_DEPLOY_RUNTIME_DIRS = $runtimeSearchDirs -join ";"

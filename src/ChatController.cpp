@@ -63,6 +63,7 @@
 #include <QXmppMamManager.h>
 #include <QXmppResultSet.h>
 #include <QXmppMessage.h>
+#include <QXmppTrustMessageElement.h>
 #include <QXmppMessageReceiptManager.h>
 #include <QXmppMucManagerV2.h>
 #include <QXmppPresence.h>

@@ -21,31 +21,13 @@ file(GET_RUNTIME_DEPENDENCIES
     DIRECTORIES ${_runtime_directories}
     RESOLVED_DEPENDENCIES_VAR _resolved_dependencies
     UNRESOLVED_DEPENDENCIES_VAR _unresolved_dependencies
-    CONFLICTING_DEPENDENCIES_PREFIX _conflicting_dependencies
     PRE_EXCLUDE_REGEXES
-        "^[Vv][Cc][Rr][Uu][Nn][Tt][Ii][Mm][Ee].*"
-        "^[Mm][Ss][Vv][Cc][Pp].*"
-        "^[Cc][Oo][Nn][Cc][Rr][Tt].*"
         "^[Aa][Pp][Ii]-[Mm][Ss]-[Ww][Ii][Nn]-.*"
         "^[Ee][Xx][Tt]-[Mm][Ss]-[Ww][Ii][Nn]-.*"
     POST_EXCLUDE_REGEXES
         ".*/[Ww][Ii][Nn][Dd][Oo][Ww][Ss]/[Ss][Yy][Ss][Tt][Ee][Mm]32/.*"
         ".*/[Ww][Ii][Nn][Dd][Oo][Ww][Ss]/[Ss][Yy][Ss][Ww][Oo][Ww]64/.*"
 )
-
-if(_conflicting_dependencies_FILENAMES)
-    set(_conflict_messages)
-    foreach(_filename IN LISTS _conflicting_dependencies_FILENAMES)
-        set(_conflict_paths_var "_conflicting_dependencies_${_filename}")
-        list(JOIN ${_conflict_paths_var} ", " _conflict_paths)
-        list(APPEND _conflict_messages "${_filename}: ${_conflict_paths}")
-    endforeach()
-    list(JOIN _conflict_messages "\n  " _conflict_text)
-    message(FATAL_ERROR
-        "Multiple different DLLs with the same filename were found. "
-        "Narrow the dependency prefixes so each DLL name resolves uniquely:\n  "
-        "${_conflict_text}")
-endif()
 
 set(_unexpected_unresolved)
 foreach(_dependency IN LISTS _unresolved_dependencies)

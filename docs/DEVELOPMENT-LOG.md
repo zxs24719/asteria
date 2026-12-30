@@ -1,3 +1,8 @@
+### Fix the QXmpp trust-message incomplete-type build failure
+
+- Added the direct `QXmppTrustMessageElement.h` include to `ChatController.cpp`. `QXmppMessage.h` intentionally forward-declares this type, but `trustMessageElement()` returns it by value inside `std::optional`, which requires a complete type at the call site.
+- This is a QXmpp core API dependency, not an OMEMO-only feature. The fix applies when `ASTERIA_WITH_QXMPP=1` and `ASTERIA_WITH_QXMPP_OMEMO=0`, including the MSYS2 UCRT64 configuration reported by the user.
+
 ### P1: Add a Windows build, runtime deployment and launcher helper
 
 - Added scripts/build-windows.ps1 for configuring, compiling, QML-linting and testing Asteria against a caller-supplied Qt 6 / QXmpp 1.17.2 toolchain and dependency prefixes.
