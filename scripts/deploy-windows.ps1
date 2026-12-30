@@ -80,7 +80,8 @@ Copy-Item -LiteralPath $sourceExecutable -Destination $runtimeExecutable
 
 $deploymentArguments = @(
     "--qmldir", (Join-Path $RepoRoot "qml"),
-    "--dir", $runtimeDir
+    "--dir", $runtimeDir,
+    "--no-compiler-runtime"
 )
 if ($BuildType -eq "Debug") {
     $deploymentArguments += "--debug"
