@@ -3120,8 +3120,14 @@ void ChatController::checkOwnOmemoPublication()
             if (!isCurrent())
                 return;
             if (!omemoData.ownDevice) {
-                finish(false, false, false,
-                       tr("The current OMEMO device record is missing from protected storage"));
+                const QString storageError = storage->lastError();
+                if (!storageError.isEmpty()) {
+                    finish(false, false, false,
+                           tr("Protected OMEMO storage could not be read: %1").arg(storageError));
+                } else {
+                    finish(false, false, false,
+                           tr("The current OMEMO device record is missing from protected storage"));
+                }
                 return;
             }
             // The public QXmppOmemoOwnDevice API exposes its key ID and label,

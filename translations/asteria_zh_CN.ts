@@ -125,6 +125,8 @@
 <message><source>Could not inspect your own OMEMO publication: %1</source><translation>无法检查你自己的 OMEMO 发布状态：%1</translation></message>
 <message><source>Your own OMEMO device bundle and device-list item are published.</source><translation>你自己的 OMEMO 设备 bundle 和设备列表条目均已发布。</translation></message>
 <message><source>Your own OMEMO bundle is missing. Asteria cannot safely recreate an existing bundle through the available public API. Do not reset this identity.</source><translation>你自己的 OMEMO bundle 缺失。通过当前可用的公共 API，Asteria 无法安全地重新创建已有 bundle。请勿重置此身份。</translation></message>
+<message><source>Protected OMEMO storage could not be read: %1</source><translation>无法读取受保护的 OMEMO 存储：%1</translation></message>
+<message><source>The current OMEMO device record is missing from protected storage</source><translation>受保护存储中缺少当前 OMEMO 设备记录</translation></message>
 <message><source>The OMEMO bundle is published, but the device-list node is missing.</source><translation>OMEMO bundle 已发布，但设备列表节点缺失。</translation></message>
 <message><source>The OMEMO bundle is published, but the current own-device list item is missing. The list can be republished without regenerating the identity key.</source><translation>OMEMO bundle 已发布，但当前自己的设备列表条目缺失。可以在不重新生成身份密钥的情况下重新发布列表。</translation></message>
 <message><source>The own OMEMO device list cannot be repaired in the current state</source><translation>当前状态下无法修复自己的 OMEMO 设备列表</translation></message>
