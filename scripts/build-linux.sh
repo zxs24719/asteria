@@ -46,7 +46,7 @@ shell_quote() {
     printf 'QXMPP_LIBRARY_DIRS=%s\n' "$(shell_quote "$QXMPP_LIB_DIRS")"
     cat <<'LAUNCHER_EOF'
 if [ ! -x "$APP_EXECUTABLE" ]; then
-    printf 'Asteria executable not found: %s\\n' "$APP_EXECUTABLE" >&2
+    printf 'Asteria executable not found: %s\n' "$APP_EXECUTABLE" >&2
     exit 1
 fi
 
@@ -59,8 +59,8 @@ LAUNCHER_EOF
 } > "$LAUNCHER"
 chmod 755 "$LAUNCHER"
 sh -n "$LAUNCHER"
-printf 'Launcher created: %s\\n' "$LAUNCHER" >&2
-printf 'Run Asteria with: %s\\n' "$LAUNCHER" >&2
+printf 'Launcher created: %s\n' "$LAUNCHER" >&2
+printf 'Run Asteria with: %s\n' "$LAUNCHER" >&2
 
 if [ "$RUN_TESTS" = 1 ]; then
     ctest --test-dir "$BUILD_DIR" --output-on-failure
