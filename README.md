@@ -66,8 +66,6 @@ The first run downloads and verifies QXmpp 1.17.2, then builds it locally. Subse
 
 The launcher remembers the exact executable and local QXmpp library paths from the build, sets the runtime library search path and forwards any command-line arguments. No manual `find`, `LD_LIBRARY_PATH` or other environment setup is needed. When using a custom `BUILD_DIR`, the launcher is created as `$BUILD_DIR/run-asteria`.
 
-
-
 On Microsoft Windows, install a matching Qt 6 desktop kit, compiler, CMake, Ninja and pkg-config, then build QXmpp 1.17.2 and its dependencies for that same kit. The Windows helper builds Asteria, deploys Qt/QML and third-party runtime DLLs, and creates the launcher at build-windows/run-asteria.cmd. See [the Windows build instructions](docs/BUILDING.md#microsoft-windows) for the dependency-prefix setup and command.
 
 See [docs/BUILDING.md](docs/BUILDING.md) for manual configuration and Windows, macOS, Android and HarmonyOS guidance.
