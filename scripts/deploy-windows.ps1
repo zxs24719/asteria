@@ -108,7 +108,7 @@ $sqlitePlugin = $sqlitePlugins |
 if ($null -eq $sqlitePlugin) {
     throw "The Qt QSQLITE driver plugin (qsqlite.dll) was not found beneath '$QtPrefix'. Install the SQL driver for the selected Qt kit."
 }
-$sqlDriverDir = Join-Path $runtimeDir "plugins\sqldrivers"
+$sqlDriverDir = Join-Path $runtimeDir "sqldrivers"
 New-Item -ItemType Directory -Force -Path $sqlDriverDir | Out-Null
 $sqlitePluginDestination = Join-Path $sqlDriverDir $sqlitePlugin.Name
 Copy-FileWithoutConflicts -Source $sqlitePlugin.FullName -Destination $sqlitePluginDestination
@@ -138,13 +138,18 @@ if ($qcaPluginCount -eq 0) {
 # Scan every deployed Qt and application plugin, including plugins that are
 # loaded by a factory at runtime and never appear in the executable's imports.
 $pluginModules = [System.Collections.Generic.List[string]]::new()
-$runtimePluginRoot = Join-Path $runtimeDir "plugins"
-$runtimePlugins = Get-ChildItem -LiteralPath $runtimePluginRoot -Filter "*.dll" -File -Recurse -ErrorAction SilentlyContinue
+# Qt deploys plugin categories (platforms, sqldrivers, imageformats, QML
+# imports, and so on) as subdirectories of the application directory. QCA
+# providers are placed in plugins\\crypto and exposed through QCA_PLUGIN_PATH.
+$runtimePlugins = Get-ChildItem -LiteralPath $runtimeDir -Filter "*.dll" -File -Recurse -ErrorAction SilentlyContinue |
+    Where-Object {
+        -not [System.String]::Equals($_.DirectoryName, $runtimeDir, [System.StringComparison]::OrdinalIgnoreCase)
+    }
 foreach ($runtimePlugin in $runtimePlugins) {
     $pluginModules.Add($runtimePlugin.FullName)
 }
 if ($pluginModules.Count -eq 0) {
-    throw "No runtime plugins were deployed under '$runtimePluginRoot'."
+    throw "No runtime plugin DLLs were deployed beneath '$runtimeDir'."
 }
 
 $env:ASTERIA_DEPLOY_RUNTIME_DIRS = $runtimeSearchDirs -join ";"
